@@ -1,6 +1,6 @@
 # 资产接入与网络关系图
 
-[开发计划](plan.md) · [系统架构与授权](platform.md) · [资源总目录](assets.md)
+[开发计划](plan.md) · [双云字段与采集](cloud-model.md) · [系统架构与授权](platform.md) · [资源总目录](assets.md)
 
 本篇是资产中心的网络专项。集群隶属、存储、业务归属、应用型 BLB 的服务器组与 IP 组、负载均衡安全组及反查规则见[资源关联设计](relationships.md)。
 

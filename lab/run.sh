@@ -38,6 +38,12 @@ for attempt in {1..60}; do
     sleep 1
 done
 
+if [[ ${1:-} == --model ]]; then
+    docker cp ../model "$container:/tmp/model"
+    docker exec -i "$container" psql -Xq -U postgres -v ON_ERROR_STOP=1 < model.sql
+    exit 0
+fi
+
 if [[ ${1:-} == --bench ]]; then
     docker cp bench "$container:/tmp/bench"
     docker exec "$container" sh /tmp/bench/run.sh

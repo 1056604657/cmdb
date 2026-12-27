@@ -1,6 +1,6 @@
 # 资产中心 · 账号全景与资源档案
 
-[开发计划](plan.md) · [关联规则和接口依据](relationships.md) · [网络路径](network.md) · [容量设计](capacity.md)
+[开发计划](plan.md) · [双云字段与采集](cloud-model.md) · [关联规则和接口依据](relationships.md) · [网络路径](network.md) · [容量设计](capacity.md)
 
 ## 1. 首个功能的验收目标
 

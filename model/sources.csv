@@ -1,0 +1,89 @@
+source_id,provider,domain,service,api_version,operation,label,paging,example_path_count,evidence,official_url
+blist,baidu,compute,BCC,v2,GET /v2/instance,查询实例列表,marker/maxKeys,68,edited-example,https://cloud.baidu.com/doc/BCC/s/Xjwvyodmx
+bdetail,baidu,compute,BCC,v2,GET /v2/instance/{instanceId},查询指定实例详情,single,74,example,https://cloud.baidu.com/doc/BCC/s/sjwvyoeqr
+vlist,volcengine,compute,ecs,2020-04-01,DescribeInstances,查询实例列表,NextToken/MaxResults,60,example,https://docs.volcengine.com/docs/ecs/describeinstances?lang=zh
+vtypes,volcengine,compute,ecs,2020-04-01,DescribeInstanceTypes,查询实例规格列表,NextToken/MaxResults,25,example,https://docs.volcengine.com/docs/ecs/describeinstancetypes-queriesthelistofinstancetypes?lang=zh
+bdisk,baidu,storage,BCC,v2,GET /v2/volume,查询磁盘列表,marker/maxKeys,19,example,https://cloud.baidu.com/doc/BCC/s/Sjwvyo5be
+bvolume,baidu,storage,BCC,v2,GET /v2/volume/{volumeId},查询磁盘详情,single,27,example,https://cloud.baidu.com/doc/BCC/s/1jwvyo4ly
+bimg,baidu,storage,BCC,v2,GET /v2/image,查询镜像列表,marker/maxKeys,15,example,https://cloud.baidu.com/doc/BCC/s/Ajwvynu5r
+bsnapshot,baidu,storage,BCC,v2,GET /v2/snapshot,查询快照列表,marker/maxKeys,12,example,https://cloud.baidu.com/doc/BCC/s/Ujwvyo7qi
+vdisk,volcengine,storage,storage_ebs,2020-04-01,DescribeVolumes,查询云盘信息,PageNumber/PageSize,40,example,https://docs.volcengine.com/docs/ecs/describe_volumes?lang=zh
+vimg,volcengine,storage,ecs,2020-04-01,DescribeImages,查询镜像列表,NextToken/MaxResults,29,example,https://docs.volcengine.com/docs/ecs/describeimages-queriesimages?lang=zh
+vsnapshot,volcengine,storage,storage_ebs,2020-04-01,DescribeSnapshots,查询快照,NextToken/MaxResults,20,example,https://docs.volcengine.com/docs/ecs/describesnapshots?lang=zh
+bccecluster,baidu,container,CCE,v2,GET /v2/clusters,集群列表,pageNo/pageSize,36,example,https://cloud.baidu.com/doc/CCE/s/pkgajvx7b
+bcceinfo,baidu,container,CCE,v2,GET /v2/cluster/{clusterID},集群详情,single,29,example,https://cloud.baidu.com/doc/CCE/s/pkgajvx7b
+bccenodes,baidu,container,CCE,v2,GET /v2/cluster/{clusterID}/instances,集群节点,pageNo/pageSize,55,example,https://cloud.baidu.com/doc/CCE/s/1kgajrjwl
+bccenode,baidu,container,CCE,v2,GET /v2/cluster/{clusterID}/instance/{instanceID},集群节点详情,single,50,example,https://cloud.baidu.com/doc/CCE/s/1kgajrjwl
+bccepool,baidu,container,CCE,v2,GET /v2/cluster/{clusterID}/instancegroups,节点池列表,pageNo/pageSize,61,example,https://cloud.baidu.com/doc/CCE/s/fkgajuzkj
+bccegroup,baidu,container,CCE,v2,GET /v2/cluster/{clusterID}/instancegroup/{instanceGroupID}/instances,节点池成员,pageNo/pageSize,49,example,https://cloud.baidu.com/doc/CCE/s/fkgajuzkj
+vcluster,volcengine,container,vke,2022-05-12,ListClusters,获取集群列表,PageNumber/PageSize,42,example,https://docs.volcengine.com/docs/vke/listclusters?lang=zh
+vpool,volcengine,container,vke,2022-05-12,ListNodePools,获取节点池列表,PageNumber/PageSize,50,example,https://docs.volcengine.com/docs/vke/listnodepools?lang=zh
+vnode,volcengine,container,vke,2022-05-12,ListNodes,获取节点列表,PageNumber/PageSize,31,example,https://docs.volcengine.com/docs/vke/listnodes?lang=zh
+bvpcs,baidu,network,VPC,v1,GET /v1/vpc,查询VPC列表,marker/maxKeys,12,example,https://cloud.baidu.com/doc/VPC/s/wjwvyub23
+bsubnet,baidu,network,VPC,v1,GET /v1/subnet,查询子网列表,marker/maxKeys,17,example,https://cloud.baidu.com/doc/VPC/s/xjwvyu8zu
+beni,baidu,network,BCC,v2,GET /v2/eni/{instanceId},获取实例网卡信息,single,12,example,https://cloud.baidu.com/doc/BCC/s/Glftbscbp
+benil,baidu,network,VPC,v1,GET /v1/eni,查询弹性网卡列表,marker/maxKeys,22,example,https://cloud.baidu.com/doc/VPC/s/Okknfjt6o
+benid,baidu,network,VPC,v1,GET /v1/eni/{eniId},查询指定的弹性网卡,single,19,example,https://cloud.baidu.com/doc/VPC/s/6kknfn5m8
+beip,baidu,network,EIP,v1,GET /v1/eip,查询EIP列表,marker/maxKeys,25,example,https://cloud.baidu.com/doc/EIP/s/Pjwvz30qy
+vvpcs,volcengine,network,vpc,2020-04-01,DescribeVpcs,查询VPC列表,NextToken/MaxResults,32,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-vpcs-queryinga-vpc-list?lang=zh
+vsubnet,volcengine,network,vpc,2020-04-01,DescribeSubnets,查询子网列表,NextToken/MaxResults,22,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-subnets-queryingasubnetlist?lang=zh
+venil,volcengine,network,vpc,2020-04-01,DescribeNetworkInterfaces,查询网卡列表,NextToken/MaxResults,34,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-interfaces-queryinganetworkinterfacelist?lang=zh
+veni,volcengine,network,vpc,2020-04-01,DescribeNetworkInterfaceAttributes,查看网卡详细信息,single,33,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-interface-attributes-queryingthedetailsofthenetworkinterface?lang=zh
+veip,volcengine,network,vpc,2020-04-01,DescribeEipAddresses,查询公网IP,NextToken/MaxResults,31,example,https://docs.volcengine.com/docs/elastic-ip-address/describe-eip-addresses-querying-eip-s?lang=zh
+brtable,baidu,route,VPC,v1,GET /v1/route,查询路由表,single,11,example,https://cloud.baidu.com/doc/VPC/s/jjwvyuh0v
+broute,baidu,route,VPC,v1,GET /v1/route/rule,查询路由规则,marker/maxKeys,11,example,https://cloud.baidu.com/doc/VPC/s/Dl6xal44j
+bnat,baidu,route,VPC,v1,GET /v1/nat,查询NAT网关列表,marker/maxKeys,14,edited-example,https://cloud.baidu.com/doc/VPC/s/Tjwvyukbd
+bsnat,baidu,route,VPC,v1,GET /v1/nat/{natId}/snatRule,查询SNAT规则,marker/maxKeys,8,example,https://cloud.baidu.com/doc/VPC/s/Pki4cq2nu
+bdnat,baidu,route,VPC,v1,GET /v1/nat/{natId}/dnatRule,查询DNAT规则,marker/maxKeys,11,example,https://cloud.baidu.com/doc/VPC/s/Hki4cf6bf
+vrtable,volcengine,route,vpc,2020-04-01,DescribeRouteTableList,查询路由表列表,NextToken/MaxResults,15,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-route-table-list-queryingaroutetablelist?lang=zh
+vroutes,volcengine,route,vpc,2020-04-01,DescribeRouteEntryList,查询路由条目列表,NextToken/MaxResults,14,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-route-entry-list-queryingarouteentrylist?lang=zh
+vnat,volcengine,route,natgateway,2020-04-01,DescribeNatGateways,查询NAT网关,PageNumber/PageSize,31,example,https://docs.volcengine.com/docs/nat-gateway/describe-nat-gate-ways-querying-natgateways?lang=zh
+vsnat,volcengine,route,natgateway,2020-04-01,DescribeSnatEntries,查询SNAT规则,PageNumber/PageSize,13,example,https://docs.volcengine.com/docs/nat-gateway/describe-snat-entries-querying-snatrules?lang=zh
+vdnat,volcengine,route,natgateway,2020-04-01,DescribeDnatEntries,查询DNAT规则,PageNumber/PageSize,13,example,https://docs.volcengine.com/docs/nat-gateway/describe-dnat-entries-querying-dnatrules?lang=zh
+bsg,baidu,security,VPC,v2,GET /v2/securityGroup,查询普通安全组列表,marker/maxKeys,24,example,https://cloud.baidu.com/doc/VPC/s/Okmd24kom
+bsgd,baidu,security,VPC,v2,GET /v2/securityGroup/{securityGroupId},查看安全组详情,single,19,example,https://cloud.baidu.com/doc/VPC/s/4m20c3qkh
+beg,baidu,security,VPC,v1,GET /v1/enterprise/security,查询企业安全组列表,marker/maxKeys,24,example,https://cloud.baidu.com/doc/VPC/s/Cl5jbuluf
+bacl,baidu,security,VPC,v1,GET /v1/acl/rule,查询ACL规则,marker/maxKeys,16,edited-example,https://cloud.baidu.com/doc/VPC/s/fjwvyu6hr
+blbsg,baidu,security,BLB,v1,GET /v1/blb/{blbId}/securitygroup,查询普通安全组,single,11,example,https://cloud.baidu.com/doc/BLB/s/5mv6dzsyp
+bblbeg,baidu,security,BLB,v1,GET /v1/blb/{blbId}/enterprise/securitygroup,查询企业安全组,single,13,edited-example,https://cloud.baidu.com/doc/BLB/s/Amv6dzt4b
+vsgl,volcengine,security,vpc,2020-04-01,DescribeSecurityGroups,查询安全组列表,NextToken/MaxResults,14,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-security-groups-queryingasecuritygrouplist?lang=zh
+vsg,volcengine,security,vpc,2020-04-01,DescribeSecurityGroupAttributes,查看安全组详细信息,single,28,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-security-group-attributes-queryingthedetailsofsecuritygroup?lang=zh
+vacl,volcengine,security,vpc,2020-04-01,DescribeNetworkAclAttributes,查看网络ACL详情,single,30,example,https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-acl-attributes-querying-network-ac-ldetails?lang=zh
+bclassic,baidu,classic_lb,BLB,v1,GET /v1/blb,查询实例,marker/maxKeys,10,edited-example,https://cloud.baidu.com/doc/BLB/s/ems4kr7n6
+bclassicdetail,baidu,classic_lb,BLB,v1,GET /v1/blb/{blbId},查询实例详情,single,17,example,https://cloud.baidu.com/doc/BLB/s/Ums4kr7ii
+bclassiclis,baidu,classic_lb,BLB,v1,GET /v1/blb/{blbId}/listener,查询所有监听,marker/maxKeys,31,example,https://cloud.baidu.com/doc/BLB/s/Fmrlvoq0q
+bclassicrs,baidu,classic_lb,BLB,v1,GET /v1/blb/{blbId}/backendserver,查询后端服务器列表,marker/maxKeys,7,example,https://cloud.baidu.com/doc/BLB/s/hmrlvor46
+bchealth,baidu,classic_lb,BLB,v1,GET /v1/blb/{blbId}/backendserver?listenerPort={listenerPort},查询后端服务器健康状态,marker/maxKeys,10,example,https://cloud.baidu.com/doc/BLB/s/Umrlvoqzu
+bblb,baidu,app_lb,BLB,v1,GET /v1/appblb,查询实例,marker/maxKeys,10,edited-example,https://cloud.baidu.com/doc/BLB/s/cmrlvorlq
+bapp,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId},查询实例详情,single,16,example,https://cloud.baidu.com/doc/BLB/s/Qmrlvorq1
+balllis,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/listener,查询所有监听,marker/maxKeys,18,example,https://cloud.baidu.com/doc/BLB/s/vmrlvote6
+blisten,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/HTTPSlistener,查询HTTPS监听器,marker/maxKeys,14,example,https://cloud.baidu.com/doc/BLB/s/0mrlvot9t
+bpolicy,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/policys,查询转发策略,marker/maxKeys,16,edited-example,https://cloud.baidu.com/doc/BLB/s/Umrlvoucx
+bgroup,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/appservergroup,查询服务器组,marker/maxKeys,21,edited-example,https://cloud.baidu.com/doc/BLB/s/Vmrlvouw1
+bmembers,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/blbrs,查询已添加的服务器,marker/maxKeys,15,edited-example,https://cloud.baidu.com/doc/BLB/s/Lmrlvovhs
+bmember,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/blbrsmount,查询已添加的所有服务器,single,11,edited-example,https://cloud.baidu.com/doc/BLB/s/Cmrlvovm4
+bipg,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/ipgroup,查询IP组,marker/maxKeys,17,example,https://cloud.baidu.com/doc/BLB/s/imrlvowgt
+bip,baidu,app_lb,BLB,v1,GET /v1/appblb/{blbId}/ipgroup/member,查询IP组成员,marker/maxKeys,10,example,https://cloud.baidu.com/doc/BLB/s/Zmrlvowy5
+vclb,volcengine,clb,clb,2020-04-01,DescribeLoadBalancers,查询负载均衡列表,PageNumber/PageSize,43,example,https://docs.volcengine.com/docs/load-balancer/describe-load-balancers-queryinga-cl-blist?lang=zh
+vclbattr,volcengine,clb,clb,2020-04-01,DescribeLoadBalancerAttributes,查询负载均衡详细信息,single,62,example,https://docs.volcengine.com/docs/load-balancer/describe-load-balancer-attributes-queryingthe-cl-bdetails?lang=zh
+vclis,volcengine,clb,clb,2020-04-01,DescribeListeners,查询监听器列表,PageNumber/PageSize,64,example,https://docs.volcengine.com/docs/load-balancer/describe-listeners-queryingalistenerlist?lang=zh
+vclistener,volcengine,clb,clb,2020-04-01,DescribeListenerAttributes,查看监听器详细信息,single,61,example,https://docs.volcengine.com/docs/load-balancer/describe-listener-attributes-queryingthedetailsofalistener?lang=zh
+vcrules,volcengine,clb,clb,2020-04-01,DescribeRules,查询转发规则列表,single,14,example,https://docs.volcengine.com/docs/load-balancer/describe-rules-queryinga-forwarding-rule-list?lang=zh
+vcgroups,volcengine,clb,clb,2020-04-01,DescribeServerGroups,查询服务器组列表,PageNumber/PageSize,14,example,https://docs.volcengine.com/docs/load-balancer/describe-server-groups-queryingaservergrouplist?lang=zh
+vcsgp,volcengine,clb,clb,2020-04-01,DescribeServerGroupAttributes,查看后端服务器组详情,single,18,example,https://docs.volcengine.com/docs/load-balancer/describe-server-group-attributes-queryingtheservergroupdetails?lang=zh
+vchealth,volcengine,clb,clb,2020-04-01,DescribeListenerHealth,查询监听器后端服务器健康检查信息,PageNumber/PageSize,15,example,https://docs.volcengine.com/docs/load-balancer/describe-listener-health-queryingthebackend-server-health-check-information?lang=zh
+valb,volcengine,alb,alb,2020-04-01,DescribeLoadBalancers,查询 ALB 实例列表,PageNumber/PageSize,30,edited-example,https://docs.volcengine.com/docs/load-balancer/describe-load-balancers?lang=zh
+valbattr,volcengine,alb,alb,2020-04-01,DescribeLoadBalancerAttributes,查询 ALB 实例的详细信息,single,39,edited-example,https://docs.volcengine.com/docs/load-balancer/describe-load-balancer-attributes?lang=zh
+valis,volcengine,alb,alb,2020-04-01,DescribeListeners,查询监听器列表,PageNumber/PageSize,44,example,https://docs.volcengine.com/docs/load-balancer/describe-listeners-queryingalistenerlist-1?lang=zh
+valistener,volcengine,alb,alb,2020-04-01,DescribeListenerAttributes,查询指定监听器的详细信息,single,19,example,https://docs.volcengine.com/docs/load-balancer/describe-listener-attributes-queryingthedetailsofspecifiedlistener?lang=zh
+varules,volcengine,alb,alb,2020-04-01,DescribeRules,获取指定监听器转发规则列表,single,6,example,https://docs.volcengine.com/docs/load-balancer/describe-rules-getting-a-forwarding-rule-list-of-the-specified-listener?lang=zh
+vagroups,volcengine,alb,alb,2020-04-01,DescribeServerGroups,查询服务器组列表,PageNumber/PageSize,39,example,https://docs.volcengine.com/docs/load-balancer/describe-server-groups?lang=zh
+vasgp,volcengine,alb,alb,2020-04-01,DescribeServerGroupAttributes,查询服务器组的详细信息,single,41,example,https://docs.volcengine.com/docs/load-balancer/describe-server-group-attributes?lang=zh
+vamembers,volcengine,alb,alb,2020-04-01,DescribeServerGroupBackendServers,查询服务器组的后端服务器信息,PageNumber/PageSize,11,example,https://docs.volcengine.com/docs/load-balancer/describe-server-group-backend-servers?lang=zh
+vahealth,volcengine,alb,alb,2020-04-01,DescribeListenerHealth,查询指定监听器关联后端服务器的健康检查信息,single,13,example,https://docs.volcengine.com/docs/load-balancer/describe-listener-health?lang=zh
+vnlb,volcengine,nlb,clb,2020-04-01,DescribeNetworkLoadBalancers,查询满足指定条件的NLB实例,NextToken/MaxResults,40,example,https://docs.volcengine.com/docs/load-balancer/describe-network-load-balancers-queryingaqualified-nl-binstance?lang=zh
+vnlis,volcengine,nlb,clb,2020-04-01,DescribeNLBListeners,查询满足指定条件的监听器,NextToken/MaxResults,24,example,https://docs.volcengine.com/docs/load-balancer/describe-nlb-listeners-queryingthequalifiedlisteners?lang=zh
+vnlistener,volcengine,nlb,clb,2020-04-01,DescribeNLBListenerAttributes,查看监听器的详情,single,25,example,https://docs.volcengine.com/docs/load-balancer/describe-nlb-listener-attributes-viewing-the-listener-details?lang=zh
+vngroups,volcengine,nlb,clb,2020-04-01,DescribeNLBServerGroups,查询服务器组列表,NextToken/MaxResults,41,example,https://docs.volcengine.com/docs/load-balancer/describe-nlb-server-groups-queryingthequalifiedservergroups?lang=zh
+vnsgp,volcengine,nlb,clb,2020-04-01,DescribeNLBServerGroupAttributes,查看服务器组详情,single,47,example,https://docs.volcengine.com/docs/load-balancer/describe-nlb-server-group-attributes-viewing-the-server-group-details?lang=zh
+vnhealth,volcengine,nlb,clb,2020-04-01,DescribeNLBListenerHealth,查看后端服务器的健康状态,NextToken/MaxResults,14,example,https://docs.volcengine.com/docs/load-balancer/describe-nlb-listener-health-viewing-the-back-end-server-health-status?lang=zh

@@ -1,0 +1,130 @@
+kind,attribute,baidu_source,baidu_path,volc_source,volc_path,interpretation
+compute.instance,native_id,bdetail,instance.id,vlist,Result.Instances[].InstanceId,关联同云同账号同地域实例，不能使用名称或 IP
+compute.instance,name,bdetail,instance.name,vlist,Result.Instances[].InstanceName,名称可变，保留变更
+compute.instance,hostname,bdetail,instance.hostname,vlist,Result.Instances[].Hostname,仅用于展示和候选检索
+compute.instance,state,bdetail,instance.status,vlist,Result.Instances[].Status,厂商枚举映射，如 Running 和 RUNNING 归 running，原值保留
+compute.instance,zone,bdetail,instance.zoneName,vlist,Result.Instances[].ZoneId,保留厂商命名空间
+compute.instance,sku,bdetail,instance.spec,vlist,Result.Instances[].InstanceTypeId,火山以规格 ID 补查 vtypes，百度 instanceType 另存
+compute.instance,vcpus,bdetail,instance.cpuCount,vlist,Result.Instances[].Cpus,正整数，缺失不能用零代替
+compute.instance,memory,bdetail,instance.memoryCapacityInGB,vlist,Result.Instances[].MemorySize,分别保留 GB 和 MiB，未校准前禁止把 GB 当 GiB
+compute.instance,os_name,bdetail,instance.osName,vlist,Result.Instances[].OsName,表示云侧记录，巡检实测另存
+compute.instance,arch,bdetail,instance.osArch,,,火山镜像架构不能当作当前 OS 的实测架构
+compute.instance,image_ref,bdetail,instance.imageId,vlist,Result.Instances[].ImageId,关联镜像，注意公共或共享镜像所有者
+compute.instance,billing,bdetail,instance.paymentTiming,vlist,Result.Instances[].InstanceChargeType,映射付费类型并保留原始枚举
+compute.instance,created_at,bdetail,instance.createTime,vlist,Result.Instances[].CreatedAt,保留原始偏移量，解析为 UTC
+compute.instance,expires_at,blist,instances[].expireTime,vlist,Result.Instances[].ExpiredAt,按需计费可能没有到期时间
+compute.instance,deletion_protection,bdetail,instance.deletionProtection,vlist,Result.Instances[].DeletionProtection,按厂商布尔编码解析，不接受任意真值
+compute.instance,vpc_ref,bdetail,instance.vpcId,vlist,Result.Instances[].VpcId,关联 VPC
+compute.instance,eni_refs,bdetail,instance.nicInfo.eniId,vlist,Result.Instances[].NetworkInterfaces[].NetworkInterfaceId,仅为线索，网卡清单补齐一对多
+compute.instance,volume_refs,bdetail,instance.volumes[].volumeId,vlist,Result.Instances[].Volumes[].VolumeId,用云盘独立清单确认挂载
+compute.instance,tag_keys,bdetail,instance.tags[].tagKey,vlist,Result.Instances[].Tags[].Key,与同一个标签对象的值成对保存
+compute.instance,tag_values,bdetail,instance.tags[].tagValue,vlist,Result.Instances[].Tags[].Value,仅保留批准的键并脱敏，不能直接赋权
+compute.instance,org_group,bdetail,instance.resGroupInfos[].groupId,,,百度原生资源组引用
+compute.instance,project,,,vlist,Result.Instances[].ProjectName,火山项目原名，需映射到 CMDB 业务
+storage.disk,native_id,bvolume,volume.id,vdisk,Result.Volumes[].VolumeId,盘独立于主机生命周期
+storage.disk,name,bvolume,volume.name,vdisk,Result.Volumes[].VolumeName,字符串
+storage.disk,size,bvolume,volume.diskSizeInGB,vdisk,Result.Volumes[].Size,保留 GB 或 GiB，接受严格十进制整数或数字字符串
+storage.disk,class,bvolume,volume.storageType,vdisk,Result.Volumes[].VolumeType,原生存储等级，不强行等价
+storage.disk,state,bvolume,volume.status,vdisk,Result.Volumes[].Status,保留原始状态和通用状态
+storage.disk,instance_ref,bvolume,volume.attachments[].instanceId,vdisk,Result.Volumes[].InstanceId,统一为多条挂载边，未挂载盘仍要入库
+storage.disk,source_snapshot,bvolume,volume.sourceSnapshotId,vdisk,Result.Volumes[].SourceSnapshotId,还原创建来源
+storage.disk,zone,bvolume,volume.zoneName,vdisk,Result.Volumes[].ZoneId,厂商可用区
+storage.disk,created_at,bvolume,volume.createTime,vdisk,Result.Volumes[].CreatedAt,UTC
+storage.disk,expires_at,bvolume,volume.expireTime,vdisk,Result.Volumes[].ExpiredTime,空值按计费模式解释
+storage.disk,system_role,bdetail,instance.volumes[].isSystemVolume,vdisk,Result.Volumes[].Kind,结合盘 ID 核对系统盘和数据盘
+storage.snapshot,native_id,bsnapshot,snapshots[].id,vsnapshot,Result.Snapshots[].SnapshotId,快照独立建档
+storage.snapshot,volume_ref,bsnapshot,snapshots[].volumeId,vsnapshot,Result.Snapshots[].VolumeId,关联源盘，已释放时保留历史引用
+storage.snapshot,name,bsnapshot,snapshots[].name,vsnapshot,Result.Snapshots[].SnapshotName,原名
+storage.snapshot,state,bsnapshot,snapshots[].status,vsnapshot,Result.Snapshots[].Status,区分创建中和可用
+compute.image,native_id,bimg,images[].id,vimg,Result.Images[].ImageId,公共镜像标来源，不能复制成私有资产
+compute.image,name,bimg,images[].name,vimg,Result.Images[].ImageName,镜像显示名
+compute.image,arch,bimg,images[].osArch,vimg,Result.Images[].Architecture,架构原值
+compute.image,os,bimg,images[].osName,vimg,Result.Images[].OsName,镜像 OS 元信息
+k8s.cluster,native_id,bccecluster,clusterPage.clusterList[].spec.clusterID,vcluster,Result.Items[].Id,集群 ID
+k8s.cluster,name,bccecluster,clusterPage.clusterList[].spec.clusterName,vcluster,Result.Items[].Name,集群显示名
+k8s.cluster,version,bccecluster,clusterPage.clusterList[].spec.k8sVersion,vcluster,Result.Items[].KubernetesVersion,保留完整补丁版本
+k8s.cluster,vpc_ref,bccecluster,clusterPage.clusterList[].spec.vpcID,vcluster,Result.Items[].ClusterConfig.VpcId,关联网络域
+k8s.cluster,phase,bccecluster,clusterPage.clusterList[].status.clusterPhase,vcluster,Result.Items[].Status.Phase,原生阶段与通用状态分开
+k8s.pool,native_id,bccepool,page.list[].spec.cceInstanceGroupID,vpool,Result.Items[].Id,节点池 ID，以集群为父级
+k8s.pool,cluster_ref,bccepool,page.list[].spec.clusterID,vpool,Result.Items[].ClusterId,核对请求上下文
+k8s.pool,name,bccepool,page.list[].spec.instanceGroupName,vpool,Result.Items[].Name,显示名称
+k8s.pool,desired,bccepool,page.list[].spec.replicas,vpool,Result.Items[].AutoScaling.DesiredReplicas,期望值与实际就绪数分开
+k8s.pool,min,bccepool,page.list[].spec.clusterAutoscalerSpec.minReplicas,vpool,Result.Items[].AutoScaling.MinReplicas,仅在自动伸缩适用时解释
+k8s.pool,max,bccepool,page.list[].spec.clusterAutoscalerSpec.maxReplicas,vpool,Result.Items[].AutoScaling.MaxReplicas,仅在自动伸缩适用时解释
+k8s.node,native_id,bccenodes,instancePage.instanceList[].spec.cceInstanceID,vnode,Result.Items[].Id,节点身份，不是主机 ID
+k8s.node,name,bccenodes,instancePage.instanceList[].spec.instanceName,vnode,Result.Items[].Name,节点显示名
+k8s.node,cluster_ref,bccenodes,instancePage.instanceList[].spec.clusterID,vnode,Result.Items[].ClusterId,直接关联所属集群
+k8s.node,pool_ref,bccenodes,instancePage.instanceList[].spec.instanceGroupID,vnode,Result.Items[].NodePoolId,可空，另对照成员清单
+k8s.node,instance_ref,bccenodes,instancePage.instanceList[].status.machine.instanceID,vnode,Result.Items[].InstanceId,校验机器类型，虚拟节点不强行映射
+k8s.node,role,bccenodes,instancePage.instanceList[].spec.clusterRole,vnode,Result.Items[].Roles[],保留全部角色
+k8s.node,phase,bccenodes,instancePage.instanceList[].status.instancePhase,vnode,Result.Items[].Status.Phase,标注节点状态而非主机电源状态
+net.vpc,native_id,bvpcs,vpcs[].vpcId,vvpcs,Result.Vpcs[].VpcId,云网络标识
+net.vpc,name,bvpcs,vpcs[].name,vvpcs,Result.Vpcs[].VpcName,网络名称
+net.vpc,cidr,bvpcs,vpcs[].cidr,vvpcs,Result.Vpcs[].CidrBlock,此处仅主段，附加网段另存
+net.vpc,ipv6,bvpcs,vpcs[].ipv6Cidr,vvpcs,Result.Vpcs[].Ipv6CidrBlock,不与 IPv4 合并
+net.vpc,default,bvpcs,vpcs[].isDefault,vvpcs,Result.Vpcs[].IsDefault,保留显式 false
+net.subnet,native_id,bsubnet,subnets[].subnetId,vsubnet,Result.Subnets[].SubnetId,子网标识
+net.subnet,vpc_ref,bsubnet,subnets[].vpcId,vsubnet,Result.Subnets[].VpcId,以返回 ID 关联，不根据 CIDR 猜归属
+net.subnet,name,bsubnet,subnets[].name,vsubnet,Result.Subnets[].SubnetName,显示名
+net.subnet,cidr,bsubnet,subnets[].cidr,vsubnet,Result.Subnets[].CidrBlock,主网段
+net.subnet,zone,bsubnet,subnets[].zoneName,vsubnet,Result.Subnets[].ZoneId,原生可用区
+net.subnet,free,bsubnet,subnets[].availableIp,vsubnet,Result.Subnets[].AvailableIpAddressCount,可用数，预留数另存
+net.eni,native_id,benid,eniId,venil,Result.NetworkInterfaceSets[].NetworkInterfaceId,网卡 ID
+net.eni,instance_ref,benid,instanceId,venil,Result.NetworkInterfaceSets[].Attachment.InstanceId,优先明确的挂载主体，服务托管网卡可无 VM
+net.eni,vpc_ref,benid,vpcId,venil,Result.NetworkInterfaceSets[].VpcId,作用域
+net.eni,subnet_ref,benid,subnetId,venil,Result.NetworkInterfaceSets[].SubnetId,关联子网
+net.eni,mac,benid,macAddress,venil,Result.NetworkInterfaceSets[].MacAddress,规范化大小写
+net.eni,private_ip,benid,privateIpSet[].privateIpAddress,venil,Result.NetworkInterfaceSets[].PrivateIpSets.PrivateIpSet[].PrivateIpAddress,每个地址独立保存
+net.eni,primary,benid,privateIpSet[].primary,venil,Result.NetworkInterfaceSets[].PrivateIpSets.PrivateIpSet[].Primary,与地址从同一条记录提取
+net.eni,groups,benid,securityGroupIds[],venil,Result.NetworkInterfaceSets[].SecurityGroupIds[],区分实例和网卡绑定
+net.eip,native_id,beip,eipList[].eipId,veip,Result.EipAddresses[].AllocationId,公网地址资源 ID
+net.eip,address,beip,eipList[].eip,veip,Result.EipAddresses[].EipAddress,地址变化保留历史
+net.eip,attached_id,beip,eipList[].instanceId,veip,Result.EipAddresses[].InstanceId,结合对象类型选择关联目标
+net.eip,attached_type,beip,eipList[].instanceType,veip,Result.EipAddresses[].InstanceType,区分网卡、主机、负载均衡、NAT
+net.snat,native_id,bsnat,rules[].ruleId,vsnat,Result.SnatEntries[].SnatEntryId,网关内定位
+net.snat,source,bsnat,rules[].sourceCIDR,vsnat,Result.SnatEntries[].SourceCidr,区分子网选择和地址段选择
+net.snat,pool,bsnat,rules[].publicIpsAddress[],vsnat,Result.SnatEntries[].EipAddress,保留出口集合和转换地址 ID
+net.dnat,native_id,bdnat,rules[].ruleId,vdnat,Result.DnatEntries[].DnatEntryId,网关内定位
+net.dnat,public_ip,bdnat,rules[].publicIpAddress,vdnat,Result.DnatEntries[].ExternalIp,保留源端点
+net.dnat,private_ip,bdnat,rules[].privateIpAddress,vdnat,Result.DnatEntries[].InternalIp,独立目标端点，非主机主键
+net.dnat,public_port,bdnat,rules[].publicPort,vdnat,Result.DnatEntries[].ExternalPort,区分端口段及全部端口
+net.dnat,private_port,bdnat,rules[].privatePort,vdnat,Result.DnatEntries[].InternalPort,原始端口和解析端口同时存储
+net.dnat,protocol,bdnat,rules[].protocol,vdnat,Result.DnatEntries[].Protocol,保留原生协议
+net.route,native_id,broute,routeRules[].routeRuleId,vroutes,Result.RouteEntries[].RouteEntryId,路由表内定位
+net.route,table_ref,broute,routeRules[].routeTableId,vroutes,Result.RouteEntries[].RouteTableId,路由表 ID
+net.route,next_hop,broute,routeRules[].nexthopId,vroutes,Result.RouteEntries[].NextHopId,按下一跳类型选择对象
+net.route,next_hop_type,broute,routeRules[].nexthopType,vroutes,Result.RouteEntries[].NextHopType,可为托管类型
+net.route,destination,broute,routeRules[].destinationAddress,vroutes,Result.RouteEntries[].DestinationCidrBlock,目的前缀
+policy.group,native_id,bsgd,id,vsg,Result.SecurityGroupId,分开普通组与企业组
+policy.group,name,bsgd,name,vsg,Result.SecurityGroupName,显示名
+policy.group,vpc_ref,bsgd,vpcId,vsg,Result.VpcId,按网络绑定
+policy.rule,native_id,bsgd,rules[].securityGroupRuleId,vsg,Result.Permissions[].SecurityGroupRuleId,组内定位
+policy.rule,direction,bsgd,rules[].direction,vsg,Result.Permissions[].Direction,统一入站与出站方向
+policy.rule,protocol,bsgd,rules[].protocol,vsg,Result.Permissions[].Protocol,保留 all 和特殊协议
+policy.rule,port_expr,bsgd,rules[].portRange,,,支持离散端口和多个端口段
+policy.rule,start,,,vsg,Result.Permissions[].PortStart,组合起止端口，特殊值另判
+policy.rule,end,,,vsg,Result.Permissions[].PortEnd,不能把缺失值当作任意端口
+policy.rule,group_ref,bsgd,rules[].sourceGroupId,vsg,Result.Permissions[].SourceGroupId,结合方向，保留组引用
+policy.rule,action,,,vsg,Result.Permissions[].Policy,普通安全组示例未给动作，火山 accept/drop 明确解析
+policy.rule,priority,,,vsg,Result.Permissions[].Priority,未返回时不补零
+lb.instance,native_id,bblb,blbList[].blbId,vclb,Result.LoadBalancers[].LoadBalancerId,本组只对照应用型 BLB 和 CLB 的共同字段
+lb.instance,vpc_ref,bblb,blbList[].vpcId,vclb,Result.LoadBalancers[].VpcId,关联 VPC
+lb.instance,name,bblb,blbList[].name,vclb,Result.LoadBalancers[].LoadBalancerName,显示名
+lb.instance,state,bblb,blbList[].status,vclb,Result.LoadBalancers[].Status,保留产品代际
+lb.listener,port,balllis,listenerList[].listenerPort,vclis,Result.Listeners[].Port,支持范围监听时保留区间
+lb.listener,protocol,balllis,listenerList[].listenerType,vclis,Result.Listeners[].Protocol,百度未返回 ID 时结合父级和协议端口
+lb.listener,native_id,,,vclis,Result.Listeners[].ListenerId,原生 ID 优先
+lb.rule,native_id,bpolicy,policyList[].id,vcrules,Result.Rules[].RuleId,由监听域限定
+lb.rule,group_ref,bpolicy,policyList[].appServerGroupId,vcrules,Result.Rules[].ServerGroupId,只有转发动作建立组引用
+lb.rule,priority,bpolicy,policyList[].priority,,,火山响应未示例时不推断顺序
+lb.group,native_id,bgroup,appServerGroupList[].id,vcgroups,Result.ServerGroups[].ServerGroupId,百度按所属 BLB 定位，火山按产品定义确定作用域
+lb.group,name,bgroup,appServerGroupList[].name,vcgroups,Result.ServerGroups[].ServerGroupName,保留组显示名
+lb.member,target_ref,bmembers,backendServerList[].instanceId,vcsgp,Result.Servers[].InstanceId,火山须看成员 Type，ecs 指向实例、eni 指向网卡，ServerId 是成员 ID。百度需核对 ID 命名空间
+lb.member,address,bmembers,backendServerList[].privateIp,vcsgp,Result.Servers[].Ip,地址保留为端点
+lb.member,weight,bmembers,backendServerList[].weight,vcsgp,Result.Servers[].Weight,负载权重，不代表实测流量
+lb.member,port,bmembers,backendServerList[].portList[].backendPort,vcsgp,Result.Servers[].Port,百度逐端口展开，同一地址多端口不能去重
+lb.member,native_id,,,vcsgp,Result.Servers[].ServerId,服务成员标识
+lb.ip_member,native_id,bip,memberList[].memberId,vamembers,Result.Servers[].ServerId,火山仅在成员类型确为 IP 时类比
+lb.ip_member,address,bip,memberList[].ip,vamembers,Result.Servers[].Ip,保持外部目标及未解析状态
+lb.ip_member,port,bip,memberList[].port,vamembers,Result.Servers[].Port,按成员端口与组内策略联查
+lb.ip_member,weight,bip,memberList[].weight,vamembers,Result.Servers[].Weight,零权重保留

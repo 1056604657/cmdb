@@ -1,6 +1,6 @@
 # 平台架构与授权设计
 
-[开发计划](plan.md) · [资产关系模型](relationships.md) · [50 并发与部署](capacity.md) · [网络模型](network.md) · [模块流程](modules.md)
+[开发计划](plan.md) · [双云字段与采集](cloud-model.md) · [资产关系模型](relationships.md) · [50 并发与部署](capacity.md) · [网络模型](network.md) · [模块流程](modules.md)
 
 ## 1. 服务边界
 
