@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: cmdb
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "cmdb"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cmdb"]
       interval: 3s
       retries: 20
   redis:
