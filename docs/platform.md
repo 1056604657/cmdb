@@ -1,6 +1,6 @@
 # 平台架构与授权设计
 
-[开发计划](plan.md) · [网络模型](network.md) · [模块流程](modules.md)
+[开发计划](plan.md) · [资产关系模型](relationships.md) · [50 并发与部署](capacity.md) · [网络模型](network.md) · [模块流程](modules.md)
 
 ## 1. 服务边界
 
@@ -8,7 +8,8 @@
 
 ```mermaid
 flowchart LR
-    U["浏览器 · 中文工作台"] --> API["Go API · 身份、授权、审计"]
+    U["浏览器 · 中文工作台"] --> LB["内网负载均衡"]
+    LB --> API["Go API 多副本 · 身份、授权、审计"]
     IDP["企业 IdP / OIDC"] --> API
     API --> DB[("PostgreSQL · 资产与关系、权限、作业、成本、安全")]
     S["调度器 · 增量、补偿、日检"] --> DB
@@ -29,8 +30,8 @@ flowchart LR
 
 - **控制面**统一处理权限决策、目标冻结和审批。Runner 没有业务库和云账号访问权，Web 进程不能直接连主机。只读采集、账单、GitLab、巡检、变更使用独立身份，授权和轮换分别管理。
 - **调度**按云、账号、地域、产品和窗口生成幂等键。事务写入任务与 outbox，Worker 以短租约、心跳和 `SKIP LOCKED` 领取。只读采集可退避重试，执行任务丢失回执进入待核实，禁止自动重复变更。
-- **规模**首轮压测用 1,000 台主机、5 万资源、20 万关系和千万账单行。按账期分区、按天/月汇总。图默认展开 1–2 跳，分页返回边，超过 200 个节点聚类。先看执行计划和 P95，再评估独立消息队列或图存储。
-- **界面**顶部展示当前数据范围和同步时间。左侧为总览、资产与网络、自动化、成本、安全、系统管理。主机详情含概览、网络图、变更、作业、费用、软件包与 CVE。模块间跳转沿用资源 ID 和时间点，每次独立鉴权。
+- **规模**按 [50 用户同时使用](capacity.md) 设计，资产试点和全平台分别验收。首轮全平台压测用 1,000 台主机、5 万资源、20 万关系和千万账单行。按账期分区、按天/月汇总。图默认展开 1–2 跳，分页返回边，超过 200 个节点聚类。先看执行计划和 P95，再评估独立消息队列或图存储。
+- **界面**顶部展示当前数据范围和同步时间。左侧为总览、资产中心、自动化、成本、安全、系统管理。资产中心含账号全景、全局搜索、类型化资源档案、关系与影响分析、覆盖与异常。每类资源有独立字段和上下游入口，详见[字段清单](assets.md)。模块间跳转沿用资源 ID 和时间点，每次独立鉴权。
 
 ## 2. 账号、角色和数据范围
 
@@ -43,6 +44,7 @@ flowchart LR
 | 身份与平台 | `iam.user.manage`、`iam.role.edit`、`iam.binding.grant`、`audit.read` | 管理员只能委派获准的动作和范围，不能审批自身提权，编辑已绑定角色也需评估新增授权 |
 | 接入管理 | `cloud.account.read`、`cloud.account.configure`、`cloud.sync.run`、`secret.bind` | 仅展示凭据引用和状态，凭据绑定按用途与账号限制 |
 | 资产与拓扑 | `asset.read`、`asset.export`、`asset.owner.edit`、`topology.read`、`path.evaluate` | 归属标签受控，业务自填标签不能改变授权。拓扑需同时可读对应资产 |
+| 资源治理 | `coverage.read`、`asset.evidence.read`、`relation.read`、`asset.history.read`、`ownership.approve` | 授权可看详情不自动获得原始证据、关系另一端、历史、费用或归属审批权限 |
 | 自动化 | `job.preview`、`playbook.run`、`script.run`、`job.approve`、`job.cancel`、`job.log.read` | 校验每台主机、模板、环境、凭据用途和运行身份。生产执行与审批分离 |
 | 成本 | `cost.summary.read`、`cost.line.read`、`cost.export`、`cost.allocate` | 按使用账号与业务归属过滤，付款方跨账号总额另行授权 |
 | 安全 | `inventory.collect`、`package.read`、`finding.read`、`finding.assign`、`exception.approve` | 巡检只允许固定版本采集模板。安全角色默认无变更权限 |
@@ -79,6 +81,9 @@ flowchart LR
 | --- | --- |
 | `GET /v1/me/permissions`、`POST /v1/iam/bindings` | 返回有效动作和范围，授权变更需期望版本与审批证据 |
 | `POST /v1/accounts/{id}/sync-runs`、`GET /v1/sync-runs/{id}` | 限定地域和产品，返回任务 ID、完成度、缺页与可重试原因 |
+| `GET /v1/accounts/{id}/coverage`、`GET /v1/resource-types/{type}/schema` | 产品、子资源、字段、关系、范围与刷新缺口，返回当前身份可见的字段定义 |
+| `GET /v1/resources/{id}`、`GET /v1/resources/{id}/relations` | 按类型返回详情，支持 relation_type、direction、as_of、release_id 和游标，可查反向引用及授权证据 |
+| `GET /v1/resources/{id}/changes`、`POST /v1/ownership-requests` | 时间区间内的字段与关联差异，申请归属变更需理由和期望版本 |
 | `GET /v1/resources`、`GET /v1/resources/{id}/graph` | 支持 as_of、过滤、方向、跳数和游标，返回来源版本、可见节点与边 |
 | `POST /v1/network/evaluations` | 输入授权资源、方向、协议、端口、对端和时间，输出逐跳路径、结论、缺口与证据 ID |
 | `POST /v1/jobs/preview`、`POST /v1/jobs`、`POST /v1/jobs/{id}/approvals` | 冻结目标与执行内容，提交幂等，审批绑定快照。取消与日志各有独立权限 |

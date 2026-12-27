@@ -23,7 +23,7 @@ trap 'exit 130' INT TERM
 
 # Only the private Unix socket inside this disposable container accepts connections.
 container=$(docker run --detach --rm --network none \
-    --tmpfs /var/lib/postgresql/data:rw,size=256m \
+    --tmpfs /var/lib/postgresql/data:rw,size=512m \
     -e POSTGRES_HOST_AUTH_METHOD=trust \
     postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 \
     -c listen_addresses='')
@@ -37,6 +37,12 @@ for attempt in {1..60}; do
     fi
     sleep 1
 done
+
+if [[ ${1:-} == --bench ]]; then
+    docker cp bench "$container:/tmp/bench"
+    docker exec "$container" sh /tmp/bench/run.sh
+    exit 0
+fi
 
 docker exec -i "$container" psql -XqAt -U postgres -v ON_ERROR_STOP=1 \
     < verify.sql > "$workdir/inventory.yml"
