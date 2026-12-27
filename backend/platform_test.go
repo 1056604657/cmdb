@@ -89,7 +89,7 @@ func TestPlatform(t *testing.T) {
 		snap := M{"me/permissions": me, "runs": get("runs"), "rows": rows}
 		for _, x := range rows {
 			root := "resources/" + txt(x.(M)["id"])
-			for _, suffix := range []string{"", "/relations", "/changes"} {
+			for _, suffix := range []string{"", "/relations", "/changes", "/impact"} {
 				snap[root+suffix] = get(root + suffix)
 			}
 		}
@@ -143,6 +143,32 @@ func TestPlatform(t *testing.T) {
 	call("PUT", "scopes/1/schedule", token, M{"minutes": 30, "revision": 0}, 404)
 	call("GET", other, token, nil, 404)
 	call("GET", other+"/relations", token, nil, 404)
+	call("GET", other+"/impact", token, nil, 404)
+	deps := call("GET", own+"/impact", token, nil, 200)["items"].([]any)
+	seen := map[string]bool{}
+	snapshot := false
+	for _, v := range deps {
+		d := v.(M)
+		steps := d["steps"].([]any)
+		first := steps[0].(M)
+		id := txt(first["id"])
+		if seen[id] || id == hosts[0].ID || steps[len(steps)-1].(M)["id"] != hosts[0].ID || int(d["depth"].(float64)) != len(steps)-1 {
+			t.Fatal(d)
+		}
+		seen[id] = true
+		if first["kind"] == "net.nat" || first["kind"] == "net.dnat" {
+			t.Fatal("candidate counted as dependency")
+		}
+		if first["kind"] == "storage.snapshot" && len(steps) == 3 {
+			snapshot = true
+		}
+	}
+	if !snapshot {
+		t.Fatal("missing disk to snapshot dependency")
+	}
+	if len(call("GET", "resources?q="+hosts[0].ID, token, nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("uuid search")
+	}
 	call("POST", "scopes/1/replay", token, nil, 404)
 	call("POST", "scopes/2/replay", admin, nil, 200)
 	p.Version++
@@ -267,5 +293,29 @@ func TestPlatform(t *testing.T) {
 	for k, v := range times {
 		slices.Sort(v)
 		t.Log([]string{"list", "detail", "relations", "outside"}[k], len(v), "p95 ms", v[142])
+	}
+
+	// Removing relation.read must also block impact without revoking asset.read.
+	must(db.First(&p).Error)
+	p.Roles["观察者"] = []string{"asset.read"}
+	call("PUT", "iam/policy", admin, p, 204)
+	call("GET", own, tokens[0], nil, 200)
+	call("GET", own+"/impact", tokens[0], nil, 404)
+	// Add a cycle plus more dependents than the bounded result can hold.
+	var rootAsset Resource
+	must(db.Where("id=?", hosts[0].ID).First(&rootAsset).Error)
+	var additions []Resource
+	var refs []Edge
+	for i := 0; i <= impactLimit; i++ {
+		id := uuid.NewString()
+		additions = append(additions, Resource{ID: id, Scope: rootAsset.Scope, Batch: rootAsset.Batch, Name: id, Key: id, Kind: "net.eni"})
+		refs = append(refs, Edge{rootAsset.Scope, id, rootAsset.ID, "挂载主机"})
+	}
+	refs = append(refs, Edge{rootAsset.Scope, rootAsset.ID, additions[0].ID, "关联"})
+	must(db.Create(&additions).Error)
+	must(db.Create(&refs).Error)
+	limited := call("GET", own+"/impact", admin, nil, 200)
+	if limited["truncated"] != true || len(limited["items"].([]any)) != impactLimit {
+		t.Fatal("impact limit")
 	}
 }

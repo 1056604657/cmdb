@@ -88,7 +88,7 @@ function fixture(path: string) {
       (!scope || scope === r.scope) &&
       (!params.get("tag") ||
         (!r.missing && tags(r).includes(params.get("tag")!))) &&
-      JSON.stringify([r.name, r.native_id, r.fields, r.product])
+      JSON.stringify([r.id, r.name, r.native_id, r.fields, r.product])
         .toLowerCase()
         .includes(q),
   );

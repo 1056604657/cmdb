@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.7.0
+  version: 0.8.0
 servers:
 - url: /api/v1
 security:
@@ -162,6 +162,7 @@ paths:
           type: integer
       - in: query
         name: q
+        description: 不区分大小写，匹配名称、云资源 ID、CMDB UUID、产品或资产属性（含 IP 和标签）
         schema:
           type: string
   /resources/{id}:
@@ -242,6 +243,48 @@ paths:
         name: offset
         schema:
           type: integer
+  /resources/{id}/impact:
+    get:
+      summary: 反查直接与间接配置引用，需要 asset.read 及 relation.read
+      description: 在同一授权范围和批次内反查最多三跳，每个引用方返回一条最短路径，最多 200 项。排除待复核资产和推断关系。
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: 从引用方指向目标的配置链，无法推断实际停机影响
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch, truncated, items]
+                properties:
+                  batch: {type: integer}
+                  truncated: {type: boolean, description: 三跳内仍有引用方未返回}
+                  items:
+                    type: array
+                    maxItems: 200
+                    items:
+                      type: object
+                      required: [depth, steps]
+                      properties:
+                        depth: {type: integer, minimum: 1, maximum: 3}
+                        steps:
+                          type: array
+                          minItems: 2
+                          maxItems: 4
+                          items:
+                            type: object
+                            required: [id, kind, name]
+                            properties:
+                              id: {type: string}
+                              kind: {type: string}
+                              name: {type: string}
+                              via: {type: string, description: 上一节点指向本节点的资源引用类型}
+        '401': {description: 未登录}
+        '404': {description: 资源不存在或不可见}
   /resources/{id}/changes:
     get:
       summary: 最近 50 条变化

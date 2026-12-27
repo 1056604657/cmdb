@@ -16,6 +16,8 @@ import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
 import SyncPanel from "./SyncPanel.vue";
+import Explorer from "./Explorer.vue";
+const explorer = ref<InstanceType<typeof Explorer>>();
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -232,6 +234,7 @@ async function restore(loc: LocationState) {
 }
 window.history.scrollRestoration = "manual";
 window.addEventListener("popstate", (event) => {
+  explorer.value?.close();
   const entry = event.state;
   if (!me.value || entry?.loc?.key !== sessionKey) return;
   run(async () => {
@@ -310,7 +313,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.7</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.8</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -353,6 +356,7 @@ if (mock) go("list");
         >云资源管理 <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
       <div class="row">
+        <Explorer ref="explorer" :me="me" @navigate="go" />
         <span class="sub" v-if="me.scopes.some((s) => s.demo)">含合成数据</span
         ><button class="user" @click="go('access')">
           <span class="avatar">{{ me.name[0] }}</span>{{ me.name }}</button
@@ -421,6 +425,10 @@ if (mock) go("list");
               @click="go('graph', asset.id)"
               >关系拓扑</a
             ><a
+              v-if="has(asset.scope, 'relation.read')"
+              @click="explorer?.preview(asset.id, 'impact')"
+              >影响分析</a
+            ><a
               v-if="has(asset.scope, 'asset.history.read')"
               :class="{ active: view === 'history' }"
               @click="go('history', asset.id)"
@@ -484,7 +492,15 @@ if (mock) go("list");
               </div>
             </div>
             <div class="pad" v-if="edges.length">
-              <h2>关联资源</h2>
+              <div class="spread">
+                <h2>关联资源</h2>
+                <button
+                  class="link"
+                  @click="explorer?.preview(asset.id, 'links')"
+                >
+                  快速浏览关联
+                </button>
+              </div>
               <div class="trail" v-for="path in asset.summary">
                 <small>{{ path.title }}</small>
                 <div>
@@ -667,6 +683,13 @@ if (mock) go("list");
                     >
                       <Icon name="graph" />拓扑
                     </button>
+                    <button
+                      class="link"
+                      style="margin-right: 10px"
+                      @click.stop="explorer?.preview(r.id)"
+                    >
+                      预览
+                    </button>
                     <button class="link">详情 <Icon name="right" /></button>
                   </td>
                 </tr>
@@ -699,9 +722,7 @@ if (mock) go("list");
                   : "直接执行"
             }}
             · {{ r.actor }} ·
-            {{
-              new Date(r.started).toLocaleString("zh-CN", { hour12: false })
-            }}
+            {{ new Date(r.started).toLocaleString("zh-CN", { hour12: false }) }}
             ·
             {{ statusText(r.status) }}
             {{ r.error }}
