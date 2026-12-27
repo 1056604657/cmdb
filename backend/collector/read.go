@@ -1,0 +1,305 @@
+package collector
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+)
+
+//go:embed operations.json baidu.json volcengine.json
+var files embed.FS
+
+type M = map[string]any
+type Operation struct {
+	Provider, Root, Paging, Service, Operation, Version, Label, URL string
+	Array                                                           bool
+	Fields                                                          map[string]map[string]string
+}
+
+var Ops map[string]Operation
+
+func init() {
+	b, _ := files.ReadFile("operations.json")
+	if err := json.Unmarshal(b, &Ops); err != nil {
+		panic(err)
+	}
+}
+
+type Fetch func(string, M) (M, error)
+
+func Replay(provider string) Fetch {
+	b, _ := files.ReadFile(provider + ".json")
+	var data map[string]M
+	json.Unmarshal(b, &data)
+	return func(s string, p M) (M, error) {
+		if v := data[s]; v != nil {
+			return v, nil
+		}
+		for _, x := range p {
+			if v := data[s+"/"+str(x)]; v != nil {
+				return v, nil
+			}
+		}
+		return nil, fmt.Errorf("missing sample %s", s)
+	}
+}
+
+type Asset struct {
+	Kind    string       `json:"kind"`
+	Parent  string       `json:"parent"`
+	Product string       `json:"product"`
+	Fields  M            `json:"fields"`
+	Sources map[string]M `json:"sources"`
+	Links   []Link       `json:"links"`
+}
+type Link struct{ Relation, Target string }
+
+func (a *Asset) ID() string      { return str(a.Fields["native_id"]) }
+func (a *Asset) Key() string     { return key(a.Kind, a.Parent, a.ID()) }
+func key(k, p, id string) string { b, _ := json.Marshal([]string{k, p, id}); return string(b) }
+func str(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+type reader struct {
+	provider, source string
+	fetch            Fetch
+	counts           map[string]M
+	items            map[string]*Asset
+}
+type invalid string
+
+func check(ok bool) {
+	if !ok {
+		panic(invalid("invalid or incomplete response"))
+	}
+}
+func Collect(provider string, fetch Fetch) (assets map[string]*Asset, counts map[string]M, err error) {
+	r := reader{provider: provider, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}}
+	defer func() {
+		if x := recover(); x != nil {
+			if _, ok := x.(invalid); !ok {
+				panic(x)
+			}
+			assets = nil
+			counts = r.counts
+			err = fmt.Errorf("%s: %s", r.source, x)
+		}
+	}()
+	check(provider == "baidu" || provider == "volcengine")
+	r.inventory()
+	return r.items, r.counts, nil
+}
+func obj(v any) M       { m, ok := v.(M); check(ok && m != nil); return m }
+func array(v any) []any { a, ok := v.([]any); check(ok); return a }
+func field(row M, path string) any {
+	if path == "" {
+		return row
+	}
+	k, rest, _ := strings.Cut(path, ".")
+	v := row[strings.TrimSuffix(k, "[]")]
+	if v == nil {
+		return nil
+	}
+	if strings.HasSuffix(k, "[]") {
+		a := array(v)
+		if rest == "" {
+			return a
+		}
+		out := []any{}
+		for _, x := range a {
+			out = append(out, field(obj(x), rest))
+		}
+		return out
+	}
+	if rest == "" {
+		return v
+	}
+	return field(obj(v), rest)
+}
+func (r *reader) rows(s string, args ...M) []M {
+	op := Ops[s]
+	r.source = s
+	check(op.Provider == r.provider)
+	p := M{}
+	if len(args) > 0 {
+		maps.Copy(p, args[0])
+	}
+	c := r.counts[s]
+	if c == nil {
+		c = M{"label": op.Label, "url": op.URL, "records": 0, "pages": 0}
+		r.counts[s] = c
+	}
+	seen := map[string]bool{}
+	items := []M{}
+	total := -1
+	for page := 1; page <= 10000; page++ {
+		switch op.Paging {
+		case "marker/maxKeys":
+			p["maxKeys"] = 50
+		case "NextToken/MaxResults":
+			p["MaxResults"] = 50
+		case "PageNumber/PageSize":
+			p["PageNumber"] = page
+			p["PageSize"] = 50
+		case "pageNo/pageSize":
+			p["pageNo"] = page
+			p["pageSize"] = 50
+		default:
+			check(op.Paging == "single")
+		}
+		d, e := r.fetch(s, maps.Clone(p))
+		if e != nil {
+			panic(invalid("read failed"))
+		}
+		check(field(d, "ResponseMetadata.Error") == nil)
+		data := field(d, op.Root)
+		before := len(items)
+		if !op.Array {
+			items = append(items, obj(data))
+		} else {
+			for _, v := range array(data) {
+				items = append(items, obj(v))
+			}
+		}
+		c["pages"] = c["pages"].(int) + 1
+		c["records"] = c["records"].(int) + len(items) - before
+		var next any
+		arg := "NextToken"
+		switch op.Paging {
+		case "single":
+			return items
+		case "marker/maxKeys":
+			flag := d["isTruncated"]
+			if v, ok := d["truncated"]; ok {
+				check(flag == nil || flag == v)
+				flag = v
+			}
+			check(flag == true || flag == false)
+			if flag == false {
+				return items
+			}
+			next = d["nextMarker"]
+			arg = "marker"
+		case "NextToken/MaxResults":
+			next = field(d, "Result.NextToken")
+			if next == nil || next == "" {
+				n := field(d, "Result.TotalCount")
+				check(n == nil || n == float64(len(items)))
+				return items
+			}
+		default:
+			root, _, _ := strings.Cut(op.Root, ".")
+			n, num := "TotalCount", "PageNumber"
+			if op.Provider == "baidu" {
+				n, num = "totalCount", "pageNo"
+			}
+			info := obj(d[root])
+			count, ok := info[n].(float64)
+			check(ok && count == float64(int(count)) && info[num] == float64(page) && int(count) >= len(items) && (total < 0 || total == int(count)))
+			total = int(count)
+			if total == len(items) {
+				return items
+			}
+			check(before < len(items))
+			continue
+		}
+		token, ok := next.(string)
+		check(ok && token != "" && !seen[token] && before < len(items))
+		seen[token] = true
+		p[arg] = token
+	}
+	panic(invalid("page limit"))
+}
+func item(kind, product, parent string) *Asset {
+	return &Asset{kind, parent, product, M{}, map[string]M{}, nil}
+}
+func (a *Asset) set(s, k, path string, v any) {
+	if v == nil {
+		return
+	}
+	for _, x := range many(v) {
+		switch x.(type) {
+		case nil, string, float64, bool:
+		default:
+			check(false)
+		}
+	}
+	src := M{"path": path, "api": s, "url": Ops[s].URL, "label": Ops[s].Label}
+	if k == "size" || k == "memory" || k == "vcpus" {
+		n, e := strconv.ParseUint(str(v), 10, 53)
+		check(e == nil && n > 0)
+		v = float64(n)
+		if k != "vcpus" {
+			src["unit"] = "GB"
+			if s[0] == 'v' {
+				if k == "size" {
+					src["unit"] = "GiB"
+				} else {
+					src["unit"] = "MiB"
+				}
+			}
+		}
+	}
+	a.Fields[k] = v
+	a.Sources[k] = src
+}
+func (a *Asset) read(s string, row M, extras ...string) *Asset {
+	op := Ops[s]
+	prefix := op.Root
+	if op.Array {
+		prefix += "[]"
+	}
+	if prefix != "" {
+		prefix += "."
+	}
+	if a.Kind == "policy.rule" {
+		if s == "vsg" {
+			prefix += "Permissions[]."
+		} else {
+			prefix += "rules[]."
+		}
+	}
+	if s == "vcsgp" {
+		prefix += "Servers[]."
+	}
+	for k, path := range op.Fields[a.Kind] {
+		check(strings.HasPrefix(path, prefix))
+		a.set(s, k, path, field(row, strings.TrimPrefix(path, prefix)))
+	}
+	for _, x := range extras {
+		k, p, _ := strings.Cut(x, "=")
+		a.set(s, k, prefix+p, field(row, p))
+	}
+	return a
+}
+func many(v any) []any {
+	if a, ok := v.([]any); ok {
+		return a
+	}
+	return []any{v}
+}
+func (a *Asset) link(rel, k, parent string, v any) {
+	for _, x := range many(v) {
+		if x != nil && x != "" {
+			id, ok := x.(string)
+			check(ok)
+			a.Links = append(a.Links, Link{rel, key(k, parent, id)})
+		}
+	}
+}
+func (r *reader) add(a *Asset) *Asset {
+	_, ok := a.Fields["native_id"].(string)
+	check(ok && a.ID() != "" && r.items[a.Key()] == nil)
+	for _, t := range [][3]string{{"vpc_ref", "所属网络", "net.vpc"}, {"subnet_ref", "所属子网", "net.subnet"}, {"groups", "绑定安全组", "policy.group"}, {"cluster_ref", "所属集群", "k8s.cluster"}, {"source_snapshot", "源快照", "storage.snapshot"}, {"volume_ref", "源云盘", "storage.disk"}} {
+		a.link(t[1], t[2], "", a.Fields[t[0]])
+	}
+	r.items[a.Key()] = a
+	return a
+}

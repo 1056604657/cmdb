@@ -1,0 +1,198 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"github.com/1056604657/cmdb/backend/collector"
+	"github.com/google/uuid"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestPolicy(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	p := Policy{Roles: map[string][]string{"viewer": {"asset.read"}, "all": actions}, Groups: map[string][]string{"ops": {"a"}}, Grants: []Grant{
+		{User: "a", Role: "all", Scope: 1}, {User: "a", Role: "viewer", Scope: 1, Deny: true}, {Group: "ops", Scope: 2, Role: "viewer"}, {User: "a", Scope: 2, Role: "all", Expires: &past}}}
+	a := effective("a", p)
+	if len(a) != 1 || !slices.Equal(a[2], []string{"asset.read"}) {
+		t.Fatal(a)
+	}
+}
+func TestPlatform(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("provide isolated PostgreSQL TEST_DATABASE_URL")
+	}
+	cfg := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
+	root, e := gorm.Open(postgres.Open(url), cfg)
+	must(e)
+	schema := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	must(root.Exec("create schema " + schema).Error)
+	defer root.Exec("drop schema " + schema + " cascade")
+	sep := "?"
+	if strings.Contains(url, "?") {
+		sep = "&"
+	}
+	db, e = gorm.Open(postgres.Open(url+sep+"search_path="+schema), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	must(e)
+	sql, _ := db.DB()
+	sql.SetMaxOpenConns(20)
+	sql.SetMaxIdleConns(10)
+	defer sql.Close()
+	t.Setenv("CMDB_DEMO", "1")
+	pw := uuid.NewString()
+	t.Setenv("CMDB_BOOTSTRAP", pw)
+	must(bootstrap(db))
+	server := httptest.NewServer(routes())
+	defer server.Close()
+	call := func(method, path, token string, data any, status int) M {
+		b, _ := json.Marshal(data)
+		r, _ := http.NewRequest(method, server.URL+"/api/v1/"+path, bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Error(err)
+			return nil
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != status {
+			t.Errorf("%s HTTP %d expected %d", path, resp.StatusCode, status)
+		}
+		var out M
+		if status != 204 {
+			json.NewDecoder(resp.Body).Decode(&out)
+		}
+		return out
+	}
+	login := func(name string) string {
+		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
+	}
+	admin := login("ops")
+	// This export only ever reads the newly initialized, isolated test schema.
+	if path := os.Getenv("CMDB_MOCK_OUT"); path != "" {
+		get := func(route string) M { return call("GET", route, admin, nil, 200) }
+		me := get("me/permissions")
+		me["admin"] = false
+		me["name"] = "demo"
+		rows := get("resources?limit=100")["items"].([]any)
+		snap := M{"me/permissions": me, "runs": get("runs"), "rows": rows}
+		for _, x := range rows {
+			root := "resources/" + txt(x.(M)["id"])
+			for _, suffix := range []string{"", "/relations", "/changes"} {
+				snap[root+suffix] = get(root + suffix)
+			}
+		}
+		data, e := json.Marshal(snap)
+		must(e)
+		must(os.WriteFile(path, data, 0600))
+	}
+	call("GET", "resources", "", nil, 401)
+	call("POST", "iam/users", admin, M{"Name": "limited", "Password": pw}, 204)
+	token := login("limited")
+	call("GET", "iam", token, nil, 403)
+	var p Policy
+	must(db.First(&p).Error)
+	p.Grants = append(p.Grants, Grant{User: "limited", Role: "观察者", Scope: 1})
+	call("PUT", "iam/policy", admin, p, 204)
+	call("PUT", "iam/policy", admin, p, 409)
+	var hosts []Resource
+	must(db.Where("native=?", "i-demo-01").Order("scope").Find(&hosts).Error)
+	if len(hosts) != 2 {
+		t.Fatal("identity")
+	}
+	own, other := "resources/"+hosts[0].ID, "resources/"+hosts[1].ID
+	if call("GET", own, token, nil, 200)["sources"] != nil {
+		t.Fatal("source leak")
+	}
+	call("GET", other, token, nil, 404)
+	call("GET", other+"/relations", token, nil, 404)
+	call("POST", "scopes/1/replay", token, nil, 404)
+	call("POST", "scopes/2/replay", admin, nil, 200)
+	p.Version++
+	p.Grants = p.Grants[:len(p.Grants)-1]
+	call("PUT", "iam/policy", admin, p, 204)
+	call("GET", own, token, nil, 404)
+	call("POST", "auth/logout", token, nil, 204)
+	call("GET", "resources", token, nil, 401)
+	var s Scope
+	must(db.First(&s).Error)
+	_, err := syncScope(db, s, func(string, M) (M, error) { return nil, fmt.Errorf("failed") }, "test")
+	if err == nil {
+		t.Fatal("accepted incomplete")
+	}
+	call("GET", own, admin, nil, 200)
+	_, err = syncScope(db, s, collector.Replay("baidu"), "test")
+	must(err)
+	var n int64
+	must(db.Model(&Resource{}).Count(&n).Error)
+	if n != 85 {
+		t.Fatal(n)
+	}
+	tokens := make([]string, 50)
+	for i := range tokens {
+		u := User{Name: fmt.Sprintf("reader%d", i)}
+		must(db.Create(&u).Error)
+		tokens[i] = uuid.NewString()
+		must(db.Create(&Session{digest(tokens[i]), u.ID, time.Now().Add(time.Hour)}).Error)
+		p.Grants = append(p.Grants, Grant{User: u.Name, Role: "观察者", Scope: uint(i%2 + 1)})
+	}
+	p.Version++
+	call("PUT", "iam/policy", admin, p, 204)
+	times := make([][]int64, 4)
+	for j := 0; j < 12; j++ {
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		for i, tok := range tokens {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				a, b := own, other
+				if i%2 == 1 {
+					a, b = b, a
+				}
+				k := (j + i) % 4
+				status := 200
+				if k == 3 {
+					status = 404
+				}
+				path := []string{"resources?kind=compute.instance&q=i-demo-01", a, a + "/relations", b}[k]
+				<-start
+				now := time.Now()
+				data := call("GET", path, tok, nil, status)
+				elapsed := time.Since(now).Milliseconds()
+				if k == 0 || k == 2 {
+					rows := data["items"].([]any)
+					if k == 0 && len(rows) != 1 || len(rows) == 0 {
+						t.Error("wrong count")
+					}
+					for _, row := range rows {
+						if row.(M)["scope"] != float64(i%2+1) {
+							t.Error("scope leak")
+						}
+					}
+				}
+				mu.Lock()
+				times[k] = append(times[k], elapsed)
+				mu.Unlock()
+			}()
+		}
+		close(start)
+		wg.Wait()
+	}
+	for k, v := range times {
+		slices.Sort(v)
+		t.Log([]string{"list", "detail", "relations", "outside"}[k], len(v), "p95 ms", v[142])
+	}
+}

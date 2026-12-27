@@ -1,0 +1,883 @@
+{
+  "balllis": {
+    "array": true,
+    "fields": {
+      "lb.listener": {
+        "port": "listenerList[].listenerPort",
+        "protocol": "listenerList[].listenerType"
+      }
+    },
+    "label": "查询所有监听",
+    "operation": "GET /v1/appblb/{blbId}/listener",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "listenerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/vmrlvote6",
+    "version": "v1"
+  },
+  "bblb": {
+    "array": true,
+    "fields": {
+      "lb.instance": {
+        "name": "blbList[].name",
+        "native_id": "blbList[].blbId",
+        "state": "blbList[].status",
+        "vpc_ref": "blbList[].vpcId"
+      }
+    },
+    "label": "查询实例",
+    "operation": "GET /v1/appblb",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "blbList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/cmrlvorlq",
+    "version": "v1"
+  },
+  "bccecluster": {
+    "array": true,
+    "fields": {
+      "k8s.cluster": {
+        "name": "clusterPage.clusterList[].spec.clusterName",
+        "native_id": "clusterPage.clusterList[].spec.clusterID",
+        "phase": "clusterPage.clusterList[].status.clusterPhase",
+        "version": "clusterPage.clusterList[].spec.k8sVersion",
+        "vpc_ref": "clusterPage.clusterList[].spec.vpcID"
+      }
+    },
+    "label": "集群列表",
+    "operation": "GET /v2/clusters",
+    "paging": "pageNo/pageSize",
+    "provider": "baidu",
+    "root": "clusterPage.clusterList",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/pkgajvx7b",
+    "version": "v2"
+  },
+  "bccenodes": {
+    "array": true,
+    "fields": {
+      "k8s.node": {
+        "cluster_ref": "instancePage.instanceList[].spec.clusterID",
+        "instance_ref": "instancePage.instanceList[].status.machine.instanceID",
+        "name": "instancePage.instanceList[].spec.instanceName",
+        "native_id": "instancePage.instanceList[].spec.cceInstanceID",
+        "phase": "instancePage.instanceList[].status.instancePhase",
+        "pool_ref": "instancePage.instanceList[].spec.instanceGroupID",
+        "role": "instancePage.instanceList[].spec.clusterRole"
+      }
+    },
+    "label": "集群节点",
+    "operation": "GET /v2/cluster/{clusterID}/instances",
+    "paging": "pageNo/pageSize",
+    "provider": "baidu",
+    "root": "instancePage.instanceList",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/1kgajrjwl",
+    "version": "v2"
+  },
+  "bccepool": {
+    "array": true,
+    "fields": {
+      "k8s.pool": {
+        "cluster_ref": "page.list[].spec.clusterID",
+        "desired": "page.list[].spec.replicas",
+        "max": "page.list[].spec.clusterAutoscalerSpec.maxReplicas",
+        "min": "page.list[].spec.clusterAutoscalerSpec.minReplicas",
+        "name": "page.list[].spec.instanceGroupName",
+        "native_id": "page.list[].spec.cceInstanceGroupID"
+      }
+    },
+    "label": "节点池列表",
+    "operation": "GET /v2/cluster/{clusterID}/instancegroups",
+    "paging": "pageNo/pageSize",
+    "provider": "baidu",
+    "root": "page.list",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/fkgajuzkj",
+    "version": "v2"
+  },
+  "bdetail": {
+    "array": false,
+    "fields": {
+      "compute.instance": {
+        "arch": "instance.osArch",
+        "billing": "instance.paymentTiming",
+        "created_at": "instance.createTime",
+        "deletion_protection": "instance.deletionProtection",
+        "eni_refs": "instance.nicInfo.eniId",
+        "hostname": "instance.hostname",
+        "image_ref": "instance.imageId",
+        "memory": "instance.memoryCapacityInGB",
+        "name": "instance.name",
+        "native_id": "instance.id",
+        "org_group": "instance.resGroupInfos[].groupId",
+        "os_name": "instance.osName",
+        "sku": "instance.spec",
+        "state": "instance.status",
+        "vcpus": "instance.cpuCount",
+        "volume_refs": "instance.volumes[].volumeId",
+        "vpc_ref": "instance.vpcId",
+        "zone": "instance.zoneName"
+      },
+      "storage.disk": {
+        "system_role": "instance.volumes[].isSystemVolume"
+      }
+    },
+    "label": "查询指定实例详情",
+    "operation": "GET /v2/instance/{instanceId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "instance",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/sjwvyoeqr",
+    "version": "v2"
+  },
+  "bdisk": {
+    "array": true,
+    "fields": {},
+    "label": "查询磁盘列表",
+    "operation": "GET /v2/volume",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "volumes",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/Sjwvyo5be",
+    "version": "v2"
+  },
+  "bdnat": {
+    "array": true,
+    "fields": {
+      "net.dnat": {
+        "native_id": "rules[].ruleId",
+        "private_ip": "rules[].privateIpAddress",
+        "private_port": "rules[].privatePort",
+        "protocol": "rules[].protocol",
+        "public_ip": "rules[].publicIpAddress",
+        "public_port": "rules[].publicPort"
+      }
+    },
+    "label": "查询DNAT规则",
+    "operation": "GET /v1/nat/{natId}/dnatRule",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "rules",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Hki4cf6bf",
+    "version": "v1"
+  },
+  "beip": {
+    "array": true,
+    "fields": {
+      "net.eip": {
+        "address": "eipList[].eip",
+        "attached_id": "eipList[].instanceId",
+        "attached_type": "eipList[].instanceType",
+        "native_id": "eipList[].eipId"
+      }
+    },
+    "label": "查询EIP列表",
+    "operation": "GET /v1/eip",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "eipList",
+    "service": "EIP",
+    "url": "https://cloud.baidu.com/doc/EIP/s/Pjwvz30qy",
+    "version": "v1"
+  },
+  "benid": {
+    "array": false,
+    "fields": {
+      "net.eni": {
+        "groups": "securityGroupIds[]",
+        "instance_ref": "instanceId",
+        "mac": "macAddress",
+        "native_id": "eniId",
+        "primary": "privateIpSet[].primary",
+        "private_ip": "privateIpSet[].privateIpAddress",
+        "subnet_ref": "subnetId",
+        "vpc_ref": "vpcId"
+      }
+    },
+    "label": "查询指定的弹性网卡",
+    "operation": "GET /v1/eni/{eniId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/6kknfn5m8",
+    "version": "v1"
+  },
+  "benil": {
+    "array": true,
+    "fields": {},
+    "label": "查询弹性网卡列表",
+    "operation": "GET /v1/eni",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "enis",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Okknfjt6o",
+    "version": "v1"
+  },
+  "bgroup": {
+    "array": true,
+    "fields": {
+      "lb.group": {
+        "name": "appServerGroupList[].name",
+        "native_id": "appServerGroupList[].id"
+      }
+    },
+    "label": "查询服务器组",
+    "operation": "GET /v1/appblb/{blbId}/appservergroup",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "appServerGroupList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Vmrlvouw1",
+    "version": "v1"
+  },
+  "bip": {
+    "array": true,
+    "fields": {
+      "lb.ip_member": {
+        "address": "memberList[].ip",
+        "native_id": "memberList[].memberId",
+        "port": "memberList[].port",
+        "weight": "memberList[].weight"
+      }
+    },
+    "label": "查询IP组成员",
+    "operation": "GET /v1/appblb/{blbId}/ipgroup/member",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "memberList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Zmrlvowy5",
+    "version": "v1"
+  },
+  "bipg": {
+    "array": true,
+    "fields": {},
+    "label": "查询IP组",
+    "operation": "GET /v1/appblb/{blbId}/ipgroup",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "appIpGroupList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/imrlvowgt",
+    "version": "v1"
+  },
+  "blist": {
+    "array": true,
+    "fields": {
+      "compute.instance": {
+        "expires_at": "instances[].expireTime"
+      }
+    },
+    "label": "查询实例列表",
+    "operation": "GET /v2/instance",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "instances",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/Xjwvyodmx",
+    "version": "v2"
+  },
+  "bmembers": {
+    "array": true,
+    "fields": {
+      "lb.member": {
+        "address": "backendServerList[].privateIp",
+        "port": "backendServerList[].portList[].backendPort",
+        "target_ref": "backendServerList[].instanceId",
+        "weight": "backendServerList[].weight"
+      }
+    },
+    "label": "查询已添加的服务器",
+    "operation": "GET /v1/appblb/{blbId}/blbrs",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "backendServerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Lmrlvovhs",
+    "version": "v1"
+  },
+  "bnat": {
+    "array": true,
+    "fields": {},
+    "label": "查询NAT网关列表",
+    "operation": "GET /v1/nat",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "nats",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Tjwvyukbd",
+    "version": "v1"
+  },
+  "bpolicy": {
+    "array": true,
+    "fields": {
+      "lb.rule": {
+        "group_ref": "policyList[].appServerGroupId",
+        "native_id": "policyList[].id",
+        "priority": "policyList[].priority"
+      }
+    },
+    "label": "查询转发策略",
+    "operation": "GET /v1/appblb/{blbId}/policys",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "policyList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Umrlvoucx",
+    "version": "v1"
+  },
+  "bsg": {
+    "array": true,
+    "fields": {},
+    "label": "查询普通安全组列表",
+    "operation": "GET /v2/securityGroup",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "securityGroups",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Okmd24kom",
+    "version": "v2"
+  },
+  "bsgd": {
+    "array": false,
+    "fields": {
+      "policy.group": {
+        "name": "name",
+        "native_id": "id",
+        "vpc_ref": "vpcId"
+      },
+      "policy.rule": {
+        "direction": "rules[].direction",
+        "group_ref": "rules[].sourceGroupId",
+        "native_id": "rules[].securityGroupRuleId",
+        "port_expr": "rules[].portRange",
+        "protocol": "rules[].protocol"
+      }
+    },
+    "label": "查看安全组详情",
+    "operation": "GET /v2/securityGroup/{securityGroupId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/4m20c3qkh",
+    "version": "v2"
+  },
+  "bsnapshot": {
+    "array": true,
+    "fields": {
+      "storage.snapshot": {
+        "name": "snapshots[].name",
+        "native_id": "snapshots[].id",
+        "state": "snapshots[].status",
+        "volume_ref": "snapshots[].volumeId"
+      }
+    },
+    "label": "查询快照列表",
+    "operation": "GET /v2/snapshot",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "snapshots",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/Ujwvyo7qi",
+    "version": "v2"
+  },
+  "bsnat": {
+    "array": true,
+    "fields": {
+      "net.snat": {
+        "native_id": "rules[].ruleId",
+        "pool": "rules[].publicIpsAddress[]",
+        "source": "rules[].sourceCIDR"
+      }
+    },
+    "label": "查询SNAT规则",
+    "operation": "GET /v1/nat/{natId}/snatRule",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "rules",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Pki4cq2nu",
+    "version": "v1"
+  },
+  "bsubnet": {
+    "array": true,
+    "fields": {
+      "net.subnet": {
+        "cidr": "subnets[].cidr",
+        "free": "subnets[].availableIp",
+        "name": "subnets[].name",
+        "native_id": "subnets[].subnetId",
+        "vpc_ref": "subnets[].vpcId",
+        "zone": "subnets[].zoneName"
+      }
+    },
+    "label": "查询子网列表",
+    "operation": "GET /v1/subnet",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "subnets",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/xjwvyu8zu",
+    "version": "v1"
+  },
+  "bvolume": {
+    "array": false,
+    "fields": {
+      "storage.disk": {
+        "class": "volume.storageType",
+        "created_at": "volume.createTime",
+        "expires_at": "volume.expireTime",
+        "instance_ref": "volume.attachments[].instanceId",
+        "name": "volume.name",
+        "native_id": "volume.id",
+        "size": "volume.diskSizeInGB",
+        "source_snapshot": "volume.sourceSnapshotId",
+        "state": "volume.status",
+        "zone": "volume.zoneName"
+      }
+    },
+    "label": "查询磁盘详情",
+    "operation": "GET /v2/volume/{volumeId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "volume",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/1jwvyo4ly",
+    "version": "v2"
+  },
+  "bvpcs": {
+    "array": true,
+    "fields": {
+      "net.vpc": {
+        "cidr": "vpcs[].cidr",
+        "default": "vpcs[].isDefault",
+        "ipv6": "vpcs[].ipv6Cidr",
+        "name": "vpcs[].name",
+        "native_id": "vpcs[].vpcId"
+      }
+    },
+    "label": "查询VPC列表",
+    "operation": "GET /v1/vpc",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "vpcs",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/wjwvyub23",
+    "version": "v1"
+  },
+  "vcgroups": {
+    "array": true,
+    "fields": {
+      "lb.group": {
+        "name": "Result.ServerGroups[].ServerGroupName",
+        "native_id": "Result.ServerGroups[].ServerGroupId"
+      }
+    },
+    "label": "查询服务器组列表",
+    "operation": "DescribeServerGroups",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.ServerGroups",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-groups-queryingaservergrouplist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vclb": {
+    "array": true,
+    "fields": {
+      "lb.instance": {
+        "name": "Result.LoadBalancers[].LoadBalancerName",
+        "native_id": "Result.LoadBalancers[].LoadBalancerId",
+        "state": "Result.LoadBalancers[].Status",
+        "vpc_ref": "Result.LoadBalancers[].VpcId"
+      }
+    },
+    "label": "查询负载均衡列表",
+    "operation": "DescribeLoadBalancers",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.LoadBalancers",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-load-balancers-queryinga-cl-blist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vclis": {
+    "array": true,
+    "fields": {
+      "lb.listener": {
+        "native_id": "Result.Listeners[].ListenerId",
+        "port": "Result.Listeners[].Port",
+        "protocol": "Result.Listeners[].Protocol"
+      }
+    },
+    "label": "查询监听器列表",
+    "operation": "DescribeListeners",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Listeners",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listeners-queryingalistenerlist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vcluster": {
+    "array": true,
+    "fields": {
+      "k8s.cluster": {
+        "name": "Result.Items[].Name",
+        "native_id": "Result.Items[].Id",
+        "phase": "Result.Items[].Status.Phase",
+        "version": "Result.Items[].KubernetesVersion",
+        "vpc_ref": "Result.Items[].ClusterConfig.VpcId"
+      }
+    },
+    "label": "获取集群列表",
+    "operation": "ListClusters",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Items",
+    "service": "vke",
+    "url": "https://docs.volcengine.com/docs/vke/listclusters?lang=zh",
+    "version": "2022-05-12"
+  },
+  "vcrules": {
+    "array": true,
+    "fields": {
+      "lb.rule": {
+        "group_ref": "Result.Rules[].ServerGroupId",
+        "native_id": "Result.Rules[].RuleId"
+      }
+    },
+    "label": "查询转发规则列表",
+    "operation": "DescribeRules",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result.Rules",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-rules-queryinga-forwarding-rule-list?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vcsgp": {
+    "array": false,
+    "fields": {
+      "lb.member": {
+        "address": "Result.Servers[].Ip",
+        "native_id": "Result.Servers[].ServerId",
+        "port": "Result.Servers[].Port",
+        "target_ref": "Result.Servers[].InstanceId",
+        "weight": "Result.Servers[].Weight"
+      }
+    },
+    "label": "查看后端服务器组详情",
+    "operation": "DescribeServerGroupAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-group-attributes-queryingtheservergroupdetails?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vdisk": {
+    "array": true,
+    "fields": {
+      "storage.disk": {
+        "class": "Result.Volumes[].VolumeType",
+        "created_at": "Result.Volumes[].CreatedAt",
+        "expires_at": "Result.Volumes[].ExpiredTime",
+        "instance_ref": "Result.Volumes[].InstanceId",
+        "name": "Result.Volumes[].VolumeName",
+        "native_id": "Result.Volumes[].VolumeId",
+        "size": "Result.Volumes[].Size",
+        "source_snapshot": "Result.Volumes[].SourceSnapshotId",
+        "state": "Result.Volumes[].Status",
+        "system_role": "Result.Volumes[].Kind",
+        "zone": "Result.Volumes[].ZoneId"
+      }
+    },
+    "label": "查询云盘信息",
+    "operation": "DescribeVolumes",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Volumes",
+    "service": "storage_ebs",
+    "url": "https://docs.volcengine.com/docs/ecs/describe_volumes?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vdnat": {
+    "array": true,
+    "fields": {
+      "net.dnat": {
+        "native_id": "Result.DnatEntries[].DnatEntryId",
+        "private_ip": "Result.DnatEntries[].InternalIp",
+        "private_port": "Result.DnatEntries[].InternalPort",
+        "protocol": "Result.DnatEntries[].Protocol",
+        "public_ip": "Result.DnatEntries[].ExternalIp",
+        "public_port": "Result.DnatEntries[].ExternalPort"
+      }
+    },
+    "label": "查询DNAT规则",
+    "operation": "DescribeDnatEntries",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.DnatEntries",
+    "service": "natgateway",
+    "url": "https://docs.volcengine.com/docs/nat-gateway/describe-dnat-entries-querying-dnatrules?lang=zh",
+    "version": "2020-04-01"
+  },
+  "veip": {
+    "array": true,
+    "fields": {
+      "net.eip": {
+        "address": "Result.EipAddresses[].EipAddress",
+        "attached_id": "Result.EipAddresses[].InstanceId",
+        "attached_type": "Result.EipAddresses[].InstanceType",
+        "native_id": "Result.EipAddresses[].AllocationId"
+      }
+    },
+    "label": "查询公网IP",
+    "operation": "DescribeEipAddresses",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.EipAddresses",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/elastic-ip-address/describe-eip-addresses-querying-eip-s?lang=zh",
+    "version": "2020-04-01"
+  },
+  "venil": {
+    "array": true,
+    "fields": {
+      "net.eni": {
+        "groups": "Result.NetworkInterfaceSets[].SecurityGroupIds[]",
+        "instance_ref": "Result.NetworkInterfaceSets[].Attachment.InstanceId",
+        "mac": "Result.NetworkInterfaceSets[].MacAddress",
+        "native_id": "Result.NetworkInterfaceSets[].NetworkInterfaceId",
+        "primary": "Result.NetworkInterfaceSets[].PrivateIpSets.PrivateIpSet[].Primary",
+        "private_ip": "Result.NetworkInterfaceSets[].PrivateIpSets.PrivateIpSet[].PrivateIpAddress",
+        "subnet_ref": "Result.NetworkInterfaceSets[].SubnetId",
+        "vpc_ref": "Result.NetworkInterfaceSets[].VpcId"
+      }
+    },
+    "label": "查询网卡列表",
+    "operation": "DescribeNetworkInterfaces",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.NetworkInterfaceSets",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-interfaces-queryinganetworkinterfacelist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vlist": {
+    "array": true,
+    "fields": {
+      "compute.instance": {
+        "billing": "Result.Instances[].InstanceChargeType",
+        "created_at": "Result.Instances[].CreatedAt",
+        "deletion_protection": "Result.Instances[].DeletionProtection",
+        "eni_refs": "Result.Instances[].NetworkInterfaces[].NetworkInterfaceId",
+        "expires_at": "Result.Instances[].ExpiredAt",
+        "hostname": "Result.Instances[].Hostname",
+        "image_ref": "Result.Instances[].ImageId",
+        "memory": "Result.Instances[].MemorySize",
+        "name": "Result.Instances[].InstanceName",
+        "native_id": "Result.Instances[].InstanceId",
+        "os_name": "Result.Instances[].OsName",
+        "project": "Result.Instances[].ProjectName",
+        "sku": "Result.Instances[].InstanceTypeId",
+        "state": "Result.Instances[].Status",
+        "vcpus": "Result.Instances[].Cpus",
+        "volume_refs": "Result.Instances[].Volumes[].VolumeId",
+        "vpc_ref": "Result.Instances[].VpcId",
+        "zone": "Result.Instances[].ZoneId"
+      }
+    },
+    "label": "查询实例列表",
+    "operation": "DescribeInstances",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Instances",
+    "service": "ecs",
+    "url": "https://docs.volcengine.com/docs/ecs/describeinstances?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnat": {
+    "array": true,
+    "fields": {},
+    "label": "查询NAT网关",
+    "operation": "DescribeNatGateways",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.NatGateways",
+    "service": "natgateway",
+    "url": "https://docs.volcengine.com/docs/nat-gateway/describe-nat-gate-ways-querying-natgateways?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnode": {
+    "array": true,
+    "fields": {
+      "k8s.node": {
+        "cluster_ref": "Result.Items[].ClusterId",
+        "instance_ref": "Result.Items[].InstanceId",
+        "name": "Result.Items[].Name",
+        "native_id": "Result.Items[].Id",
+        "phase": "Result.Items[].Status.Phase",
+        "pool_ref": "Result.Items[].NodePoolId",
+        "role": "Result.Items[].Roles[]"
+      }
+    },
+    "label": "获取节点列表",
+    "operation": "ListNodes",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Items",
+    "service": "vke",
+    "url": "https://docs.volcengine.com/docs/vke/listnodes?lang=zh",
+    "version": "2022-05-12"
+  },
+  "vpool": {
+    "array": true,
+    "fields": {
+      "k8s.pool": {
+        "cluster_ref": "Result.Items[].ClusterId",
+        "desired": "Result.Items[].AutoScaling.DesiredReplicas",
+        "max": "Result.Items[].AutoScaling.MaxReplicas",
+        "min": "Result.Items[].AutoScaling.MinReplicas",
+        "name": "Result.Items[].Name",
+        "native_id": "Result.Items[].Id"
+      }
+    },
+    "label": "获取节点池列表",
+    "operation": "ListNodePools",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Items",
+    "service": "vke",
+    "url": "https://docs.volcengine.com/docs/vke/listnodepools?lang=zh",
+    "version": "2022-05-12"
+  },
+  "vsg": {
+    "array": false,
+    "fields": {
+      "policy.group": {
+        "name": "Result.SecurityGroupName",
+        "native_id": "Result.SecurityGroupId",
+        "vpc_ref": "Result.VpcId"
+      },
+      "policy.rule": {
+        "action": "Result.Permissions[].Policy",
+        "direction": "Result.Permissions[].Direction",
+        "end": "Result.Permissions[].PortEnd",
+        "group_ref": "Result.Permissions[].SourceGroupId",
+        "native_id": "Result.Permissions[].SecurityGroupRuleId",
+        "priority": "Result.Permissions[].Priority",
+        "protocol": "Result.Permissions[].Protocol",
+        "start": "Result.Permissions[].PortStart"
+      }
+    },
+    "label": "查看安全组详细信息",
+    "operation": "DescribeSecurityGroupAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-security-group-attributes-queryingthedetailsofsecuritygroup?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vsgl": {
+    "array": true,
+    "fields": {},
+    "label": "查询安全组列表",
+    "operation": "DescribeSecurityGroups",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.SecurityGroups",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-security-groups-queryingasecuritygrouplist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vsnapshot": {
+    "array": true,
+    "fields": {
+      "storage.snapshot": {
+        "name": "Result.Snapshots[].SnapshotName",
+        "native_id": "Result.Snapshots[].SnapshotId",
+        "state": "Result.Snapshots[].Status",
+        "volume_ref": "Result.Snapshots[].VolumeId"
+      }
+    },
+    "label": "查询快照",
+    "operation": "DescribeSnapshots",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Snapshots",
+    "service": "storage_ebs",
+    "url": "https://docs.volcengine.com/docs/ecs/describesnapshots?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vsnat": {
+    "array": true,
+    "fields": {
+      "net.snat": {
+        "native_id": "Result.SnatEntries[].SnatEntryId",
+        "pool": "Result.SnatEntries[].EipAddress",
+        "source": "Result.SnatEntries[].SourceCidr"
+      }
+    },
+    "label": "查询SNAT规则",
+    "operation": "DescribeSnatEntries",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.SnatEntries",
+    "service": "natgateway",
+    "url": "https://docs.volcengine.com/docs/nat-gateway/describe-snat-entries-querying-snatrules?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vsubnet": {
+    "array": true,
+    "fields": {
+      "net.subnet": {
+        "cidr": "Result.Subnets[].CidrBlock",
+        "free": "Result.Subnets[].AvailableIpAddressCount",
+        "name": "Result.Subnets[].SubnetName",
+        "native_id": "Result.Subnets[].SubnetId",
+        "vpc_ref": "Result.Subnets[].VpcId",
+        "zone": "Result.Subnets[].ZoneId"
+      }
+    },
+    "label": "查询子网列表",
+    "operation": "DescribeSubnets",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Subnets",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-subnets-queryingasubnetlist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vvpcs": {
+    "array": true,
+    "fields": {
+      "net.vpc": {
+        "cidr": "Result.Vpcs[].CidrBlock",
+        "default": "Result.Vpcs[].IsDefault",
+        "ipv6": "Result.Vpcs[].Ipv6CidrBlock",
+        "name": "Result.Vpcs[].VpcName",
+        "native_id": "Result.Vpcs[].VpcId"
+      }
+    },
+    "label": "查询VPC列表",
+    "operation": "DescribeVpcs",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Vpcs",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-vpcs-queryinga-vpc-list?lang=zh",
+    "version": "2020-04-01"
+  }
+}

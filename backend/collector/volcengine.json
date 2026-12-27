@@ -1,0 +1,686 @@
+{
+  "vcgroups": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "ServerGroups": [
+        {
+          "ServerGroupId": "group-1",
+          "ServerGroupName": "data-servers"
+        }
+      ],
+      "TotalCount": 1
+    }
+  },
+  "vclb": {
+    "Result": {
+      "LoadBalancers": [
+        {
+          "EipAddress": "198.51.100.20",
+          "LoadBalancerId": "lb-web",
+          "LoadBalancerName": "data-public",
+          "Status": "Active",
+          "VpcId": "vpc-core"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "vclis": {
+    "Result": {
+      "Listeners": [
+        {
+          "ListenerId": "listener-1",
+          "LoadBalancerId": "lb-web",
+          "Port": 443,
+          "Protocol": "HTTPS",
+          "ServerGroupId": "group-1"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "vcluster": {
+    "Result": {
+      "Items": [
+        {
+          "ClusterConfig": {
+            "VpcId": "vpc-core"
+          },
+          "Id": "cluster-1",
+          "KubernetesVersion": "1.31",
+          "Name": "data-engine",
+          "Status": {
+            "Phase": "Running"
+          }
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "vcrules": {
+    "Result": {
+      "Rules": [
+        {
+          "ActionType": "Forward",
+          "Domain": "data.example.com",
+          "RuleId": "r-1",
+          "ServerGroupId": "group-1"
+        },
+        {
+          "ActionType": "Redirect",
+          "Domain": "example.com",
+          "RuleId": "r-2",
+          "ServerGroupId": "group-1"
+        }
+      ]
+    }
+  },
+  "vcsgp/group-1": {
+    "Result": {
+      "LoadBalancerId": "lb-web",
+      "ServerGroupId": "group-1",
+      "Servers": [
+        {
+          "InstanceId": "i-demo-01",
+          "Port": 8443,
+          "ServerId": "backend-1",
+          "Type": "ecs",
+          "Weight": 100
+        },
+        {
+          "InstanceId": "eni-2",
+          "Port": 8443,
+          "ServerId": "backend-2",
+          "Type": "eni",
+          "Weight": 50
+        }
+      ]
+    }
+  },
+  "vdisk": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 7,
+      "Volumes": [
+        {
+          "InstanceId": "i-demo-01",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-1",
+          "VolumeName": "ebs-data-01",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "i-demo-02",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-2",
+          "VolumeName": "ebs-data-02",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "i-demo-03",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-3",
+          "VolumeName": "ebs-data-03",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "i-demo-04",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-4",
+          "VolumeName": "ebs-data-04",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "i-demo-05",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-5",
+          "VolumeName": "ebs-data-05",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "i-demo-06",
+          "Size": "100",
+          "Status": "InUse",
+          "VolumeId": "disk-6",
+          "VolumeName": "ebs-data-06",
+          "VolumeType": "ESSD"
+        },
+        {
+          "InstanceId": "",
+          "Size": "100",
+          "Status": "Available",
+          "VolumeId": "disk-7",
+          "VolumeName": "ebs-data-07",
+          "VolumeType": "ESSD"
+        }
+      ]
+    }
+  },
+  "vdnat": {
+    "Result": {
+      "DnatEntries": [
+        {
+          "DnatEntryId": "dnat-1",
+          "ExternalIp": "198.51.100.40",
+          "ExternalPort": "443",
+          "InternalIp": "10.20.1.11",
+          "InternalPort": "8443",
+          "Protocol": "tcp"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "veip": {
+    "Result": {
+      "EipAddresses": [
+        {
+          "AllocationId": "eip-1",
+          "EipAddress": "198.51.100.20",
+          "InstanceId": "lb-web",
+          "InstanceType": "Clb"
+        }
+      ]
+    }
+  },
+  "venil": {
+    "Result": {
+      "NetworkInterfaceSets": [
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-01"
+          },
+          "NetworkInterfaceId": "eni-1",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.11"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        },
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-02"
+          },
+          "NetworkInterfaceId": "eni-2",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.12"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        },
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-03"
+          },
+          "NetworkInterfaceId": "eni-3",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.13"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        },
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-04"
+          },
+          "NetworkInterfaceId": "eni-4",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.14"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        },
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-05"
+          },
+          "NetworkInterfaceId": "eni-5",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.15"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        },
+        {
+          "Attachment": {
+            "InstanceId": "i-demo-06"
+          },
+          "NetworkInterfaceId": "eni-6",
+          "PrivateIpSets": {
+            "PrivateIpSet": [
+              {
+                "Primary": true,
+                "PrivateIpAddress": "10.20.1.16"
+              }
+            ]
+          },
+          "SecurityGroupIds": [
+            "sg-web"
+          ],
+          "SubnetId": "subnet-app",
+          "VpcId": "vpc-core"
+        }
+      ]
+    }
+  },
+  "vlist": {
+    "Result": {
+      "Instances": [
+        {
+          "Cpus": 8,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-api-gateway-01",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-01",
+          "InstanceName": "cn-api-gateway-01",
+          "InstanceTypeId": "ecs.g3i.4xlarge",
+          "MemorySize": 32768,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-1",
+              "PrimaryIpAddress": "10.20.1.11",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "RUNNING",
+          "Volumes": [
+            {
+              "VolumeId": "disk-1"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "Cpus": 4,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-order-service-02",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-02",
+          "InstanceName": "cn-order-service-02",
+          "InstanceTypeId": "ecs.g3i.2xlarge",
+          "MemorySize": 16384,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-2",
+              "PrimaryIpAddress": "10.20.1.12",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "RUNNING",
+          "Volumes": [
+            {
+              "VolumeId": "disk-2"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "Cpus": 8,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-worker-node-03",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-03",
+          "InstanceName": "cn-worker-node-03",
+          "InstanceTypeId": "ecs.g3i.4xlarge",
+          "MemorySize": 32768,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-3",
+              "PrimaryIpAddress": "10.20.1.13",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "RUNNING",
+          "Volumes": [
+            {
+              "VolumeId": "disk-3"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "Cpus": 16,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-analytics-04",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-04",
+          "InstanceName": "cn-analytics-04",
+          "InstanceTypeId": "ecs.g3i.8xlarge",
+          "MemorySize": 65536,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-4",
+              "PrimaryIpAddress": "10.20.1.14",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "RUNNING",
+          "Volumes": [
+            {
+              "VolumeId": "disk-4"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "Cpus": 4,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-job-runner-05",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-05",
+          "InstanceName": "cn-job-runner-05",
+          "InstanceTypeId": "ecs.g3i.2xlarge",
+          "MemorySize": 16384,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-5",
+              "PrimaryIpAddress": "10.20.1.15",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "STOPPED",
+          "Volumes": [
+            {
+              "VolumeId": "disk-5"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "Cpus": 2,
+          "CreatedAt": "2026-05-01T08:00:00Z",
+          "DeletionProtection": false,
+          "Hostname": "cn-cache-node-06",
+          "InstanceChargeType": "PostPaid",
+          "InstanceId": "i-demo-06",
+          "InstanceName": "cn-cache-node-06",
+          "InstanceTypeId": "ecs.g3i.1xlarge",
+          "MemorySize": 8192,
+          "NetworkInterfaces": [
+            {
+              "NetworkInterfaceId": "eni-6",
+              "PrimaryIpAddress": "10.20.1.16",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "OsName": "Debian 12",
+          "ProjectName": "数据平台",
+          "Status": "RUNNING",
+          "Volumes": [
+            {
+              "VolumeId": "disk-6"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vnat": {
+    "Result": {
+      "NatGateways": [
+        {
+          "EipAddresses": [
+            {
+              "EipAddress": "198.51.100.40"
+            }
+          ],
+          "NatGatewayId": "nat-1",
+          "NatGatewayName": "data-egress",
+          "VpcId": "vpc-core"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "vnode": {
+    "Result": {
+      "Items": [
+        {
+          "ClusterId": "cluster-1",
+          "Id": "node-1",
+          "InstanceId": "i-demo-01",
+          "IsVirtual": false,
+          "Name": "engine-1",
+          "NodePoolId": "pool-1",
+          "Roles": [
+            "worker"
+          ],
+          "Status": {
+            "Phase": "Running"
+          }
+        },
+        {
+          "ClusterId": "cluster-1",
+          "Id": "node-2",
+          "InstanceId": "i-demo-02",
+          "IsVirtual": false,
+          "Name": "engine-2",
+          "NodePoolId": "pool-1",
+          "Roles": [
+            "worker"
+          ],
+          "Status": {
+            "Phase": "Running"
+          }
+        },
+        {
+          "ClusterId": "cluster-1",
+          "Id": "node-3",
+          "InstanceId": "i-demo-03",
+          "IsVirtual": false,
+          "Name": "engine-3",
+          "NodePoolId": "pool-1",
+          "Roles": [
+            "worker"
+          ],
+          "Status": {
+            "Phase": "Running"
+          }
+        },
+        {
+          "ClusterId": "cluster-1",
+          "Id": "node-4",
+          "InstanceId": "i-demo-04",
+          "IsVirtual": true,
+          "Name": "engine-4",
+          "NodePoolId": "pool-1",
+          "Roles": [
+            "worker"
+          ],
+          "Status": {
+            "Phase": "Running"
+          }
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 4
+    }
+  },
+  "vpool": {
+    "Result": {
+      "Items": [
+        {
+          "AutoScaling": {
+            "DesiredReplicas": 3
+          },
+          "ClusterId": "cluster-1",
+          "Id": "pool-1",
+          "Name": "compute-pool"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "vsg/sg-web": {
+    "Result": {
+      "Permissions": [
+        {
+          "CidrIp": "10.20.0.0/16",
+          "Direction": "ingress",
+          "Policy": "accept",
+          "PortEnd": 443,
+          "PortStart": 443,
+          "Priority": 10,
+          "Protocol": "tcp",
+          "SecurityGroupRuleId": "rule-in"
+        },
+        {
+          "CidrIp": "0.0.0.0/0",
+          "Direction": "egress",
+          "Policy": "drop",
+          "PortEnd": 80,
+          "PortStart": 80,
+          "Priority": 90,
+          "Protocol": "tcp",
+          "SecurityGroupRuleId": "rule-out"
+        }
+      ],
+      "SecurityGroupId": "sg-web",
+      "SecurityGroupName": "data-access",
+      "VpcId": "vpc-core"
+    }
+  },
+  "vsgl": {
+    "Result": {
+      "SecurityGroups": [
+        {
+          "SecurityGroupId": "sg-web"
+        }
+      ]
+    }
+  },
+  "vsnapshot": {
+    "Result": {
+      "Snapshots": [
+        {
+          "SnapshotId": "snap-1",
+          "SnapshotName": "daily-snapshot",
+          "Status": "available",
+          "VolumeId": "disk-1"
+        }
+      ]
+    }
+  },
+  "vsnat": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "SnatEntries": [
+        {
+          "EipAddress": "198.51.100.40",
+          "SnatEntryId": "snat-1",
+          "SourceCidr": "10.20.1.0/24"
+        }
+      ],
+      "TotalCount": 1
+    }
+  },
+  "vsubnet": {
+    "Result": {
+      "Subnets": [
+        {
+          "AvailableIpAddressCount": 204,
+          "CidrBlock": "10.20.1.0/24",
+          "SubnetId": "subnet-app",
+          "SubnetName": "compute-zone",
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vvpcs": {
+    "Result": {
+      "Vpcs": [
+        {
+          "CidrBlock": "10.20.0.0/16",
+          "IsDefault": false,
+          "VpcId": "vpc-core",
+          "VpcName": "data-network"
+        }
+      ]
+    }
+  }
+}

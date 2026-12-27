@@ -1,0 +1,116 @@
+export interface Scope {
+  id: number;
+  name: string;
+  provider: string;
+  account: string;
+  region: string;
+  demo: boolean;
+}
+export interface Me {
+  name: string;
+  admin: boolean;
+  scopes: Scope[];
+  permissions: Record<number, string[]>;
+}
+export interface Node {
+  id: string;
+  scope: number;
+  name: string;
+  kind: string;
+  native_id: string;
+}
+export interface Asset extends Node {
+  summary?: {
+    title: string;
+    items: { id: string; product: string; name: string }[];
+  }[];
+  missing: number;
+  product: string;
+  batch: number;
+  fields: Record<string, unknown>;
+  sources?: Record<
+    string,
+    { url: string; unit?: string; path: string; retained?: boolean }
+  >;
+  unresolved?: { Relation: string; Target: string }[];
+}
+export interface Edge extends Node {
+  relation: string;
+  out: boolean;
+}
+export interface Count {
+  kind: string;
+  n: number;
+  scope_id: number;
+}
+export interface Run {
+  batch: number;
+  started: string;
+  scope: number;
+  status: string;
+  error: string;
+  counts: Record<
+    string,
+    { label: string; url: string; pages: number; records: number }
+  >;
+}
+export const mock = (window as Window & { CMDB_MOCK?: Record<string, unknown> })
+  .CMDB_MOCK;
+function fixture(path: string) {
+  if (!mock) return;
+  if (!path.startsWith("resources?")) return mock[path.split("?")[0]];
+  const params = new URLSearchParams(path.split("?")[1]);
+  const scope = Number(params.get("scope")),
+    page = Number(params.get("page")),
+    limit = Number(params.get("limit")),
+    kind = params.get("kind");
+  const q = params.get("q")?.toLowerCase() || "";
+  const rows = (mock.rows as Asset[]).filter(
+    (r) =>
+      (!scope || scope === r.scope) &&
+      JSON.stringify([r.name, r.native_id, r.fields, r.product])
+        .toLowerCase()
+        .includes(q),
+  );
+  return {
+    counts: rows.map((r) => ({ kind: r.kind, scope_id: r.scope, n: 1 })),
+    items: rows
+      .filter((r) => !kind || r.kind === kind)
+      .slice((page - 1) * limit, page * limit),
+  };
+}
+let token = "";
+export function setToken(t: string) {
+  token = t;
+}
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  if (mock) return fixture(path) as T;
+  const r = await fetch("/api/v1/" + path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (r.status === 401 && token) {
+    setToken("");
+    location.reload();
+  }
+  if (!r.ok)
+    throw new Error(
+      (
+        {
+          401: "请核对账号和密码",
+          404: "无权访问或对象已不存在",
+          409: "提交失败，请检查输入或刷新后重试",
+          429: "请求频繁，请稍后重试",
+        } as Record<number, string>
+      )[r.status] || "请求失败 " + r.status,
+    );
+  return r.status === 204 ? (undefined as T) : await r.json();
+}

@@ -1,0 +1,709 @@
+openapi: 3.0.3
+info:
+  title: CMDB API
+  version: 0.5.0
+servers:
+- url: /api/v1
+security:
+- Bearer: []
+paths:
+  /auth/login:
+    post:
+      summary: 本地 Name + Password 或由企业登录客户端提供的 IDToken
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Name:
+                  type: string
+                Password:
+                  type: string
+                IDToken:
+                  type: string
+      security: []
+  /auth/logout:
+    post:
+      summary: 撤销当前会话
+      responses:
+        '204':
+          description: 成功
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+  /me/permissions:
+    get:
+      summary: 当前账号和有效授权
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  admin:
+                    type: boolean
+                  permissions:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                  scopes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Scope'
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+  /resources:
+    get:
+      summary: 授权资产，counts 为应用 kind 之前的分组数量
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Asset'
+                  counts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        scope_id:
+                          type: integer
+                        n:
+                          type: integer
+                    nullable: true
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+          default: 1
+          minimum: 1
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 10
+          minimum: 1
+          maximum: 100
+      - in: query
+        name: kind
+        schema:
+          type: string
+      - in: query
+        name: scope
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+  /resources/{id}:
+    get:
+      summary: 资源详情，按权限返回证据和关联摘要
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      parameters:
+      - in: path
+        required: true
+        name: id
+        schema:
+          type: string
+  /resources/{id}/relations:
+    get:
+      summary: 单跳反查，每页 100 条。out 表示从当前节点指向邻居
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        scope:
+                          type: integer
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        native_id:
+                          type: string
+                        relation:
+                          type: string
+                        out:
+                          type: boolean
+                  more:
+                    type: boolean
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      parameters:
+      - in: path
+        required: true
+        name: id
+        schema:
+          type: string
+      - in: query
+        name: offset
+        schema:
+          type: integer
+  /resources/{id}/changes:
+    get:
+      summary: 最近 50 条变化
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ID:
+                          type: integer
+                        Resource:
+                          type: string
+                        Batch:
+                          type: integer
+                        Time:
+                          type: string
+                        Diff:
+                          type: object
+                          additionalProperties: true
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      parameters:
+      - in: path
+        required: true
+        name: id
+        schema:
+          type: string
+  /runs:
+    get:
+      summary: 最近 100 次采集
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        batch:
+                          type: integer
+                        scope:
+                          type: integer
+                        started:
+                          type: string
+                        status:
+                          type: string
+                        actor:
+                          type: string
+                        error:
+                          type: string
+                        counts:
+                          type: object
+                          additionalProperties:
+                            type: object
+                            properties:
+                              label:
+                                type: string
+                              url:
+                                type: string
+                              pages:
+                                type: integer
+                              records:
+                                type: integer
+                          nullable: true
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+  /scopes/{id}/replay:
+    post:
+      summary: 仅允许在演示范围回放合成数据
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch:
+                    type: integer
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      parameters:
+      - in: path
+        required: true
+        name: id
+        schema:
+          type: string
+  /iam:
+    get:
+      summary: 管理员读取用户、云范围、角色、组和授权
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  scopes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Scope'
+                  actions:
+                    type: array
+                    items:
+                      type: string
+                  policy:
+                    $ref: '#/components/schemas/Policy'
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+  /iam/users:
+    post:
+      summary: 创建账号，使用 Password 或 OIDC Subject
+      responses:
+        '204':
+          description: 成功
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Name:
+                  type: string
+                Password:
+                  type: string
+                Subject:
+                  type: string
+  /iam/users/{id}:
+    patch:
+      summary: 启停非管理员并撤销其会话
+      responses:
+        '204':
+          description: 成功
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Disabled:
+                  type: boolean
+      parameters:
+      - in: path
+        required: true
+        name: id
+        schema:
+          type: string
+  /iam/policy:
+    put:
+      summary: 提交完整授权及当前 Version，每条绑定仅允许 User 或 Group 之一
+      responses:
+        '204':
+          description: 成功
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Policy'
+  /iam/scopes:
+    post:
+      summary: 登记非演示范围，不接受云密钥
+      responses:
+        '204':
+          description: 成功
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider:
+                  type: string
+                region:
+                  type: string
+                account:
+                  type: string
+                name:
+                  type: string
+  /iam/audit:
+    get:
+      summary: 最近 100 条权限变更日志
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    ID:
+                      type: integer
+                    Actor:
+                      type: string
+                    Action:
+                      type: string
+                    CreatedAt:
+                      type: string
+        default:
+          description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
+            / 500 服务异常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Scope:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        provider:
+          type: string
+          enum:
+          - baidu
+          - volcengine
+        region:
+          type: string
+        account:
+          type: string
+        demo:
+          type: boolean
+    User:
+      type: object
+      properties:
+        ID:
+          type: integer
+        Name:
+          type: string
+        Admin:
+          type: boolean
+        Disabled:
+          type: boolean
+        Subject:
+          type: string
+          nullable: true
+    Grant:
+      type: object
+      properties:
+        User:
+          type: string
+        Group:
+          type: string
+        Scope:
+          type: integer
+        Role:
+          type: string
+        Deny:
+          type: boolean
+        Expires:
+          type: string
+          format: date-time
+          nullable: true
+    Policy:
+      type: object
+      properties:
+        ID:
+          type: integer
+        Version:
+          type: integer
+        Roles:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        Groups:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          nullable: true
+        Grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/Grant'
+          nullable: true
+    Asset:
+      type: object
+      properties:
+        id:
+          type: string
+        scope:
+          type: integer
+        kind:
+          type: string
+        name:
+          type: string
+        native_id:
+          type: string
+        product:
+          type: string
+        fields:
+          type: object
+          additionalProperties: true
+        missing:
+          type: integer
+        batch:
+          type: integer
+    Detail:
+      type: object
+      properties:
+        id:
+          type: string
+        scope:
+          type: integer
+        kind:
+          type: string
+        name:
+          type: string
+        native_id:
+          type: string
+        product:
+          type: string
+        fields:
+          type: object
+          additionalProperties: true
+        missing:
+          type: integer
+        batch:
+          type: integer
+        summary:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    product:
+                      type: string
+                    name:
+                      type: string
+        sources:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              api:
+                type: string
+              path:
+                type: string
+              url:
+                type: string
+              label:
+                type: string
+              unit:
+                type: string
+              retained:
+                type: boolean
+        unresolved:
+          type: array
+          items:
+            type: object
+            properties:
+              Relation:
+                type: string
+              Target:
+                type: string

@@ -4,7 +4,7 @@
 
 ## 1. 服务边界
 
-[v0.4](release-0.4.md) 采用 Django 5.2 模块化单体、PostgreSQL 16、独立命令行采集器与原生 JavaScript / SVG 界面。选择依据是先复用用户、会话、管理后台、迁移和两家的 Python SDK，验证读权限和采集链路。最初的 Go + Vue 建议保留为后续评估选项。下图为目标部署，调度、OIDC、审计归档、Ansible Runner 等组件尚待集成。
+[v0.5](release-0.5.md) 采用 Go 1.25、Gin、GORM、Casbin、PostgreSQL 16 与独立 Vue 3 + TypeScript 前端。API 只返回 JSON 或空响应，Go 同时提供独立采集命令。Redis 用于可选登录限流，OIDC 令牌校验需要配置企业身份源。下面为目标架构，调度、独立审计归档和 Ansible Runner 尚待集成。
 
 ```mermaid
 flowchart LR

@@ -2,22 +2,27 @@
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。
 
-**v0.4 已有可运行的双云资产服务。** 使用公开接口文档、官方 SDK 和合成数据开发。无需云账号或密钥。当前打通用户权限、只读采集、台账、拓扑和变更历史。两家云的真实响应、权限与可用性尚未验证，暂不用于生产。
+**v0.5 已切换到 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
 
-## 快速体验
+## 本机体验
 
-使用 Python 3.12，在仓库根目录执行以下命令。
+安装 Docker Compose v2，在项目根目录通过 Bash 启动演示环境。首次启动生成本机数据库密码，自行设置 ops 登录密码。重复启动使用同一组值，数据库存放在 Compose 卷中。
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install -r requirements.txt
-make offline
+export DB_PASSWORD="$(openssl rand -hex 24)"
+read -rsp '本机 ops 初始密码（12 到 72 字节）' CMDB_BOOTSTRAP
+export CMDB_BOOTSTRAP
+docker compose up --build
 ```
 
-打开生成的 `cmdb-offline.html`。搜索 `10.20.1.11` 并筛选云服务器，查看两家云各自的集群、云盘和后端成员。点击关系拓扑中的节点继续追踪。离线包仅包含合成数据。
+访问 http://127.0.0.1:9361/ 。搜索 10.20.1.11 并选择云服务器，沿两台主机查看各自的集群、云盘和后端。Compose 默认仅用于本机演示。单独运行任一项目、替换公司前端、生成离线样例及测试方法见[交付说明](docs/release-0.5.md)。
 
-运行 `make demo` 可在本机启动支持登录和角色配置的演示服务。首次按终端提示给测试用户 `ops` 设置本地密码，访问 http://127.0.0.1:9361/ 。[运行与验证说明](docs/release-0.4.md)列出 PostgreSQL 配置、支持范围、API、压力测试与当前限制。
+| 目录 | 责任 |
+| --- | --- |
+| [backend](backend) | Go 服务、Casbin 授权、OIDC 令牌验证、采集器、数据库和集成测试 |
+| [frontend](frontend) | 独立 Vue 项目，支持替换整个目录 |
+| [contracts](contracts/openapi.yaml) | OpenAPI 3 接口定义 |
+| [lab](lab) | 独立 SQL 和 Ansible 实验 |
 
 ## 首个功能是账号级资源管理
 

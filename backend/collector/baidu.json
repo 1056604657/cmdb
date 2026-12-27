@@ -1,0 +1,730 @@
+{
+  "balllis": {
+    "isTruncated": false,
+    "listenerList": [
+      {
+        "listenerPort": 443,
+        "listenerType": "HTTPS"
+      }
+    ]
+  },
+  "bblb": {
+    "blbList": [
+      {
+        "address": "192.0.2.20",
+        "blbId": "lb-web",
+        "name": "gateway-public",
+        "status": "Available",
+        "vpcId": "vpc-core"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bccecluster": {
+    "clusterPage": {
+      "clusterList": [
+        {
+          "spec": {
+            "clusterID": "cluster-1",
+            "clusterName": "prod-web",
+            "k8sVersion": "1.30",
+            "vpcID": "vpc-core"
+          },
+          "status": {
+            "clusterPhase": "Running"
+          }
+        }
+      ],
+      "pageNo": 1,
+      "pageSize": 50,
+      "totalCount": 1
+    }
+  },
+  "bccenodes": {
+    "instancePage": {
+      "instanceList": [
+        {
+          "spec": {
+            "cceInstanceID": "node-1",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-1",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-01"
+            }
+          }
+        },
+        {
+          "spec": {
+            "cceInstanceID": "node-2",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-2",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-02"
+            }
+          }
+        },
+        {
+          "spec": {
+            "cceInstanceID": "node-3",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-3",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-03"
+            }
+          }
+        }
+      ],
+      "pageNo": 1,
+      "pageSize": 50,
+      "totalCount": 3
+    }
+  },
+  "bccepool": {
+    "page": {
+      "list": [
+        {
+          "spec": {
+            "cceInstanceGroupID": "pool-1",
+            "clusterID": "cluster-1",
+            "instanceGroupName": "web-workers",
+            "replicas": 3
+          }
+        }
+      ],
+      "pageNo": 1,
+      "pageSize": 50,
+      "totalCount": 1
+    }
+  },
+  "bdetail/i-demo-01": {
+    "instance": {
+      "cpuCount": 8,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-api-gateway-01",
+      "id": "i-demo-01",
+      "internalIp": "10.20.1.11",
+      "memoryCapacityInGB": 32,
+      "name": "bj-api-gateway-01",
+      "nicInfo": {
+        "eniId": "eni-1"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c8m32",
+      "status": "Running",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-1"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdetail/i-demo-02": {
+    "instance": {
+      "cpuCount": 4,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-order-service-02",
+      "id": "i-demo-02",
+      "internalIp": "10.20.1.12",
+      "memoryCapacityInGB": 16,
+      "name": "bj-order-service-02",
+      "nicInfo": {
+        "eniId": "eni-2"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c4m16",
+      "status": "Running",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-2"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdetail/i-demo-03": {
+    "instance": {
+      "cpuCount": 8,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-worker-node-03",
+      "id": "i-demo-03",
+      "internalIp": "10.20.1.13",
+      "memoryCapacityInGB": 32,
+      "name": "bj-worker-node-03",
+      "nicInfo": {
+        "eniId": "eni-3"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c8m32",
+      "status": "Running",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-3"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdetail/i-demo-04": {
+    "instance": {
+      "cpuCount": 16,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-analytics-04",
+      "id": "i-demo-04",
+      "internalIp": "10.20.1.14",
+      "memoryCapacityInGB": 64,
+      "name": "bj-analytics-04",
+      "nicInfo": {
+        "eniId": "eni-4"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c16m64",
+      "status": "Running",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-4"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdetail/i-demo-05": {
+    "instance": {
+      "cpuCount": 4,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-job-runner-05",
+      "id": "i-demo-05",
+      "internalIp": "10.20.1.15",
+      "memoryCapacityInGB": 16,
+      "name": "bj-job-runner-05",
+      "nicInfo": {
+        "eniId": "eni-5"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c4m16",
+      "status": "Stopped",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-5"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdetail/i-demo-06": {
+    "instance": {
+      "cpuCount": 2,
+      "createTime": "2026-03-01T08:00:00Z",
+      "deletionProtection": false,
+      "hostname": "bj-cache-node-06",
+      "id": "i-demo-06",
+      "internalIp": "10.20.1.16",
+      "memoryCapacityInGB": 8,
+      "name": "bj-cache-node-06",
+      "nicInfo": {
+        "eniId": "eni-6"
+      },
+      "osArch": "x86_64",
+      "osName": "Ubuntu 22.04 LTS",
+      "paymentTiming": "Prepaid",
+      "spec": "bcc.g5.c2m8",
+      "status": "Running",
+      "subnetId": "subnet-app",
+      "volumes": [
+        {
+          "volumeId": "disk-6"
+        }
+      ],
+      "vpcId": "vpc-core",
+      "zoneName": "cn-bj-a"
+    }
+  },
+  "bdisk": {
+    "truncated": false,
+    "volumes": [
+      {
+        "id": "disk-1"
+      },
+      {
+        "id": "disk-2"
+      },
+      {
+        "id": "disk-3"
+      },
+      {
+        "id": "disk-4"
+      },
+      {
+        "id": "disk-5"
+      },
+      {
+        "id": "disk-6"
+      },
+      {
+        "id": "disk-7"
+      }
+    ]
+  },
+  "bdnat": {
+    "isTruncated": false,
+    "rules": [
+      {
+        "privateIpAddress": "10.20.1.11",
+        "privatePort": 8443,
+        "protocol": "TCP",
+        "publicIpAddress": "192.0.2.40",
+        "publicPort": 443,
+        "ruleId": "dnat-1"
+      }
+    ]
+  },
+  "beip": {
+    "eipList": [
+      {
+        "eip": "192.0.2.20",
+        "eipId": "eip-1",
+        "instanceId": "lb-web",
+        "instanceType": "BLB"
+      }
+    ],
+    "isTruncated": false
+  },
+  "benid/eni-1": {
+    "eniId": "eni-1",
+    "instanceId": "i-demo-01",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.11"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benid/eni-2": {
+    "eniId": "eni-2",
+    "instanceId": "i-demo-02",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.12"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benid/eni-3": {
+    "eniId": "eni-3",
+    "instanceId": "i-demo-03",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.13"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benid/eni-4": {
+    "eniId": "eni-4",
+    "instanceId": "i-demo-04",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.14"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benid/eni-5": {
+    "eniId": "eni-5",
+    "instanceId": "i-demo-05",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.15"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benid/eni-6": {
+    "eniId": "eni-6",
+    "instanceId": "i-demo-06",
+    "privateIpSet": [
+      {
+        "primary": true,
+        "privateIpAddress": "10.20.1.16"
+      }
+    ],
+    "securityGroupIds": [
+      "sg-web"
+    ],
+    "subnetId": "subnet-app",
+    "vpcId": "vpc-core"
+  },
+  "benil": {
+    "enis": [
+      {
+        "eniId": "eni-1"
+      },
+      {
+        "eniId": "eni-2"
+      },
+      {
+        "eniId": "eni-3"
+      },
+      {
+        "eniId": "eni-4"
+      },
+      {
+        "eniId": "eni-5"
+      },
+      {
+        "eniId": "eni-6"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bgroup": {
+    "appServerGroupList": [
+      {
+        "id": "group-1",
+        "name": "web-servers"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bip": {
+    "isTruncated": false,
+    "memberList": [
+      {
+        "ip": "192.0.2.101",
+        "memberId": "member-01",
+        "port": 8443,
+        "weight": 0
+      }
+    ]
+  },
+  "bipg": {
+    "appIpGroupList": [
+      {
+        "id": "ip-group",
+        "name": "external-endpoints"
+      }
+    ],
+    "isTruncated": false
+  },
+  "blist": {
+    "instances": [
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-01"
+      },
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-02"
+      },
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-03"
+      },
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-04"
+      },
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-05"
+      },
+      {
+        "expireTime": "2027-03-01T08:00:00Z",
+        "id": "i-demo-06"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bmembers": {
+    "backendServerList": [
+      {
+        "instanceId": "i-demo-01",
+        "portList": [
+          {
+            "backendPort": 8443
+          },
+          {
+            "backendPort": 9443
+          }
+        ],
+        "privateIp": "10.20.1.11",
+        "weight": 100
+      }
+    ],
+    "isTruncated": false
+  },
+  "bnat": {
+    "isTruncated": false,
+    "nats": [
+      {
+        "bindEips": [
+          "192.0.2.40"
+        ],
+        "id": "nat-1",
+        "name": "egress",
+        "vpcId": "vpc-core"
+      }
+    ]
+  },
+  "bpolicy": {
+    "isTruncated": false,
+    "policyList": [
+      {
+        "appServerGroupId": "group-1",
+        "groupType": "Server",
+        "id": "policy-1",
+        "priority": 5,
+        "ruleList": [
+          {
+            "key": "host",
+            "value": "api.example.com"
+          }
+        ]
+      },
+      {
+        "appIpGroupId": "ip-group",
+        "groupType": "Ip",
+        "id": "policy-2",
+        "priority": 10
+      }
+    ]
+  },
+  "bsg": {
+    "isTruncated": false,
+    "securityGroups": [
+      {
+        "id": "sg-web"
+      }
+    ]
+  },
+  "bsgd/sg-web": {
+    "id": "sg-web",
+    "name": "web-access",
+    "rules": [
+      {
+        "direction": "ingress",
+        "portRange": "443",
+        "protocol": "tcp",
+        "securityGroupRuleId": "rule-in",
+        "sourceIp": "10.20.0.0/16"
+      },
+      {
+        "destIp": "0.0.0.0/0",
+        "direction": "egress",
+        "portRange": "80,443",
+        "protocol": "tcp",
+        "securityGroupRuleId": "rule-out"
+      }
+    ],
+    "vpcId": "vpc-core"
+  },
+  "bsnapshot": {
+    "isTruncated": false,
+    "snapshots": [
+      {
+        "id": "snap-1",
+        "name": "daily-backup",
+        "status": "Available",
+        "volumeId": "disk-1"
+      }
+    ]
+  },
+  "bsnat": {
+    "isTruncated": false,
+    "rules": [
+      {
+        "publicIpsAddress": [
+          "192.0.2.40"
+        ],
+        "ruleId": "snat-1",
+        "sourceCIDR": "10.20.1.0/24"
+      }
+    ]
+  },
+  "bsubnet": {
+    "isTruncated": false,
+    "subnets": [
+      {
+        "availableIp": 230,
+        "cidr": "10.20.1.0/24",
+        "name": "app-zone-a",
+        "subnetId": "subnet-app",
+        "vpcId": "vpc-core",
+        "zoneName": "cn-bj-a"
+      }
+    ]
+  },
+  "bvolume/disk-1": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-01"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-1",
+      "name": "cds-data-01",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-2": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-02"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-2",
+      "name": "cds-data-02",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-3": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-03"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-3",
+      "name": "cds-data-03",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-4": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-04"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-4",
+      "name": "cds-data-04",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-5": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-05"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-5",
+      "name": "cds-data-05",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-6": {
+    "volume": {
+      "attachments": [
+        {
+          "instanceId": "i-demo-06"
+        }
+      ],
+      "diskSizeInGB": 100,
+      "id": "disk-6",
+      "name": "cds-data-06",
+      "status": "InUse",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvolume/disk-7": {
+    "volume": {
+      "attachments": [],
+      "diskSizeInGB": 100,
+      "id": "disk-7",
+      "name": "cds-data-07",
+      "status": "Available",
+      "storageType": "cloud_hp1"
+    }
+  },
+  "bvpcs": {
+    "isTruncated": false,
+    "vpcs": [
+      {
+        "cidr": "10.20.0.0/16",
+        "isDefault": false,
+        "name": "core-network",
+        "vpcId": "vpc-core"
+      }
+    ]
+  }
+}

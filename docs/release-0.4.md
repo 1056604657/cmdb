@@ -1,4 +1,6 @@
-# v0.4 双云资产服务
+# v0.4 双云资产服务（历史版本）
+
+以下命令限旧版 842548d。当前运行方式见 [v0.5](release-0.5.md)。
 
 [首页](../README.md) · [交付计划](plan.md) · [接口依据](cloud-model.md) · [性能目标](capacity.md)
 
@@ -33,7 +35,7 @@ make demo
 
 - `make offline` 在独立内存数据库中重新生成样本和接口视图，写入 `cmdb-offline.html`。可离线搜索、筛选、查看拓扑和批次。只有主动打开官方出处会离开本地页面。此文件不支持登录、编辑权限或采集真实账号。
 - `make demo` 使用本地 SQLite 文件和只监听 127.0.0.1 的开发服务器。首次在终端为 ops 创建本机登录密码。打开 http://127.0.0.1:9361/ 。在管理后台创建普通用户、功能角色与授权，换用无痕窗口登录普通账号做对比。退出用 Ctrl+C。重启会重新生成会话密钥及回放样本，保留用户和本地配置。
-- 演示数据库、会话密钥和开发服务器仅用于本机评审。业务库使用 PostgreSQL 16，应用迁移见 [inventory/migrations](../inventory/migrations)。独立的 [SQL 设计实验](../model/schema.sql) 不要导入应用库。
+- 演示数据库、会话密钥和开发服务器仅用于本机评审。业务库使用 PostgreSQL 16，应用迁移见 [inventory/migrations](https://github.com/1056604657/cmdb/tree/842548d/inventory/migrations)。独立的 [SQL 设计实验](../model/schema.sql) 不要导入应用库。
 
 ## PostgreSQL 集成环境
 
@@ -50,7 +52,7 @@ make test-app
 gunicorn -b 127.0.0.1:9361 --workers 2 --threads 4 inventory.wsgi:application
 ```
 
-[50 会话测试](../lab/http_smoke.py) 在共享上述环境的另一终端运行 `python3 lab/http_smoke.py`。仅使用本机固定地址、演示范围和临时用户。另有[无头浏览器测试](../lab/ui.py)，测试环境安装 Playwright 和 Chromium 后，设置 CHROMIUM 为可执行文件路径。运行 `python3 lab/ui.py cmdb-offline.html` 检查离线页面。运行 `python3 lab/ui.py` 会在本机服务验证登录、菜单、翻页、筛选、图、回放、权限后台和退出，使用测试用户 ops 和测试进程内注入的 DJANGO_SUPERUSER_PASSWORD。
+[50 会话测试](https://github.com/1056604657/cmdb/blob/842548d/lab/http_smoke.py) 在共享上述环境的另一终端运行 `python3 lab/http_smoke.py`。仅使用本机固定地址、演示范围和临时用户。另有[无头浏览器测试](https://github.com/1056604657/cmdb/blob/842548d/lab/ui.py)，测试环境安装 Playwright 和 Chromium 后，设置 CHROMIUM 为可执行文件路径。运行 `python3 lab/ui.py cmdb-offline.html` 检查离线页面。运行 `python3 lab/ui.py` 会在本机服务验证登录、菜单、翻页、筛选、图、回放、权限后台和退出，使用测试用户 ops 和测试进程内注入的 DJANGO_SUPERUSER_PASSWORD。
 
 ## 角色和数据范围
 
@@ -70,10 +72,10 @@ gunicorn -b 127.0.0.1:9361 --workers 2 --threads 4 inventory.wsgi:application
 
 ## 采集和发布边界
 
-1. [目录和分页](../inventory/cloud/catalog.py) 从上一版的 CSV 读操作、原始路径与分页契约。百度 marker 和 CCE 页码、火山 NextToken 和页码分开处理。检测游标重复、终止标记冲突、总数矛盾、缺列表和跨父级响应。文档示例存在占位符时，线上解析不做修补。
-2. [适配器](../inventory/cloud/normalize.py) 提取白名单字段，保留原始状态和单位、来源接口及字段路径。不存原始整包、初始化脚本和任意标签。未能对应的引用留在资源详情。IP 端点不做主机归并。百度 BLB 的 IP 组分支含依据公开 SDK 的合成样本，待真实响应验证。
-3. [发布](../inventory/publish.py) 在事务外采集，单范围整批提交。每轮保留状态和结果计数。任一必需操作失败均不发布本轮，当前实现要求该范围下整组操作可读。拒绝同范围重复运行，超过四小时的未结束批次在下次启动时失效。保留上轮有值但本轮缺失或为空值的可选属性并标识，边只用本轮证据。第一轮缺席标为待复核，连续两轮完整采集缺席才归档。再出现会产生新 UUID。变更记录保存字段差异与出边增减，暂不提供任意时点图回放。
-4. [只读传输](../inventory/cloud/http.py) 固定厂商域名、TLS、超时和有限重试，使用百度及火山官方 SDK 的签名器。火山部分查询按文档使用 POST。Web 无真实采集路由、无密钥表单。独立的 collect_scope 管理命令仅供后续内网 Worker 使用，默认关闭，要求 PostgreSQL、非演示范围、显式开启和两次范围匹配。身份材料只能在公司内部由该进程临时取得。开发、回归和评审都无需提供公司凭据。当前范围校验依赖本地配置，尚未用云端身份接口核实所有者。
+1. [目录和分页](https://github.com/1056604657/cmdb/tree/842548d/inventory/cloud/catalog.py) 从上一版的 CSV 读操作、原始路径与分页契约。百度 marker 和 CCE 页码、火山 NextToken 和页码分开处理。检测游标重复、终止标记冲突、总数矛盾、缺列表和跨父级响应。文档示例存在占位符时，线上解析不做修补。
+2. [适配器](https://github.com/1056604657/cmdb/tree/842548d/inventory/cloud/normalize.py) 提取白名单字段，保留原始状态和单位、来源接口及字段路径。不存原始整包、初始化脚本和任意标签。未能对应的引用留在资源详情。IP 端点不做主机归并。百度 BLB 的 IP 组分支含依据公开 SDK 的合成样本，待真实响应验证。
+3. [发布](https://github.com/1056604657/cmdb/tree/842548d/inventory/publish.py) 在事务外采集，单范围整批提交。每轮保留状态和结果计数。任一必需操作失败均不发布本轮，当前实现要求该范围下整组操作可读。拒绝同范围重复运行，超过四小时的未结束批次在下次启动时失效。保留上轮有值但本轮缺失或为空值的可选属性并标识，边只用本轮证据。第一轮缺席标为待复核，连续两轮完整采集缺席才归档。再出现会产生新 UUID。变更记录保存字段差异与出边增减，暂不提供任意时点图回放。
+4. [只读传输](https://github.com/1056604657/cmdb/tree/842548d/inventory/cloud/http.py) 固定厂商域名、TLS、超时和有限重试，使用百度及火山官方 SDK 的签名器。火山部分查询按文档使用 POST。Web 无真实采集路由、无密钥表单。独立的 collect_scope 管理命令仅供后续内网 Worker 使用，默认关闭，要求 PostgreSQL、非演示范围、显式开启和两次范围匹配。身份材料只能在公司内部由该进程临时取得。开发、回归和评审都无需提供公司凭据。当前范围校验依赖本地配置，尚未用云端身份接口核实所有者。
 
 ## 下一步
 

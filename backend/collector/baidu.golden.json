@@ -1,0 +1,643 @@
+[
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-1",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-api-gateway-01",
+      "memory": 32,
+      "name": "bj-api-gateway-01",
+      "native_id": "i-demo-01",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.11",
+      "sku": "bcc.g5.c8m32",
+      "state": "Running",
+      "subnet_ref": "subnet-app",
+      "vcpus": 8,
+      "volume_refs": [
+        "disk-1"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-2",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-order-service-02",
+      "memory": 16,
+      "name": "bj-order-service-02",
+      "native_id": "i-demo-02",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.12",
+      "sku": "bcc.g5.c4m16",
+      "state": "Running",
+      "subnet_ref": "subnet-app",
+      "vcpus": 4,
+      "volume_refs": [
+        "disk-2"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-3",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-worker-node-03",
+      "memory": 32,
+      "name": "bj-worker-node-03",
+      "native_id": "i-demo-03",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.13",
+      "sku": "bcc.g5.c8m32",
+      "state": "Running",
+      "subnet_ref": "subnet-app",
+      "vcpus": 8,
+      "volume_refs": [
+        "disk-3"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-4",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-analytics-04",
+      "memory": 64,
+      "name": "bj-analytics-04",
+      "native_id": "i-demo-04",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.14",
+      "sku": "bcc.g5.c16m64",
+      "state": "Running",
+      "subnet_ref": "subnet-app",
+      "vcpus": 16,
+      "volume_refs": [
+        "disk-4"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-5",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-job-runner-05",
+      "memory": 16,
+      "name": "bj-job-runner-05",
+      "native_id": "i-demo-05",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.15",
+      "sku": "bcc.g5.c4m16",
+      "state": "Stopped",
+      "subnet_ref": "subnet-app",
+      "vcpus": 4,
+      "volume_refs": [
+        "disk-5"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "arch": "x86_64",
+      "billing": "Prepaid",
+      "created_at": "2026-03-01T08:00:00Z",
+      "deletion_protection": false,
+      "eni_refs": "eni-6",
+      "expires_at": "2027-03-01T08:00:00Z",
+      "hostname": "bj-cache-node-06",
+      "memory": 8,
+      "name": "bj-cache-node-06",
+      "native_id": "i-demo-06",
+      "os_name": "Ubuntu 22.04 LTS",
+      "private_ip": "10.20.1.16",
+      "sku": "bcc.g5.c2m8",
+      "state": "Running",
+      "subnet_ref": "subnet-app",
+      "vcpus": 2,
+      "volume_refs": [
+        "disk-6"
+      ],
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "compute.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-01"
+      ],
+      "name": "cds-data-01",
+      "native_id": "disk-1",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-02"
+      ],
+      "name": "cds-data-02",
+      "native_id": "disk-2",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-03"
+      ],
+      "name": "cds-data-03",
+      "native_id": "disk-3",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-04"
+      ],
+      "name": "cds-data-04",
+      "native_id": "disk-4",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-05"
+      ],
+      "name": "cds-data-05",
+      "native_id": "disk-5",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [
+        "i-demo-06"
+      ],
+      "name": "cds-data-06",
+      "native_id": "disk-6",
+      "size": 100,
+      "state": "InUse"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "class": "cloud_hp1",
+      "instance_ref": [],
+      "name": "cds-data-07",
+      "native_id": "disk-7",
+      "size": 100,
+      "state": "Available"
+    },
+    "kind": "storage.disk",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "name": "daily-backup",
+      "native_id": "snap-1",
+      "state": "Available",
+      "volume_ref": "disk-1"
+    },
+    "kind": "storage.snapshot",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "cidr": "10.20.0.0/16",
+      "default": false,
+      "name": "core-network",
+      "native_id": "vpc-core"
+    },
+    "kind": "net.vpc",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "cidr": "10.20.1.0/24",
+      "free": 230,
+      "name": "app-zone-a",
+      "native_id": "subnet-app",
+      "vpc_ref": "vpc-core",
+      "zone": "cn-bj-a"
+    },
+    "kind": "net.subnet",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-01",
+      "native_id": "eni-1",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.11"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-02",
+      "native_id": "eni-2",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.12"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-03",
+      "native_id": "eni-3",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.13"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-04",
+      "native_id": "eni-4",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.14"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-05",
+      "native_id": "eni-5",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.15"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "groups": [
+        "sg-web"
+      ],
+      "instance_ref": "i-demo-06",
+      "native_id": "eni-6",
+      "primary": [
+        true
+      ],
+      "private_ip": [
+        "10.20.1.16"
+      ],
+      "subnet_ref": "subnet-app",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.eni",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "address": "192.0.2.20",
+      "attached_id": "lb-web",
+      "attached_type": "BLB",
+      "native_id": "eip-1"
+    },
+    "kind": "net.eip",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "name": "egress",
+      "native_id": "nat-1",
+      "pool": [
+        "192.0.2.40"
+      ],
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "net.nat",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "native_id": "snat-1",
+      "pool": [
+        "192.0.2.40"
+      ],
+      "source": "10.20.1.0/24"
+    },
+    "kind": "net.snat",
+    "parent": "nat-1"
+  },
+  {
+    "fields": {
+      "native_id": "dnat-1",
+      "private_ip": "10.20.1.11",
+      "private_port": 8443,
+      "protocol": "TCP",
+      "public_ip": "192.0.2.40",
+      "public_port": 443
+    },
+    "kind": "net.dnat",
+    "parent": "nat-1"
+  },
+  {
+    "fields": {
+      "name": "web-access",
+      "native_id": "sg-web",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "policy.group",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "direction": "ingress",
+      "native_id": "rule-in",
+      "port_expr": "443",
+      "protocol": "tcp",
+      "source_ip": "10.20.0.0/16"
+    },
+    "kind": "policy.rule",
+    "parent": "sg-web"
+  },
+  {
+    "fields": {
+      "destination_ip": "0.0.0.0/0",
+      "direction": "egress",
+      "native_id": "rule-out",
+      "port_expr": "80,443",
+      "protocol": "tcp"
+    },
+    "kind": "policy.rule",
+    "parent": "sg-web"
+  },
+  {
+    "fields": {
+      "name": "prod-web",
+      "native_id": "cluster-1",
+      "phase": "Running",
+      "version": "1.30",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "k8s.cluster",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "cluster_ref": "cluster-1",
+      "desired": 3,
+      "name": "web-workers",
+      "native_id": "pool-1"
+    },
+    "kind": "k8s.pool",
+    "parent": "cluster-1"
+  },
+  {
+    "fields": {
+      "cluster_ref": "cluster-1",
+      "instance_ref": "i-demo-01",
+      "machine_type": "BCC",
+      "name": "web-node-1",
+      "native_id": "node-1",
+      "phase": "Running",
+      "pool_ref": "pool-1",
+      "role": "worker"
+    },
+    "kind": "k8s.node",
+    "parent": "cluster-1"
+  },
+  {
+    "fields": {
+      "cluster_ref": "cluster-1",
+      "instance_ref": "i-demo-02",
+      "machine_type": "BCC",
+      "name": "web-node-2",
+      "native_id": "node-2",
+      "phase": "Running",
+      "pool_ref": "pool-1",
+      "role": "worker"
+    },
+    "kind": "k8s.node",
+    "parent": "cluster-1"
+  },
+  {
+    "fields": {
+      "cluster_ref": "cluster-1",
+      "instance_ref": "i-demo-03",
+      "machine_type": "BCC",
+      "name": "web-node-3",
+      "native_id": "node-3",
+      "phase": "Running",
+      "pool_ref": "pool-1",
+      "role": "worker"
+    },
+    "kind": "k8s.node",
+    "parent": "cluster-1"
+  },
+  {
+    "fields": {
+      "address": "192.0.2.20",
+      "name": "gateway-public",
+      "native_id": "lb-web",
+      "state": "Available",
+      "vpc_ref": "vpc-core"
+    },
+    "kind": "lb.instance",
+    "parent": ""
+  },
+  {
+    "fields": {
+      "native_id": "HTTPS-443",
+      "port": 443,
+      "protocol": "HTTPS"
+    },
+    "kind": "lb.listener",
+    "parent": "lb-web"
+  },
+  {
+    "fields": {
+      "condition": [
+        "host"
+      ],
+      "group_ref": "group-1",
+      "native_id": "policy-1",
+      "priority": 5,
+      "target_type": "Server",
+      "value": [
+        "api.example.com"
+      ]
+    },
+    "kind": "lb.rule",
+    "parent": "lb-web/HTTPS-443"
+  },
+  {
+    "fields": {
+      "ip_group_ref": "ip-group",
+      "native_id": "policy-2",
+      "priority": 10,
+      "target_type": "Ip"
+    },
+    "kind": "lb.rule",
+    "parent": "lb-web/HTTPS-443"
+  },
+  {
+    "fields": {
+      "name": "web-servers",
+      "native_id": "group-1"
+    },
+    "kind": "lb.group",
+    "parent": "lb-web"
+  },
+  {
+    "fields": {
+      "address": "10.20.1.11",
+      "native_id": "i-demo-01-8443",
+      "port": [
+        8443
+      ],
+      "target_ref": "i-demo-01",
+      "weight": 100
+    },
+    "kind": "lb.member",
+    "parent": "lb-web/group-1"
+  },
+  {
+    "fields": {
+      "address": "10.20.1.11",
+      "native_id": "i-demo-01-9443",
+      "port": [
+        9443
+      ],
+      "target_ref": "i-demo-01",
+      "weight": 100
+    },
+    "kind": "lb.member",
+    "parent": "lb-web/group-1"
+  },
+  {
+    "fields": {
+      "name": "external-endpoints",
+      "native_id": "ip-group"
+    },
+    "kind": "lb.ip_group",
+    "parent": "lb-web"
+  },
+  {
+    "fields": {
+      "address": "192.0.2.101",
+      "native_id": "member-01",
+      "port": 8443,
+      "weight": 0
+    },
+    "kind": "lb.ip_member",
+    "parent": "lb-web/ip-group"
+  }
+]

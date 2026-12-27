@@ -1,0 +1,46 @@
+x-app: &app
+  DATABASE_URL: "host=db user=cmdb dbname=cmdb sslmode=disable"
+  PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+  CMDB_DEMO: "1"
+
+services:
+  db:
+    image: postgres:16-alpine
+    volumes: [data:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_USER: cmdb
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cmdb"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 15
+  init:
+    build: ./backend
+    environment:
+      <<: *app
+      CMDB_BOOTSTRAP: ${CMDB_BOOTSTRAP:?set CMDB_BOOTSTRAP}
+    command: ["init"]
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    build: ./backend
+    environment:
+      <<: *app
+      CMDB_ADDR: "0.0.0.0:9361"
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  frontend:
+    build: ./frontend
+    depends_on: [api]
+    ports: ["127.0.0.1:9361:80"]
+
+volumes:
+  data:

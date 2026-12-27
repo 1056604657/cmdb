@@ -1,0 +1,119 @@
+package collector
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"github.com/baidubce/bce-sdk-go/auth"
+	bce "github.com/baidubce/bce-sdk-go/http"
+	"github.com/volcengine/volc-sdk-golang/base"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Worker struct{ Provider, Region, Access, Secret, Token string }
+
+var region = regexp.MustCompile("^[a-z0-9-]{1,40}$")
+var arg = regexp.MustCompile(`\{(\w+)\}`)
+var safe = regexp.MustCompile("^[a-zA-Z0-9_-]+$")
+
+func (w Worker) request(source string, p M) (*http.Request, error) {
+	op := Ops[source]
+	bad := fmt.Errorf("invalid operation")
+	if !region.MatchString(w.Region) || op.Provider != w.Provider || w.Access == "" || w.Secret == "" {
+		return nil, bad
+	}
+	q := url.Values{}
+	if op.Provider == "baidu" {
+		host := map[string]string{"BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service] + "." + w.Region + ".baidubce.com"
+		path := strings.TrimPrefix(op.Operation, "GET ")
+		for _, m := range arg.FindAllStringSubmatch(path, -1) {
+			v := str(p[m[1]])
+			if !safe.MatchString(v) {
+				return nil, bad
+			}
+			path = strings.ReplaceAll(path, m[0], v)
+			delete(p, m[1])
+		}
+		var raw bce.Request
+		raw.SetMethod("GET")
+		raw.SetUri(path)
+		raw.SetHeader("Host", host)
+		for k, v := range p {
+			q.Set(k, str(v))
+			raw.SetParam(k, str(v))
+		}
+		(&auth.BceV1Signer{}).Sign(&raw, &auth.BceCredentials{AccessKeyId: w.Access, SecretAccessKey: w.Secret, SessionToken: w.Token}, &auth.SignOptions{HeadersToSign: auth.DEFAULT_HEADERS_TO_SIGN, ExpireSeconds: 1800})
+		req, e := http.NewRequest("GET", "https://"+host+path, nil)
+		if e != nil {
+			return nil, e
+		}
+		req.URL.RawQuery = q.Encode()
+		for k, v := range raw.Headers() {
+			req.Header.Set(k, v)
+		}
+		return req, nil
+	}
+	host := op.Service + "." + w.Region + ".volcengineapi.com"
+	if op.Service == "storage_ebs" {
+		host = "open.volcengineapi.com"
+	}
+	q.Set("Action", op.Operation)
+	q.Set("Version", op.Version)
+	method := "GET"
+	var body []byte
+	if source == "vdisk" || op.Service == "vke" {
+		method = "POST"
+		body, _ = json.Marshal(p)
+	} else {
+		for k, v := range p {
+			q.Set(k, str(v))
+		}
+	}
+	req, e := http.NewRequest(method, "https://"+host+"/?"+q.Encode(), bytes.NewReader(body))
+	if e != nil {
+		return nil, e
+	}
+	if method == "POST" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	cred := base.Credentials{Service: op.Service, Region: w.Region, AccessKeyID: w.Access, SecretAccessKey: w.Secret, SessionToken: w.Token}
+	return cred.Sign(req), nil
+}
+func (w Worker) Fetch(s string, p M) (M, error) {
+	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for i := 0; i < 3; i++ {
+		time.Sleep(time.Second / 4 << i)
+		req, e := w.request(s, clone(p))
+		if e != nil {
+			return nil, e
+		}
+		resp, e := client.Do(req)
+		if e != nil {
+			continue
+		}
+		buf, e := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+		resp.Body.Close()
+		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
+			continue
+		}
+		if resp.StatusCode != 200 || e != nil || len(buf) >= 32<<20 {
+			return nil, fmt.Errorf("upstream status %d", resp.StatusCode)
+		}
+		var out M
+		e = json.Unmarshal(buf, &out)
+		return out, e
+	}
+	return nil, fmt.Errorf("read retries exceeded")
+}
+func clone(p M) M {
+	out := M{}
+	for k, v := range p {
+		out[k] = v
+	}
+	return out
+}

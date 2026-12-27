@@ -1,0 +1,201 @@
+package main
+
+import (
+	"github.com/1056604657/cmdb/backend/collector"
+	"github.com/gin-gonic/gin"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var db *gorm.DB
+
+func must(e error) {
+	if e != nil {
+		panic(e)
+	}
+}
+func fail(c *gin.Context, status int) {
+	c.AbortWithStatusJSON(status, M{"error": http.StatusText(status)})
+}
+func routes() *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	must(r.SetTrustedProxies(nil))
+	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) { fail(c, 500) }), func(c *gin.Context) {
+		c.Writer.Header().Set("Cache-Control", "no-store")
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+		c.Next()
+	})
+	v := r.Group("/api/v1")
+	v.POST("/auth/login", login)
+	v.Use(auth)
+	v.POST("/auth/logout", func(c *gin.Context) {
+		must(db.Delete(&Session{}, "id=?", digest(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))).Error)
+		c.Status(204)
+	})
+	v.GET("/me/permissions", func(c *gin.Context) {
+		u := who(c)
+		var scopes []Scope
+		must(db.Where("id IN ?", u.scopes("asset.read")).Order("id").Find(&scopes).Error)
+		c.JSON(200, M{"name": u.Name, "admin": u.Admin, "scopes": scopes, "permissions": u.Perm})
+	})
+	v.GET("/resources", list)
+	for _, suffix := range []string{"", "/relations", "/changes"} {
+		v.GET("/resources/:id"+suffix, detail)
+	}
+	v.GET("/runs", func(c *gin.Context) {
+		var rows []Run
+		must(db.Where("scope IN ?", who(c).scopes("coverage.read")).Order("id DESC").Limit(100).Find(&rows).Error)
+		c.JSON(200, M{"items": rows})
+	})
+	v.POST("/scopes/:id/replay", func(c *gin.Context) {
+		u := who(c)
+		var s Scope
+		if os.Getenv("CMDB_DEMO") != "1" || db.Where("id IN ? AND id=? AND demo", u.scopes("cloud.sync.run"), c.Param("id")).Take(&s).Error != nil {
+			fail(c, 404)
+			return
+		}
+		run, e := syncScope(db, s, collector.Replay(s.Provider), u.Name)
+		if e != nil {
+			fail(c, 409)
+			return
+		}
+		c.JSON(200, M{"batch": run.ID})
+	})
+	a := v.Group("/iam", admin)
+	a.GET("", iam)
+	a.POST("/users", mutate)
+	a.PATCH("/users/:id", mutate)
+	a.PUT("/policy", mutate)
+	a.POST("/scopes", mutate)
+	a.GET("/audit", func(c *gin.Context) {
+		var logs []Audit
+		must(db.Order("id DESC").Limit(100).Find(&logs).Error)
+		c.JSON(200, logs)
+	})
+	return r
+}
+func list(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	scope, e := strconv.ParseUint(c.DefaultQuery("scope", "0"), 10, 32)
+	if page < 1 || page > 1000000 || limit < 1 || limit > 100 || e != nil {
+		fail(c, 400)
+		return
+	}
+	q := db.Model(&Resource{}).Where("scope IN ?", who(c).scopes("asset.read"))
+	if scope != 0 {
+		q = q.Where("scope=?", scope)
+	}
+	if t := strings.TrimSpace(c.Query("q")); t != "" {
+		q = q.Where("strpos(lower(native || ' ' || name || ' ' || product || ' ' || fields::text),lower(?))>0", t)
+	}
+	var counts []struct {
+		Kind  string `json:"kind"`
+		Scope uint   `json:"scope_id"`
+		N     int    `json:"n"`
+	}
+	must(q.Session(&gorm.Session{}).Select("kind,scope,count(*) n").Group("kind,scope").Scan(&counts).Error)
+	if k := c.Query("kind"); k != "" {
+		q = q.Where("kind=?", k)
+	}
+	var rows []Resource
+	must(q.Omit("Sources", "Unresolved", "Summary").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	c.JSON(200, M{"items": rows, "counts": counts})
+}
+func detail(c *gin.Context) {
+	path := c.FullPath()
+	action := "asset.read"
+	if strings.HasSuffix(path, "/relations") {
+		action = "relation.read"
+	} else if strings.HasSuffix(path, "/changes") {
+		action = "asset.history.read"
+	}
+	var a Resource
+	u := who(c)
+	if db.Where("scope IN ? AND id=?", u.scopes(action), c.Param("id")).Take(&a).Error != nil {
+		fail(c, 404)
+		return
+	}
+	grants := u.Perm[a.Scope]
+	switch action {
+	case "asset.history.read":
+		var changes []Change
+		query := db.Where("resource=?", a.ID)
+		if !slices.Contains(grants, "relation.read") {
+			query = query.Where("NOT jsonb_exists(diff,'target')")
+		}
+		must(query.Order("id DESC").Limit(50).Find(&changes).Error)
+		c.JSON(200, M{"items": changes})
+	case "relation.read":
+		offset, e := strconv.Atoi(c.DefaultQuery("offset", "0"))
+		if e != nil || offset < 0 || offset > 1000000 {
+			fail(c, 400)
+			return
+		}
+		var rows []struct {
+			ID       string `json:"id"`
+			Kind     string `json:"kind"`
+			Name     string `json:"name"`
+			Native   string `json:"native_id"`
+			Relation string `json:"relation"`
+			Outgoing bool   `json:"out"`
+			Scope    uint   `json:"scope"`
+		}
+		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id LIMIT 101 OFFSET ?`, a.ID, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
+		c.JSON(200, M{"items": rows[:min(len(rows), 100)], "more": len(rows) > 100})
+	default:
+		if !slices.Contains(grants, "asset.evidence.read") {
+			a.Sources = nil
+		}
+		if !slices.Contains(grants, "relation.read") {
+			a.Unresolved = nil
+			a.Summary = nil
+		}
+		c.JSON(200, a)
+	}
+}
+func main() {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Fatal("DATABASE_URL required")
+	}
+	var err error
+	db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		log.Fatal("database unavailable")
+	}
+	sql, e := db.DB()
+	must(e)
+	sql.SetMaxOpenConns(20)
+	sql.SetMaxIdleConns(10)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "init":
+			must(bootstrap(db))
+		case "collect":
+			if len(os.Args) != 3 {
+				log.Fatal("collect scope_id")
+			}
+			must(collectLive(db, os.Args[2]))
+		default:
+			log.Fatal("unknown command")
+		}
+		return
+	}
+	configure()
+	addr := os.Getenv("CMDB_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:9361"
+	}
+	server := http.Server{Addr: addr, Handler: routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second}
+	log.Fatal(server.ListenAndServe())
+}

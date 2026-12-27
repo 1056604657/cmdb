@@ -13,3 +13,8 @@ lab/.run.*
 .local.env
 *.sqlite3
 cmdb-offline.html
+node_modules/
+dist/
+/backend/cmdb
+.local/
+.local-fixtures.json

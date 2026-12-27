@@ -10,12 +10,13 @@ lab-bench:
 
 lab-model:
 	bash lab/run.sh --model
-.PHONY: demo offline test-app
+
+.PHONY: backend frontend test demo
+backend:
+	cd backend && go build -tags=nomsgpack -o cmdb .
+frontend:
+	cd frontend && npm ci && npm run build
+test:
+	cd backend && go test -count=1 -tags=nomsgpack ./...
 demo:
-	bash lab/demo.sh
-
-offline:
-	python3 lab/standalone.py cmdb-offline.html
-
-test-app:
-	python3 manage.py test
+	docker compose up --build
