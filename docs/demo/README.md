@@ -1,0 +1,41 @@
+# CMDB v0.8 离线演示
+
+本页图片可以直接查看。演示包含 85 个模拟资产，无需云账号或测试服务器。
+
+[下载离线演示 HTML](https://github.com/1056604657/cmdb/raw/refs/heads/feat/asset-explorer/docs/demo/cmdb-v0.8.html)
+
+也可以在本目录打开 [cmdb-v0.8.html](cmdb-v0.8.html)，点击右上角的 **Download raw file** 下载文件，在电脑上用 Chrome 或 Edge 打开。若看到代码，请先保存文件，再从下载目录双击打开。离线版只读，实际采集需要部署服务。
+
+## 全局搜索
+
+输入 `service=api-gateway`，查看分别来自百度云和火山引擎的两台服务器。
+
+![全局搜索](search8.png)
+
+## 资产预览
+
+选择 bj-api-gateway-01，在右侧查看详情和关联资源。
+
+![资产预览](preview8.png)
+
+## 影响分析
+
+点击影响分析，查看直接和间接引用，点击关联资源可逐级跳转。
+
+![影响分析](impact8.png)
+
+## 负载均衡分支
+
+![负载均衡配置路径](lb6.png)
+
+## NAT 跳转和返回
+
+![网关与服务器](nat7.png)
+
+## 安全组规则
+
+![安全策略](sg6.png)
+
+## 采集管理
+
+![手动采集与定时计划](sync7.png)
