@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>登录 · CMDB</title><link rel="stylesheet" href="/static/console.css">
+</head>
+<body class="login">
+  <form class="panel" method="post">
+    {% csrf_token %}
+    <div class="brand"><span class="cube">◇</span> CMDB</div>
+    <h1>登录资产管理平台</h1>
+    {% if form.errors %}<p class="danger">登录失败，请核对账号和密码。</p>{% endif %}
+    <label>用户名<input name="username" autocomplete="username" required autofocus maxlength="150"></label>
+    <label>密码<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="primary">登录</button>
+  </form>
+</body></html>

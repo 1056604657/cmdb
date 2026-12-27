@@ -4,7 +4,7 @@
 
 ## 1. 服务边界
 
-初期建议 Go 模块化单体，API、调度与采集 Worker 分进程部署。PostgreSQL 16 存关系、版本和作业状态，先用双向索引和有界遍历查图。前端采用 Vue 3、TypeScript、Element Plus、AntV G6 和 ECharts。独立 Python 执行器用 Ansible Runner，按网络域部署。技术选型在 M0 通过原型确定。
+[v0.4](release-0.4.md) 采用 Django 5.2 模块化单体、PostgreSQL 16、独立命令行采集器与原生 JavaScript / SVG 界面。选择依据是先复用用户、会话、管理后台、迁移和两家的 Python SDK，验证读权限和采集链路。最初的 Go + Vue 建议保留为后续评估选项。下图为目标部署，调度、OIDC、审计归档、Ansible Runner 等组件尚待集成。
 
 ```mermaid
 flowchart LR

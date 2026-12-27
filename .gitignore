@@ -7,3 +7,9 @@ __pycache__/
 *.pem
 *.key
 lab/.run.*
+.demo.sqlite3*
+.static/
+.ruff_cache/
+.local.env
+*.sqlite3
+cmdb-offline.html
