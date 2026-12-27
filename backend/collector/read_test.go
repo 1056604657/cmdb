@@ -103,3 +103,20 @@ func TestLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestTags(t *testing.T) {
+	for _, test := range []struct{ api, field, k, v string }{{"blist", "tags", "tagKey", "tagValue"}, {"vlist", "Tags", "Key", "Value"}} {
+		read := func(tags any) *Asset { return item(vm, "", "").read(test.api, M{test.field: tags}) }
+		for _, raw := range []any{nil, "bad", []any{M{test.k: "x"}}, []any{M{test.k: "x", test.v: "1"}, M{test.k: "x", test.v: "2"}}} {
+			if read(raw).Fields["tags"] != nil {
+				t.Fatal("unknown tag set")
+			}
+		}
+		if !reflect.DeepEqual(read([]any{}).Fields["tags"], M{}) {
+			t.Fatal("empty tag set")
+		}
+		if !reflect.DeepEqual(read([]any{M{test.k: "owner", test.v: ""}}).Fields["tags"], M{"owner": ""}) {
+			t.Fatal("empty tag value")
+		}
+	}
+}

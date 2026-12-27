@@ -20,6 +20,7 @@ export interface Node {
   native_id: string;
 }
 export interface Asset extends Node {
+  paths?: Route[];
   summary?: {
     title: string;
     items: { id: string; product: string; name: string }[];
@@ -68,6 +69,8 @@ function fixture(path: string) {
   const rows = (mock.rows as Asset[]).filter(
     (r) =>
       (!scope || scope === r.scope) &&
+      (!params.get("tag") ||
+        (!r.missing && tags(r).includes(params.get("tag")!))) &&
       JSON.stringify([r.name, r.native_id, r.fields, r.product])
         .toLowerCase()
         .includes(q),
@@ -114,3 +117,19 @@ export async function api<T>(
     );
   return r.status === 204 ? (undefined as T) : await r.json();
 }
+
+export interface Step {
+  id: string;
+  name: string;
+  kind: string;
+  via?: string;
+  note?: string;
+}
+export interface Route {
+  title: string;
+  steps: Step[];
+}
+export const tags = (r: Asset) =>
+  Object.entries((r.fields.tags ?? {}) as Record<string, string>).map(
+    ([k, v]) => k + "=" + v,
+  );

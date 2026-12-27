@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.5.0
+  version: 0.6.0
 servers:
 - url: /api/v1
 security:
@@ -133,6 +133,12 @@ paths:
                   error:
                     type: string
       parameters:
+      - in: query
+        name: tag
+        description: 精确筛选当前已确认的云标签，按第一个等号拆分，区分大小写，排除待复核资产
+        example: env=prod
+        schema:
+          type: string
       - in: query
         name: page
         schema:
@@ -636,6 +642,12 @@ components:
           type: string
         fields:
           type: object
+          properties:
+            tags:
+              type: object
+              description: 云端返回的资源自身标签，字段缺失表示未获取，空对象表示返回空集。待复核资产显示上次值。
+              additionalProperties:
+                type: string
           additionalProperties: true
         missing:
           type: integer
@@ -658,11 +670,47 @@ components:
           type: string
         fields:
           type: object
+          properties:
+            tags:
+              type: object
+              description: 云端返回的资源自身标签，字段缺失表示未获取，空对象表示返回空集。待复核资产显示上次值。
+              additionalProperties:
+                type: string
           additionalProperties: true
         missing:
           type: integer
         batch:
           type: integer
+        paths:
+          type: array
+          maxItems: 60
+          description: 需要 relation.read。同一批次、同一授权范围内的有序配置路径。完整的单跳引用使用 relations 分页查询。
+          items:
+            type: object
+            required: [title, steps]
+            properties:
+              title:
+                type: string
+                example: 负载转发
+              steps:
+                type: array
+                minItems: 2
+                items:
+                  type: object
+                  required: [id, kind, name]
+                  properties:
+                    id:
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                    via:
+                      type: string
+                      description: 前一节点到本节点的动作，首节点省略
+                    note:
+                      type: string
+                      description: 端口、权重或规则等配置摘要
         summary:
           type: array
           items:

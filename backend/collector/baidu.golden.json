@@ -16,6 +16,10 @@
       "sku": "bcc.g5.c8m32",
       "state": "Running",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "prod",
+        "service": "api-gateway"
+      },
       "vcpus": 8,
       "volume_refs": [
         "disk-1"
@@ -43,6 +47,10 @@
       "sku": "bcc.g5.c4m16",
       "state": "Running",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "prod",
+        "service": "order-service"
+      },
       "vcpus": 4,
       "volume_refs": [
         "disk-2"
@@ -70,6 +78,10 @@
       "sku": "bcc.g5.c8m32",
       "state": "Running",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "prod",
+        "service": "worker-node"
+      },
       "vcpus": 8,
       "volume_refs": [
         "disk-3"
@@ -97,6 +109,10 @@
       "sku": "bcc.g5.c16m64",
       "state": "Running",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "prod",
+        "service": "analytics"
+      },
       "vcpus": 16,
       "volume_refs": [
         "disk-4"
@@ -124,6 +140,10 @@
       "sku": "bcc.g5.c4m16",
       "state": "Stopped",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "staging",
+        "service": "job-runner"
+      },
       "vcpus": 4,
       "volume_refs": [
         "disk-5"
@@ -151,6 +171,10 @@
       "sku": "bcc.g5.c2m8",
       "state": "Running",
       "subnet_ref": "subnet-app",
+      "tags": {
+        "env": "staging",
+        "service": "cache-node"
+      },
       "vcpus": 2,
       "volume_refs": [
         "disk-6"

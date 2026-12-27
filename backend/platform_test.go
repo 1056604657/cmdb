@@ -112,6 +112,30 @@ func TestPlatform(t *testing.T) {
 		t.Fatal("identity")
 	}
 	own, other := "resources/"+hosts[0].ID, "resources/"+hosts[1].ID
+	for _, h := range hosts {
+		counts := map[string]int{}
+		for _, path := range h.Paths {
+			counts[path.Title]++
+			if path.Title == "负载转发" {
+				if path.Steps[0].Kind != "net.eip" || path.Steps[len(path.Steps)-1].ID != h.ID {
+					t.Fatal(path)
+				}
+				for _, s := range path.Steps {
+					if s.Name == "r-2" || s.Kind == "lb.ip_member" {
+						t.Fatal("misdirected", path)
+					}
+				}
+			}
+		}
+		if counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
+			t.Fatal(counts)
+		}
+	}
+	call("GET", "resources?tag=broken", token, nil, 400)
+	tagged := call("GET", "resources?tag=service%3Dapi-gateway", token, nil, 200)["items"].([]any)
+	if len(tagged) != 1 || tagged[0].(M)["id"] != hosts[0].ID || tagged[0].(M)["paths"] != nil {
+		t.Fatal("tag scope")
+	}
 	if call("GET", own, token, nil, 200)["sources"] != nil {
 		t.Fatal("source leak")
 	}

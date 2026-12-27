@@ -612,64 +612,6 @@ dd a {
 dd a:hover {
   text-decoration: underline;
 }
-.graph {
-  display: grid;
-  grid-template-columns: minmax(185px, 1fr) minmax(246px, 1.3fr) minmax(
-      185px,
-      1fr
-    );
-  align-items: center;
-  gap: 65px;
-  padding: 36px;
-  position: relative;
-  background:
-    radial-gradient(#dce4f0 0.9px, transparent 0.9px) 0 0/16px 16px,
-    #f8fbff;
-  min-width: 810px;
-  min-height: 330px;
-}
-.graph > svg {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-  pointer-events: none;
-}
-.node {
-  display: block;
-  margin: 12px 0;
-  background: white;
-  border-radius: 9px;
-  border: 1px solid #d2deed;
-  padding: 13px;
-  box-shadow: 0 2px 5px #172c5310;
-  position: relative;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-}
-.node:hover {
-  border-color: #699cfc;
-}
-.node b {
-  font-size: 13px;
-  display: block;
-}
-.node small {
-  display: block;
-}
-.node.center {
-  color: white;
-  background: var(--blue);
-  padding: 22px;
-}
-.node.center small {
-  color: #dfebff;
-}
-.node em {
-  color: var(--blue);
-  font-style: normal;
-  font-size: 11px;
-}
 .empty {
   text-align: center;
   padding: 65px 24px;
@@ -834,9 +776,6 @@ details summary .pill {
   }
   .stat {
     padding: 11px;
-  }
-  .graph {
-    gap: 35px;
   }
 }
 @media (max-width: 710px) {
@@ -1024,4 +963,4 @@ details summary .pill {
     margin-top: 15px;
   }
 }
-.nav{justify-content:flex-start}.brand svg{color:#68c7ff}.diagram{overflow:hidden;min-width:750px;position:relative;background:radial-gradient(#dce4f0 .9px,transparent .9px) 0 0/16px 16px,#f8fbff}.diagram>svg{width:100%;height:100%;position:absolute}.diagram .node{position:absolute;margin:0;transform:translateY(-50%);width:26%;text-align:left}.node b,.node small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pad .row{flex-wrap:wrap}.chips label,.row label{display:flex;align-items:center;gap:5px}.pad input[type=checkbox]{height:auto}.chips strong{min-width:95px}
+.nav{justify-content:flex-start}.brand svg{color:#68c7ff}.pad .row{flex-wrap:wrap}.chips label,.row label{display:flex;align-items:center;gap:5px}.pad input[type=checkbox]{height:auto}.chips strong{min-width:95px}

@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import {
   api,
+  tags,
   mock,
   setToken,
   type Me,
@@ -12,6 +13,7 @@ import {
 } from "./api";
 import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
+import Topology from "./Topology.vue";
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -29,6 +31,7 @@ const nav: Record<string, string[]> = {
 };
 const view = ref("list"),
   q = ref(""),
+  tag = ref(""),
   kind = ref(""),
   scope = ref(0),
   page = ref(1);
@@ -121,6 +124,7 @@ async function login() {
 async function list() {
   const query = new URLSearchParams({
     q: q.value,
+    tag: tag.value,
     scope: String(scope.value),
     kind: kind.value,
     page: String(page.value),
@@ -186,6 +190,7 @@ function filter(p = 1) {
 }
 function reset(id = 0) {
   q.value = "";
+  tag.value = "";
   scope.value = id;
   kind.value = "";
   filter();
@@ -203,14 +208,12 @@ function replay(id: number) {
     await load("runs");
   });
 }
-const sides = computed(() => [
-  edges.value.filter((x) => !x.out),
-  edges.value.filter((x) => x.out),
-]);
-const height = computed(
-  () => Math.max(3, ...sides.value.map((x) => x.length)) * 98,
-);
-const y = (i: number, n: number) => height.value / 2 + (i - (n - 1) / 2) * 98;
+function byTag(t: string) {
+  q.value = "";
+  kind.value = "";
+  tag.value = t;
+  filter();
+}
 if (mock) go("list");
 </script>
 <template>
@@ -238,7 +241,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.5</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.6</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -339,59 +342,13 @@ if (mock) go("list");
               >变更记录</a
             >
           </div>
-          <template v-if="view === 'graph'"
-            ><div class="spread pad">
-              <b>引用当前资源</b><small>点击节点继续追踪</small
-              ><b>当前资源引用</b>
-            </div>
-            <div class="scroll">
-              <div class="diagram" :style="{ height: height + 'px' }">
-                <svg width="100%" :height="height">
-                  <defs>
-                    <marker
-                      id="arrow"
-                      markerWidth="7"
-                      markerHeight="7"
-                      refX="6"
-                      refY="3"
-                      orient="auto"
-                    >
-                      <path d="M0 0 6 3 0 6Z" fill="#608ddd" />
-                    </marker>
-                  </defs>
-                  <template v-for="(side, j) in sides">
-                    <line
-                      v-for="(_, i) in side"
-                      :x1="j ? '63%' : '28%'"
-                      :x2="j ? '72%' : '37%'"
-                      :y1="j ? height / 2 : y(i, side.length)"
-                      :y2="j ? y(i, side.length) : height / 2"
-                      stroke="#86a7df"
-                      stroke-width="1.8"
-                      marker-end="url(#arrow)"
-                    />
-                  </template>
-                </svg>
-                <div class="node center" style="left: 37%; top: 50%">
-                  <small>{{ asset.product }}</small>{{ asset.name }}
-                </div>
-                <template v-for="(side, j) in sides"
-                  ><button
-                    class="node"
-                    v-for="(x, i) in side"
-                    :style="{
-                      left: j ? '72%' : '2%',
-                      top: y(i, side.length) + 'px',
-                    }"
-                    @click="go('graph', x.id)"
-                  >
-                    <em>{{ x.relation }}</em><b>{{ x.name }}</b
-                    ><small>{{ kinds[x.kind] }} · {{ x.native_id }}</small>
-                  </button></template
-                >
-              </div>
-            </div></template
-          >
+          <Topology
+            v-if="view === 'graph'"
+            :asset="asset"
+            :edges="edges"
+            @jump="go('graph', $event)"
+            @detail="go('list', $event)"
+          />
           <div v-else-if="view === 'history'" class="pad">
             <div v-for="h in history" class="pad">
               <b
@@ -401,8 +358,29 @@ if (mock) go("list");
               <p v-for="(v, k) in h.Diff">{{ k }} · {{ v }}</p>
             </div>
           </div>
-          <template v-else
-            ><div class="pad" v-if="edges.length">
+          <template v-else>
+            <div class="pad">
+              <h2>云标签</h2>
+              <div class="chips">
+                <button
+                  v-for="t in tags(asset)"
+                  :disabled="!!asset.missing"
+                  @click="byTag(t)"
+                >
+                  {{ t }}
+                </button>
+                <small>{{
+                  asset.missing
+                    ? "上次采集 · 待复核"
+                    : !asset.fields.tags
+                      ? "未获取标签信息"
+                      : tags(asset).length
+                        ? "点击筛选相同标签"
+                        : "已返回空标签集"
+                }}</small>
+              </div>
+            </div>
+            <div class="pad" v-if="edges.length">
               <h2>关联资源</h2>
               <div class="trail" v-for="path in asset.summary">
                 <small>{{ path.title }}</small>
@@ -431,7 +409,12 @@ if (mock) go("list");
                 <div v-for="(v, k) in asset.fields">
                   <dt>{{ labels[k] || k }}</dt>
                   <dd>
-                    {{ value(v) }} {{ asset.sources?.[k]?.unit
+                    {{
+                      k === "tags"
+                        ? tags(asset).join("、") || "空标签集"
+                        : value(v)
+                    }}
+                    {{ asset.sources?.[k]?.unit
                     }}<a
                       v-if="asset.sources?.[k]"
                       :href="asset.sources[k].url"
@@ -474,6 +457,13 @@ if (mock) go("list");
                 v-model="q"
                 placeholder="名称、ID、IP 或属性"
             /></label>
+            <input
+              aria-label="精确标签"
+              v-model="tag"
+              @change="filter()"
+              placeholder="标签键=值"
+              style="width: 125px; max-width: 100%"
+            />
             <select v-model="scope" @change="filter()">
               <option :value="0">全部云账号</option>
               <option v-for="s in me.scopes" :value="s.id">
@@ -523,6 +513,19 @@ if (mock) go("list");
                   </td>
                   <td class="wide">
                     {{ kinds[r.kind] }}<small>{{ r.product }}</small>
+                    <small
+                      v-if="r.kind === 'compute.instance' || r.fields.tags"
+                      style="
+                        color: #166f73;
+                        max-width: 180px;
+                        white-space: normal;
+                        overflow-wrap: anywhere;
+                      "
+                      >{{
+                        tags(r).join(" · ") ||
+                        (r.fields.tags ? "空标签集" : "标签未知")
+                      }}</small
+                    >
                   </td>
                   <td>
                     {{ vendor(r.scope)
@@ -553,6 +556,14 @@ if (mock) go("list");
                     >
                   </td>
                   <td>
+                    <button
+                      v-if="has(r.scope, 'relation.read')"
+                      class="link"
+                      style="margin-right: 10px"
+                      @click.stop="go('graph', r.id)"
+                    >
+                      <Icon name="graph" />拓扑
+                    </button>
                     <button class="link">详情 <Icon name="right" /></button>
                   </td>
                 </tr>

@@ -269,6 +269,35 @@ func (a *Asset) read(s string, row M, extras ...string) *Asset {
 	if s == "vcsgp" {
 		prefix += "Servers[]."
 	}
+	// Only normalize a tag collection returned on this resource itself.
+	if a.Kind != "policy.rule" {
+		fieldName, k, v := "tags", "tagKey", "tagValue"
+		if op.Provider == "volcengine" {
+			fieldName, k, v = "Tags", "Key", "Value"
+		}
+		if raw, ok := row[fieldName].([]any); ok {
+			tags := M{}
+			valid := true
+			for _, t := range raw {
+				entry, _ := t.(M)
+				key, keyOK := entry[k].(string)
+				val, valOK := entry[v].(string)
+				if !keyOK || key == "" || !valOK {
+					valid = false
+					break
+				}
+				if prev, exists := tags[key]; exists && prev != val {
+					valid = false
+					break
+				}
+				tags[key] = val
+			}
+			if valid {
+				a.Fields["tags"] = tags
+				a.Sources["tags"] = M{"path": prefix + fieldName + "[]", "api": s, "url": op.URL, "label": op.Label}
+			}
+		}
+	}
 	for k, path := range op.Fields[a.Kind] {
 		check(strings.HasPrefix(path, prefix))
 		a.set(s, k, path, field(row, strings.TrimPrefix(path, prefix)))

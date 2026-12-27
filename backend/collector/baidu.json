@@ -133,6 +133,16 @@
       "spec": "bcc.g5.c8m32",
       "status": "Running",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "prod"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "api-gateway"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-1"
@@ -161,6 +171,16 @@
       "spec": "bcc.g5.c4m16",
       "status": "Running",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "prod"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "order-service"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-2"
@@ -189,6 +209,16 @@
       "spec": "bcc.g5.c8m32",
       "status": "Running",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "prod"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "worker-node"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-3"
@@ -217,6 +247,16 @@
       "spec": "bcc.g5.c16m64",
       "status": "Running",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "prod"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "analytics"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-4"
@@ -245,6 +285,16 @@
       "spec": "bcc.g5.c4m16",
       "status": "Stopped",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "staging"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "job-runner"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-5"
@@ -273,6 +323,16 @@
       "spec": "bcc.g5.c2m8",
       "status": "Running",
       "subnetId": "subnet-app",
+      "tags": [
+        {
+          "tagKey": "env",
+          "tagValue": "staging"
+        },
+        {
+          "tagKey": "service",
+          "tagValue": "cache-node"
+        }
+      ],
       "volumes": [
         {
           "volumeId": "disk-6"

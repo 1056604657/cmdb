@@ -341,6 +341,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "RUNNING",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "prod"
+            },
+            {
+              "Key": "service",
+              "Value": "api-gateway"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-1"
@@ -369,6 +379,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "RUNNING",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "prod"
+            },
+            {
+              "Key": "service",
+              "Value": "order-service"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-2"
@@ -397,6 +417,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "RUNNING",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "prod"
+            },
+            {
+              "Key": "service",
+              "Value": "worker-node"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-3"
@@ -425,6 +455,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "RUNNING",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "prod"
+            },
+            {
+              "Key": "service",
+              "Value": "analytics"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-4"
@@ -453,6 +493,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "STOPPED",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "staging"
+            },
+            {
+              "Key": "service",
+              "Value": "job-runner"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-5"
@@ -481,6 +531,16 @@
           "OsName": "Debian 12",
           "ProjectName": "数据平台",
           "Status": "RUNNING",
+          "Tags": [
+            {
+              "Key": "env",
+              "Value": "staging"
+            },
+            {
+              "Key": "service",
+              "Value": "cache-node"
+            }
+          ],
           "Volumes": [
             {
               "VolumeId": "disk-6"

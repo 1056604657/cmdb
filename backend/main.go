@@ -98,6 +98,12 @@ func list(c *gin.Context) {
 	if t := strings.TrimSpace(c.Query("q")); t != "" {
 		q = q.Where("strpos(lower(native || ' ' || name || ' ' || product || ' ' || fields::text),lower(?))>0", t)
 	}
+	if k, v, ok := strings.Cut(c.Query("tag"), "="); ok && k != "" {
+		q = q.Where("missing=0 AND jsonb_extract_path_text(fields,'tags',?)=?", k, v)
+	} else if c.Query("tag") != "" {
+		fail(c, 400)
+		return
+	}
 	var counts []struct {
 		Kind  string `json:"kind"`
 		Scope uint   `json:"scope_id"`
@@ -108,7 +114,7 @@ func list(c *gin.Context) {
 		q = q.Where("kind=?", k)
 	}
 	var rows []Resource
-	must(q.Omit("Sources", "Unresolved", "Summary").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	must(q.Omit("Sources", "Unresolved", "Summary", "Paths").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
 	c.JSON(200, M{"items": rows, "counts": counts})
 }
 func detail(c *gin.Context) {
@@ -159,6 +165,7 @@ func detail(c *gin.Context) {
 		if !slices.Contains(grants, "relation.read") {
 			a.Unresolved = nil
 			a.Summary = nil
+			a.Paths = nil
 		}
 		c.JSON(200, a)
 	}

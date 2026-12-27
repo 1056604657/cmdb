@@ -34,6 +34,7 @@ type Resource struct {
 	Fields     M                `json:"fields" gorm:"serializer:json;type:jsonb"`
 	Sources    map[string]M     `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
 	Unresolved []collector.Link `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
+	Paths      []Path           `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`
 	Summary    []M              `json:"summary,omitempty" gorm:"serializer:json;type:jsonb"`
 }
 type Edge struct {
@@ -181,13 +182,16 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 			record(r.ID, M{"event": "新增"})
 		} else {
 			for f, v := range before.Fields {
-				if _, ok := a.Fields[f]; !ok {
+				if _, ok := a.Fields[f]; !ok && f != "tags" {
 					r.Fields[f] = v
 					r.Sources[f] = before.Sources[f]
 					r.Sources[f]["retained"] = true
 				}
 			}
 			diff := M{}
+			if before.Fields["tags"] != nil && r.Fields["tags"] == nil {
+				diff["tag_observation"] = "本批次未获取标签，不能据此认定已删除"
+			}
 			for f, v := range r.Fields {
 				if !reflect.DeepEqual(before.Fields[f], v) {
 					diff[f] = []any{before.Fields[f], v}
@@ -223,6 +227,7 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 		}
 	}
 	summarize(resources, edges)
+	buildPaths(resources, edges)
 	if len(resources) > 0 {
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, UpdateAll: true}).CreateInBatches(resources, 200).Error; err != nil {
 			return err

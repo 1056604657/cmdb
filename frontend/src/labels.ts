@@ -41,6 +41,7 @@ export const kinds: Record<string, string> = {
   "lb.rule": "转发规则",
 };
 export const labels: Record<string, string> = {
+  tags: "云标签",
   name: "资源名称",
   native_id: "云资源 ID",
   hostname: "主机名",

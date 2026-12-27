@@ -21,6 +21,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "prod",
+        "service": "api-gateway"
+      },
       "vcpus": 8,
       "volume_refs": [
         "disk-1"
@@ -53,6 +57,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "prod",
+        "service": "order-service"
+      },
       "vcpus": 4,
       "volume_refs": [
         "disk-2"
@@ -85,6 +93,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "prod",
+        "service": "worker-node"
+      },
       "vcpus": 8,
       "volume_refs": [
         "disk-3"
@@ -117,6 +129,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "prod",
+        "service": "analytics"
+      },
       "vcpus": 16,
       "volume_refs": [
         "disk-4"
@@ -149,6 +165,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "staging",
+        "service": "job-runner"
+      },
       "vcpus": 4,
       "volume_refs": [
         "disk-5"
@@ -181,6 +201,10 @@
       "subnet_ref": [
         "subnet-app"
       ],
+      "tags": {
+        "env": "staging",
+        "service": "cache-node"
+      },
       "vcpus": 2,
       "volume_refs": [
         "disk-6"
