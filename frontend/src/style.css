@@ -964,3 +964,5 @@ details summary .pill {
   }
 }
 .nav{justify-content:flex-start}.brand svg{color:#68c7ff}.pad .row{flex-wrap:wrap}.chips label,.row label{display:flex;align-items:center;gap:5px}.pad input[type=checkbox]{height:auto}.chips strong{min-width:95px}
+.routebar{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;overflow-wrap:anywhere}
+.routebar .back:first-child{color:var(--blue);font-weight:600}

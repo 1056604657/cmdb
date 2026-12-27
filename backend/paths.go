@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/netip"
 	"sort"
 	"strings"
 )
@@ -78,7 +79,7 @@ func note(r *Resource) string {
 	}
 }
 
-// Group only verified ID references within a publication. An address is never a join key.
+// Verified paths follow IDs. DNAT candidates are kept separate from the edge table.
 func buildPaths(rows []Resource, edges map[Edge]bool) {
 	byID := map[string]*Resource{}
 	type key struct{ id, rel string }
@@ -129,6 +130,34 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 		}
 	}
 	step := func(r *Resource, label string) Step { return Step{r.ID, r.Kind, r.Name, label, note(r)} }
+	// The DNAT APIs expose a target IP, not a server ID. Resolve only a unique
+	// current NIC in the exact same VPC. Never persist this as a binding.
+	type endpoint struct {
+		vpc string
+		ip  netip.Addr
+	}
+	owners := map[endpoint]*Resource{}
+	current := func(r *Resource, field string) bool { return r.Sources[field]["retained"] != true }
+	for _, nic := range ordered {
+		if nic.Kind != "net.eni" || !current(nic, "private_ip") || !current(nic, "vpc_ref") {
+			continue
+		}
+		ips, _ := nic.Fields["private_ip"].([]any)
+		for _, vpc := range adj[key{nic.ID, "所属网络"}] {
+			for _, raw := range ips {
+				ip, err := netip.ParseAddr(txt(raw))
+				if err != nil {
+					continue
+				}
+				k := endpoint{vpc.ID, ip}
+				if old, ok := owners[k]; ok && old != nic {
+					owners[k] = nil
+				} else {
+					owners[k] = nic
+				}
+			}
+		}
+	}
 	for _, r := range ordered {
 		next := func(rel string) []*Resource { return adj[key{r.ID, rel}] }
 		var walk func(string, []Step, ...hop)
@@ -219,6 +248,25 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 		case "storage.disk":
 			for _, vm := range next("挂载主机") {
 				walk("存储依赖", []Step{step(vm, ""), step(r, "挂载云盘")}, hop{"-源云盘", "storage.snapshot", "生成快照"})
+			}
+		case "net.dnat":
+			ip, err := netip.ParseAddr(txt(r.Fields["private_ip"]))
+			if err != nil || !current(r, "private_ip") {
+				continue
+			}
+			for _, nat := range next("所属网关") {
+				if !current(nat, "vpc_ref") {
+					continue
+				}
+				for _, vpc := range adj[key{nat.ID, "所属网络"}] {
+					nic := owners[endpoint{vpc.ID, ip}]
+					if nic == nil || !current(nic, "instance_ref") {
+						continue
+					}
+					for _, vm := range adj[key{nic.ID, "挂载主机"}] {
+						emit("DNAT 候选", []Step{step(nat, ""), step(r, "目标转换"), step(nic, "地址匹配"), step(vm, "挂载于")})
+					}
+				}
 			}
 		case "net.nat":
 			walk("地址转换", start, hop{"-所属网关", "net.snat", "源转换"})

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.6.0
+  version: 0.7.0
 servers:
 - url: /api/v1
 security:
@@ -305,6 +305,12 @@ paths:
                           type: integer
                         scope:
                           type: integer
+                        trigger:
+                          type: string
+                          description: manual 为手动，scheduled 为定时，空字符串为直接执行
+                        finished:
+                          type: string
+                          format: date-time
                         started:
                           type: string
                         status:
@@ -337,6 +343,73 @@ paths:
                 properties:
                   error:
                     type: string
+  /schedules:
+    get:
+      summary: 查询有 coverage.read 权限的采集计划，未设置的范围按关闭和版本 0 处理
+      responses:
+        '200':
+          description: 当前计划
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plan'
+  /scopes/{id}/schedule:
+    put:
+      summary: 按范围设置定时采集，需 cloud.sync.schedule
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, minutes]
+              properties:
+                revision: {type: integer, minimum: 0}
+                minutes:
+                  description: 0 关闭，其他值按分钟循环
+                  oneOf:
+                  - {type: integer, enum: [0]}
+                  - {type: integer, minimum: 5, maximum: 10080}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        '400': {description: 间隔或版本无效}
+        '404': {description: 范围不可用}
+        '409': {description: 版本冲突或写入失败}
+  /scopes/{id}/sync:
+    post:
+      summary: 手动提交全范围采集，需 cloud.sync.run
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: integer}
+      responses:
+        '202':
+          description: 已入队，按 batch 查询 runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch: {type: integer}
+                  status: {type: string, enum: [queued]}
+        '404': {description: 范围不可用}
+        '409': {description: 已有任务或提交冲突}
   /scopes/{id}/replay:
     post:
       summary: 仅允许在演示范围回放合成数据
@@ -551,6 +624,14 @@ components:
       type: http
       scheme: bearer
   schemas:
+    Plan:
+      type: object
+      properties:
+        scope: {type: integer}
+        owner: {type: string}
+        revision: {type: integer}
+        minutes: {type: integer}
+        next: {type: string, format: date-time, nullable: true}
     Scope:
       type: object
       properties:
@@ -684,7 +765,7 @@ components:
         paths:
           type: array
           maxItems: 60
-          description: 需要 relation.read。同一批次、同一授权范围内的有序配置路径。完整的单跳引用使用 relations 分页查询。
+          description: 需要 relation.read。同一批次、同一授权范围内的有序配置路径。DNAT 候选表示同 VPC 地址匹配，不能视为已确认绑定。完整的单跳引用使用 relations 分页查询。
           items:
             type: object
             required: [title, steps]

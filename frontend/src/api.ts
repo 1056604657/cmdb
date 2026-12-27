@@ -44,7 +44,24 @@ export interface Count {
   n: number;
   scope_id: number;
 }
+export function statusText(s: string) {
+  return (
+    (
+      {
+        queued: "排队中",
+        running: "采集中",
+        complete: "已完成",
+        expired: "已超时",
+        cancelled: "已取消",
+        failed: "失败",
+      } as Record<string, string>
+    )[s] || s
+  );
+}
 export interface Run {
+  actor: string;
+  trigger: string;
+  finished?: string;
   batch: number;
   started: string;
   scope: number;

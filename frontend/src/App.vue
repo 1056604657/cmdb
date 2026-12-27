@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, nextTick } from "vue";
 import {
   api,
+  statusText,
   tags,
   mock,
   setToken,
@@ -14,6 +15,7 @@ import {
 import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
+import SyncPanel from "./SyncPanel.vue";
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -25,7 +27,7 @@ const nav: Record<string, string[]> = {
   history: ["变更记录", "time"],
   list: ["资产台账", "stack"],
   graph: ["关系拓扑", "graph"],
-  runs: ["采集记录", "time"],
+  runs: ["采集管理", "time"],
   access: ["我的权限", "shield"],
   admin: ["权限管理", "settings"],
 };
@@ -119,6 +121,7 @@ async function login() {
     password.value = "";
     setToken(res.token);
     await load("list");
+    remember();
   });
 }
 async function list() {
@@ -148,6 +151,7 @@ async function load(section: string, id = "") {
   const previous = asset.value;
   asset.value = undefined;
   edges.value = [];
+  more.value = false;
   history.value = [];
   runs.value = [];
   me.value = await api<Me>("me/permissions");
@@ -181,8 +185,79 @@ async function load(section: string, id = "") {
     runs.value = (await api<{ items: Run[] }>("runs")).items;
   window.scrollTo(0, 0);
 }
+const category = ref("");
+const candidates = computed(
+  () => asset.value?.paths?.filter((p) => p.title === "DNAT 候选") || [],
+);
+const sessionKey = String(Math.random());
+type LocationState = {
+  key: string;
+  section: string;
+  id: string;
+  name: string;
+  scroll: number;
+  category: string;
+  size: number;
+  filters: [string, string, string, number, number];
+};
+const trail = ref<LocationState[]>([]);
+function snapshot(): LocationState {
+  return {
+    key: sessionKey,
+    section: view.value,
+    id: asset.value?.id || "",
+    name: asset.value?.name || nav[view.value][0],
+    scroll: window.scrollY,
+    category: category.value,
+    size: edges.value.length,
+    filters: [q.value, tag.value, kind.value, scope.value, page.value],
+  };
+}
+function remember(push = false) {
+  const data = {
+    loc: snapshot(),
+    trail: JSON.parse(JSON.stringify(trail.value)),
+  };
+  if (push) window.history.pushState(data, "");
+  else window.history.replaceState(data, "");
+}
+async function restore(loc: LocationState) {
+  [q.value, tag.value, kind.value, scope.value, page.value] = loc.filters;
+  category.value = loc.category;
+  await load(loc.section, loc.id);
+  while (loc.id && edges.value.length < loc.size && more.value)
+    await links(loc.id, edges.value.length);
+  await nextTick();
+  window.scrollTo(0, loc.scroll);
+}
+window.history.scrollRestoration = "manual";
+window.addEventListener("popstate", (event) => {
+  const entry = event.state;
+  if (!me.value || entry?.loc?.key !== sessionKey) return;
+  run(async () => {
+    trail.value = entry.trail;
+    await restore(entry.loc);
+  });
+});
 function go(section: string, id = "") {
-  run(() => load(section, id));
+  run(async () => {
+    const from = snapshot();
+    if (me.value) remember();
+    const same = from.id === id && from.section === section;
+    if (!same) category.value = "";
+    await load(section, id);
+    const changed = asset.value?.id !== from.id;
+    if (!asset.value) trail.value = [];
+    else if (changed && from.id)
+      trail.value = [...trail.value, from].slice(-12);
+    else if (changed) trail.value = [];
+    remember(!!asset.value && changed);
+  });
+}
+function backTo(i: number) {
+  if (busy.value) return;
+  remember();
+  window.history.go(i - trail.value.length);
 }
 function filter(p = 1) {
   page.value = p;
@@ -200,12 +275,6 @@ function logout() {
     await api("auth/logout", "POST");
     setToken("");
     location.reload();
-  });
-}
-function replay(id: number) {
-  run(async () => {
-    await api("scopes/" + id + "/replay", "POST");
-    await load("runs");
   });
 }
 function byTag(t: string) {
@@ -241,7 +310,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.6</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.7</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -293,9 +362,25 @@ if (mock) go("list");
       </div>
     </header>
     <main>
-      <button v-if="asset" class="back" @click="go('list')">
-        <Icon name="arrow" />返回资产台账
-      </button>
+      <div v-if="asset" class="routebar">
+        <button
+          v-if="trail.length"
+          class="back"
+          @click="backTo(trail.length - 1)"
+        >
+          <Icon name="arrow" />返回 {{ trail[trail.length - 1].name }}
+        </button>
+        <button class="back" @click="go('list')">返回资产台账</button>
+        <template v-if="trail.length > 1"
+          ><button
+            v-for="(loc, i) in trail.slice(0, -1)"
+            class="link"
+            @click="backTo(i)"
+          >
+            {{ loc.name }}
+          </button></template
+        >
+      </div>
       <div class="heading">
         <div>
           <h1>{{ title }}</h1>
@@ -310,7 +395,7 @@ if (mock) go("list");
             class="btn"
             @click="go('runs')"
           >
-            <Icon name="time" />采集记录
+            <Icon name="time" />采集管理
           </button>
           <button
             v-if="view !== 'admin'"
@@ -344,6 +429,7 @@ if (mock) go("list");
           </div>
           <Topology
             v-if="view === 'graph'"
+            v-model="category"
             :asset="asset"
             :edges="edges"
             @jump="go('graph', $event)"
@@ -378,6 +464,23 @@ if (mock) go("list");
                         ? "点击筛选相同标签"
                         : "已返回空标签集"
                 }}</small>
+              </div>
+            </div>
+            <div v-if="candidates.length" class="pad">
+              <h2>DNAT 候选</h2>
+              <small>按同一 VPC 内唯一网卡地址匹配，需核实实际绑定。</small>
+              <div class="trail" v-for="path in candidates">
+                <div>
+                  <template v-for="(node, i) in path.steps">
+                    <Icon v-if="i" name="right" /><button
+                      class="link"
+                      :disabled="node.id === asset.id"
+                      @click="go('list', node.id)"
+                    >
+                      {{ kinds[node.kind] }} · {{ node.name }} {{ node.note }}
+                    </button>
+                  </template>
+                </div>
               </div>
             </div>
             <div class="pad" v-if="edges.length">
@@ -583,21 +686,24 @@ if (mock) go("list");
         </section></template
       >
       <section v-else-if="view === 'runs'" class="panel">
-        <div class="pad">
-          <button
-            class="btn"
-            v-for="s in me.scopes.filter(
-              (s) => !mock && s.demo && has(s.id, 'cloud.sync.run'),
-            )"
-            @click="replay(s.id)"
-          >
-            回放{{ vendor(s.id) }} · {{ s.name }}
-          </button>
-        </div>
+        <SyncPanel :me="me" :runs="runs" @update="runs = $event" />
+        <h2 class="pad">采集记录</h2>
         <details v-for="r in runs">
           <summary>
-            #{{ r.batch }} · {{ vendor(r.scope) }} ·
-            {{ new Date(r.started).toLocaleString() }} · {{ r.status }}
+            #{{ r.batch }} · {{ vendor(r.scope) }} · {{ at(r.scope)?.name }} ·
+            {{
+              r.trigger === "manual"
+                ? "手动"
+                : r.trigger === "scheduled"
+                  ? "定时"
+                  : "直接执行"
+            }}
+            · {{ r.actor }} ·
+            {{
+              new Date(r.started).toLocaleString("zh-CN", { hour12: false })
+            }}
+            ·
+            {{ statusText(r.status) }}
             {{ r.error }}
           </summary>
           <table>

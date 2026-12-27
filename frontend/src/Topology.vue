@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import Branch from "./Branch.vue";
 import { tags, type Asset, type Edge, type Route } from "./api";
 const p = defineProps<{ asset: Asset; edges: Edge[] }>();
 const emit = defineEmits<{ jump: [string]; detail: [string] }>();
-const selected = ref("");
+const selected = defineModel<string>({ default: "" });
 const themes: Record<string, string> = {
   负载转发: "#1966c2",
   监听规则: "#a05d17",
@@ -13,6 +13,7 @@ const themes: Record<string, string> = {
   安全策略: "#aa5720",
   存储依赖: "#3f6eb1",
   地址转换: "#007476",
+  "DNAT 候选": "#b15c0b",
 };
 const groups = computed(() => {
   const routes: Route[] = p.asset.paths || [];
@@ -37,7 +38,8 @@ const instruction: Record<string, string> = {
   负载转发: "按配置从入口读到后端，权重为 0 的成员也保留展示。",
   安全策略: "网卡关联的规则，入站和出站以受保护的主机为准。",
   直接关系: "箭头从引用方指向被引用方。",
-  地址转换: "转换规则中的 IP 保留原值，不据此认定主机归属。",
+  地址转换: "按网关查看源地址和目标地址转换规则。",
+  "DNAT 候选": "同一 VPC 内目标地址唯一匹配网卡，实际绑定和可达性待核实。",
   监听规则: "未关联服务器组的监听动作，包含重定向。",
 };
 function jump(id: string) {
@@ -70,8 +72,7 @@ function jump(id: string) {
       :style="{ '--tone': g.tone }"
     >
       <header>
-        <b>{{ g.title }}</b
-        ><span>{{ g.rows.length }} 条</span
+        <b>{{ g.title }}</b><span>{{ g.rows.length }} 条</span
         ><small>{{
           instruction[g.title] || "按箭头上的动作从起点依次阅读。"
         }}</small>

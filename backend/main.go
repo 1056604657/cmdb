@@ -48,6 +48,9 @@ func routes() *gin.Engine {
 		c.JSON(200, M{"name": u.Name, "admin": u.Admin, "scopes": scopes, "permissions": u.Perm})
 	})
 	v.GET("/resources", list)
+	v.GET("/schedules", plans)
+	v.PUT("/scopes/:id/schedule", syncRequest)
+	v.POST("/scopes/:id/sync", syncRequest)
 	for _, suffix := range []string{"", "/relations", "/changes"} {
 		v.GET("/resources/:id"+suffix, detail)
 	}
@@ -188,17 +191,29 @@ func main() {
 		switch os.Args[1] {
 		case "init":
 			must(bootstrap(db))
-		case "collect":
+		case "collect", "worker":
 			if len(os.Args) != 3 {
 				log.Fatal("collect scope_id")
 			}
-			must(collectLive(db, os.Args[2]))
+			s, fetch, err := liveWorker(db, os.Args[2])
+			must(err)
+			if os.Args[1] == "worker" {
+				poll([]Scope{s}, func(Scope) collector.Fetch { return fetch })
+			} else {
+				_, err = syncScope(db, s, fetch, "worker")
+				must(err)
+			}
 		default:
 			log.Fatal("unknown command")
 		}
 		return
 	}
 	configure()
+	if os.Getenv("CMDB_DEMO") == "1" {
+		var scopes []Scope
+		must(db.Where("demo").Find(&scopes).Error)
+		go poll(scopes, func(s Scope) collector.Fetch { return collector.Replay(s.Provider) })
+	}
 	addr := os.Getenv("CMDB_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:9361"

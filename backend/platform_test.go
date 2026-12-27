@@ -127,7 +127,7 @@ func TestPlatform(t *testing.T) {
 				}
 			}
 		}
-		if counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
+		if counts["DNAT 候选"] != 1 || counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
 			t.Fatal(counts)
 		}
 	}
@@ -139,6 +139,8 @@ func TestPlatform(t *testing.T) {
 	if call("GET", own, token, nil, 200)["sources"] != nil {
 		t.Fatal("source leak")
 	}
+	call("POST", "scopes/1/sync", token, nil, 404)
+	call("PUT", "scopes/1/schedule", token, M{"minutes": 30, "revision": 0}, 404)
 	call("GET", other, token, nil, 404)
 	call("GET", other+"/relations", token, nil, 404)
 	call("POST", "scopes/1/replay", token, nil, 404)
@@ -162,6 +164,53 @@ func TestPlatform(t *testing.T) {
 	must(db.Model(&Resource{}).Count(&n).Error)
 	if n != 85 {
 		t.Fatal(n)
+	}
+	schedule := "scopes/1/schedule"
+	call("PUT", schedule, admin, M{"minutes": 1, "revision": 0}, 400)
+	call("PUT", schedule, admin, M{"minutes": 5, "revision": 0}, 200)
+	call("PUT", schedule, admin, M{"minutes": 5, "revision": 0}, 409)
+	if len(call("GET", "schedules", admin, nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("plan")
+	}
+	now := time.Now()
+	inactive, e := claim(db, s, now)
+	must(e)
+	if inactive.ID != 0 {
+		t.Fatal("early claim")
+	}
+	call("POST", "scopes/1/sync", admin, nil, 202)
+	call("POST", "scopes/1/sync", admin, nil, 409)
+	manual, e := claim(db, s, now)
+	must(e)
+	if manual.Trigger != "manual" || manual.Status != "running" {
+		t.Fatal(manual)
+	}
+	_, e = execute(db, s, collector.Replay(s.Provider), manual)
+	must(e)
+	due := now.Add(6 * time.Minute)
+	scheduled, e := claim(db, s, due)
+	must(e)
+	if scheduled.Trigger != "scheduled" || scheduled.Status != "running" {
+		t.Fatal(scheduled)
+	}
+	duplicate, e := claim(db, s, due)
+	must(e)
+	if duplicate.ID != 0 {
+		t.Fatal("duplicate")
+	}
+	_, e = execute(db, s, collector.Replay(s.Provider), scheduled)
+	must(e)
+	call("PUT", schedule, admin, M{"minutes": 0, "revision": 1}, 200)
+	stopped, e := claim(db, s, due.Add(time.Hour))
+	must(e)
+	if stopped.ID != 0 {
+		t.Fatal("paused")
+	}
+	must(db.Create(&Run{Scope: s.ID, Actor: "limited", Status: "queued", Trigger: "manual", Started: time.Now()}).Error)
+	revoked, e := claim(db, s, time.Now())
+	must(e)
+	if revoked.Status != "cancelled" {
+		t.Fatal("revoked user executed queued work")
 	}
 	tokens := make([]string, 50)
 	for i := range tokens {

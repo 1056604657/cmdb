@@ -44,13 +44,15 @@ type Edge struct {
 	Relation string
 }
 type Run struct {
-	ID      uint         `json:"batch"`
-	Scope   uint         `json:"scope"`
-	Started time.Time    `json:"started"`
-	Status  string       `json:"status"`
-	Counts  map[string]M `json:"counts" gorm:"serializer:json;type:jsonb"`
-	Actor   string       `json:"actor"`
-	Error   string       `json:"error"`
+	Trigger  string       `json:"trigger"`
+	Finished *time.Time   `json:"finished,omitempty"`
+	ID       uint         `json:"batch"`
+	Scope    uint         `json:"scope"`
+	Started  time.Time    `json:"started"`
+	Status   string       `json:"status"`
+	Counts   map[string]M `json:"counts" gorm:"serializer:json;type:jsonb"`
+	Actor    string       `json:"actor"`
+	Error    string       `json:"error"`
 }
 type Change struct {
 	ID       uint
@@ -67,10 +69,10 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
-	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS running ON runs(scope) WHERE status='running'").Error; err != nil {
+	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS active_run ON runs(scope) WHERE status IN ('running','queued')").Error; err != nil {
 		return err
 	}
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS scoped_id ON resources(scope,id)").Error; err != nil {
@@ -123,7 +125,12 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 	if e := db.Create(&run).Error; e != nil {
 		return run, e
 	}
+	return execute(db, s, fetch, run)
+}
+func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
 	a, c, e := collector.Collect(s.Provider, fetch)
+	now := time.Now()
+	run.Finished = &now
 	run.Counts = c
 	if e == nil {
 		e = db.Transaction(func(tx *gorm.DB) error {
@@ -144,7 +151,7 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 		if a == nil {
 			run.Error = e.Error()
 		}
-		db.Save(&run)
+		db.Model(&Run{}).Where("id=? AND status='running'", run.ID).Updates(&run)
 	}
 	return run, e
 }
@@ -260,15 +267,14 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 	}
 	return nil
 }
-func collectLive(db *gorm.DB, id string) error {
+func liveWorker(db *gorm.DB, id string) (Scope, collector.Fetch, error) {
 	var s Scope
 	if e := db.Where("demo=false AND id=?", id).First(&s).Error; e != nil {
-		return e
+		return s, nil, e
 	}
 	w := collector.Worker{Provider: s.Provider, Region: s.Region, Access: os.Getenv("WORKER_ACCESS"), Secret: os.Getenv("WORKER_SECRET"), Token: os.Getenv("WORKER_TOKEN")}
 	if os.Getenv("WORKER_SCOPE") != s.Provider+"/"+s.Account+"/"+s.Region || w.Access == "" || w.Secret == "" {
-		return errors.New("worker scope or credentials unavailable")
+		return s, nil, errors.New("worker scope or credentials unavailable")
 	}
-	_, e := syncScope(db, s, w.Fetch, "worker")
-	return e
+	return s, w.Fetch, nil
 }
