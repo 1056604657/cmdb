@@ -94,9 +94,9 @@ func (r *reader) regionalLB(prefix, product string) {
 		l.link("默认服务器组", "lb.group", parent, l.Fields["group_ref"])
 		if prefix == "va" && httpListener(l.Fields["protocol"]) {
 			for _, z := range r.rows("varules", M{"ListenerId": l.ID()}) {
-				a := r.add(item("lb.rule", product, parent+l.ID()).read("varules", z, "native_id=RuleId", "domain=Domain", "url=Url", "group_ref=ServerGroupId"))
+				a := r.add(item("lb.rule", product, parent+l.ID()).read("varules", z, "native_id=RuleId", "domain=Domain", "url=Url", "priority=Priority", "redirect_protocol=RedirectConfig.RedirectProtocol", "redirect_code=RedirectConfig.RedirectHttpCode"))
 				a.link("所属监听", l.Kind, parent, l.ID())
-				a.link("转发至", "lb.group", parent, a.Fields["group_ref"])
+				readALBRule(a, z, parent)
 			}
 		}
 		r.health(prefix, l)

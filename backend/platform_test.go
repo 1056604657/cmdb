@@ -158,7 +158,7 @@ func TestPlatform(t *testing.T) {
 				}
 			}
 		}
-		if counts["SNAT 候选"] != 1 || counts["主机配置"] < 1 || counts["后端健康"] < 1 || counts["DNAT 候选"] != 1 || counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
+		if counts["SNAT 候选"] != 1 || counts["主机配置"] < 1 || counts["后端健康"] < 1 || counts["DNAT 候选"] != 1 || counts["负载转发"] != map[string]int{"BCC": 1, "ECS": 2}[h.Product] || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
 			t.Fatal(counts)
 		}
 	}
@@ -169,6 +169,19 @@ func TestPlatform(t *testing.T) {
 	}
 	if call("GET", own, token, nil, 200)["sources"] != nil {
 		t.Fatal("source leak")
+	}
+	if call("GET", own, token, nil, 200)["field_meta"].(M)["memory"].(M)["unit"] != "GB" {
+		t.Fatal("unit hidden with source")
+	}
+	var empty []Resource
+	must(db.Where("native=?", "disk-7").Find(&empty).Error)
+	if len(empty) != 2 {
+		t.Fatal("missing unattached disks")
+	}
+	for _, r := range empty {
+		if x, ok := call("GET", "resources/"+r.ID+"/relations", admin, nil, 200)["items"].([]any); !ok || len(x) > 0 {
+			t.Fatal("empty relations must be []")
+		}
 	}
 	call("POST", "scopes/1/sync", token, nil, 404)
 	call("PUT", "scopes/1/schedule", token, M{"minutes": 30, "revision": 0}, 404)

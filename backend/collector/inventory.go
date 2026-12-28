@@ -62,10 +62,8 @@ func (r *reader) inventory() {
 	eip := pick("beip", "veip")
 	for _, x := range r.rows(eip) {
 		a := r.add(item("net.eip", "EIP", "").read(eip, x))
-		k := map[string]string{"bcc": vm, "ecs": vm, "eni": "net.eni", "nat": "net.nat", "natgateway": "net.nat", "blb": "lb.instance", "clb": "lb.instance"}[strings.ToLower(str(a.Fields["attached_type"]))]
-		if k != "" {
-			a.link("绑定对象", k, "", a.Fields["attached_id"])
-		}
+		linkEIP(a)
+
 	}
 	for _, x := range r.rows(pick("bnat", "vnat")) {
 		a := item("net.nat", "NAT", "")
@@ -90,13 +88,18 @@ func (r *reader) inventory() {
 		for _, v := range array(d[pick("rules", "Permissions")]) {
 			a := item("policy.rule", "SG", g.ID())
 			if b {
-				a.read(s, obj(v), "source_ip=sourceIp", "destination_ip=destIp", "family=ethertype")
+				a.read(s, obj(v), "source_ip=sourceIp", "destination_ip=destIp", "destination_group=destGroupId", "family=ethertype", "action=action", "priority=priority", "remark=remark")
 			} else {
-				a.read(s, obj(v), "cidr=CidrIp", "prefix_list=PrefixListId")
+				a.read(s, obj(v), "cidr=CidrIp", "prefix_list=PrefixListId", "remark=Description")
 			}
 			r.add(a)
 			a.link("所属安全组", g.Kind, "", g.ID())
-			a.link("引用安全组", g.Kind, "", a.Fields["group_ref"])
+			if !b && strings.EqualFold(str(a.Fields["direction"]), "egress") {
+				a.set(s, "destination_group", "Result.Permissions[].SourceGroupId", a.Fields["group_ref"])
+			} else {
+				a.link("引用安全组", g.Kind, "", a.Fields["group_ref"])
+			}
+			a.link("目的安全组", g.Kind, "", a.Fields["destination_group"])
 		}
 	}
 	cluster := pick("bccecluster", "vcluster")
@@ -159,11 +162,15 @@ func (r *reader) blb() {
 			}
 			r.add(l)
 			l.link("所属负载均衡", lb.Kind, "", id)
-			if !httpListener(proto) {
-				continue
-			}
+
 			for _, z := range r.rows("bpolicy", M{"blbId": id, "type": proto, "port": port}) {
-				a := r.add(item("lb.rule", "BLB", id+"/"+l.ID()).read("bpolicy", z, "target_type=groupType", "ip_group_ref=appIpGroupId", "backend_port=backendPort", "condition=ruleList[].key", "value=ruleList[].value"))
+				if v := str(z["frontendPort"]); v != "" && v != str(port) {
+					continue
+				}
+				if v := str(z["type"]); v != "" && !strings.EqualFold(v, str(proto)) {
+					continue
+				}
+				a := r.add(item("lb.rule", "BLB", id+"/"+l.ID()).read("bpolicy", z, "target_type=groupType", "frontend_port=frontendPort", "port_type=portType", "ip_group_ref=appIpGroupId", "backend_port=backendPort", "condition=ruleList[].key", "value=ruleList[].value"))
 				a.link("所属监听", l.Kind, id, l.ID())
 				switch strings.ToLower(str(z["groupType"])) {
 				case "server":
@@ -180,26 +187,36 @@ func (r *reader) blb() {
 			for _, mounted := range r.rows("bmember", M{"blbId": id, "sgId": g.ID()}) {
 				for _, pv := range children(mounted, "portList") {
 					port := obj(pv)
-					health[key(str(mounted["instanceId"]), str(port["portId"]), str(port["backendPort"]))] = port["status"]
+					k := portKey(mounted, port)
+					if _, duplicate := health[k]; duplicate {
+						health[k] = nil
+					} else {
+						health[k] = port["status"]
+					}
 				}
 			}
 			for _, z := range r.rows("bmembers", M{"blbId": id, "sgId": g.ID()}) {
-				ports := array(z["portList"])
+				ports := children(z, "portList")
 				if len(ports) == 0 {
 					ports = []any{M{}}
 				}
+				frequency := map[string]int{}
 				for _, v := range ports {
+					frequency[portSuffix(obj(v))]++
+				}
+				for _, v := range ports {
+					z = clone(z)
 					z["portList"] = []any{v}
 					port := obj(v)
-					suffix := str(port["portId"])
-					if suffix == "" {
-						suffix = str(port["backendPort"])
-					}
-					if suffix == "" {
-						suffix = "default"
+					suffix := portSuffix(port)
+					if frequency[suffix] > 1 {
+						suffix += "-" + str(port["listenerPort"]) + "-" + str(port["policyId"])
 					}
 					a := item("lb.member", "BLB", id+"/"+g.ID()).read("bmembers", z)
-					a.set("bmember", "health", "backendServerList[].portList[].status", health[key(str(z["instanceId"]), str(port["portId"]), str(port["backendPort"]))])
+					for k, f := range map[string]string{"policy_id": "policyId", "listener_port": "listenerPort", "port_type": "portType", "port_id": "portId"} {
+						a.set("bmembers", k, "backendServerList[].portList[]."+f, port[f])
+					}
+					a.set("bmember", "health", "backendServerList[].portList[].status", health[portKey(z, port)])
 					check(str(z["instanceId"]) != "")
 					a.set("bmembers", "native_id", "backendServerList[].instanceId + portList[].portId", str(z["instanceId"])+"-"+suffix)
 					r.add(a)
@@ -234,7 +251,7 @@ func (r *reader) clb() {
 		for _, z := range r.rows("vcrules", M{"ListenerId": l.ID()}) {
 			a := r.add(item("lb.rule", "CLB", l.ID()).read("vcrules", z, "action=ActionType", "domain=Domain", "url=Url"))
 			a.link("所属监听", l.Kind, "", l.ID())
-			if z["ActionType"] == "Forward" {
+			if strings.EqualFold(str(z["ActionType"]), "Forward") {
 				a.link("转发至", "lb.group", "", z["ServerGroupId"])
 			}
 		}
@@ -245,9 +262,9 @@ func (r *reader) clb() {
 		g.link("所属负载均衡", "lb.instance", "", d["LoadBalancerId"])
 		for _, v := range array(d["Servers"]) {
 			z := obj(v)
-			a := r.add(item("lb.member", "CLB", g.ID()).read("vcsgp", z, "target_type=Type"))
+			a := r.add(item("lb.member", "CLB", g.ID()).read("vcsgp", z, "target_type=Type", "address=Ip"))
 			a.link("所属服务器组", g.Kind, "", g.ID())
-			switch z["Type"] {
+			switch strings.ToLower(str(z["Type"])) {
 			case "ecs":
 				a.link("后端主机", vm, "", z["InstanceId"])
 			case "eni":

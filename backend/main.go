@@ -128,7 +128,7 @@ func list(c *gin.Context) {
 	if k := c.Query("kind"); k != "" {
 		q = q.Where("kind=?", k)
 	}
-	var rows []Resource
+	rows := []Resource{}
 	must(q.Omit("Sources", "Unresolved", "Summary", "Paths").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
 	c.JSON(200, M{"items": rows, "counts": counts})
 }
@@ -172,8 +172,18 @@ func detail(c *gin.Context) {
 			Scope    uint   `json:"scope"`
 		}
 		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id LIMIT 101 OFFSET ?`, a.ID, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
-		c.JSON(200, M{"items": rows[:min(len(rows), 100)], "more": len(rows) > 100})
+		if len(rows) == 0 {
+			c.JSON(200, M{"items": []M{}, "more": false, "batch": a.Batch})
+			return
+		}
+		c.JSON(200, M{"items": rows[:min(len(rows), 100)], "more": len(rows) > 100, "batch": a.Batch})
 	default:
+		a.Meta = map[string]M{}
+		for k, v := range a.Sources {
+			if v["unit"] != nil || v["retained"] == true {
+				a.Meta[k] = M{"unit": v["unit"], "retained": v["retained"] == true}
+			}
+		}
 		if !slices.Contains(grants, "asset.evidence.read") {
 			a.Sources = nil
 		}

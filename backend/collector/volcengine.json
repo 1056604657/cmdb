@@ -368,7 +368,7 @@
           "AllocationId": "eip-1",
           "EipAddress": "198.51.100.20",
           "InstanceId": "lb-web",
-          "InstanceType": "Clb"
+          "InstanceType": "ClbInstance"
         }
       ]
     }

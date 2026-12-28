@@ -63,6 +63,7 @@ type Resource struct {
 	Missing    int              `json:"missing"`
 	Batch      uint             `json:"batch"`
 	Fields     M                `json:"fields" gorm:"serializer:json;type:jsonb"`
+	Meta       map[string]M     `json:"field_meta,omitempty" gorm:"-"`
 	Sources    map[string]M     `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
 	Unresolved []collector.Link `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
 	Paths      []Path           `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`

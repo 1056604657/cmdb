@@ -862,6 +862,9 @@
         "portList": [
           {
             "backendPort": 8443,
+            "listenerPort": 443,
+            "policyId": "policy-1",
+            "portType": "HTTP",
             "status": "healthy"
           },
           {
@@ -878,7 +881,10 @@
         "instanceId": "i-demo-01",
         "portList": [
           {
-            "backendPort": 8443
+            "backendPort": 8443,
+            "listenerPort": 443,
+            "policyId": "policy-1",
+            "portType": "HTTP"
           },
           {
             "backendPort": 9443
@@ -908,21 +914,28 @@
     "policyList": [
       {
         "appServerGroupId": "group-1",
+        "backendPort": 8443,
+        "frontendPort": 443,
         "groupType": "Server",
         "id": "policy-1",
+        "portType": "HTTP",
         "priority": 5,
         "ruleList": [
           {
             "key": "host",
             "value": "api.example.com"
           }
-        ]
+        ],
+        "type": "HTTPS"
       },
       {
         "appIpGroupId": "ip-group",
+        "backendPort": 8443,
+        "frontendPort": 443,
         "groupType": "Ip",
         "id": "policy-2",
-        "priority": 10
+        "priority": 10,
+        "type": "HTTPS"
       }
     ]
   },
@@ -934,7 +947,8 @@
         "nexthopId": "nat-1",
         "nexthopType": "nat",
         "routeRuleId": "rule-default",
-        "routeTableId": "rt-1"
+        "routeTableId": "rt-1",
+        "sourceAddress": "10.20.1.0/24"
       }
     ]
   },

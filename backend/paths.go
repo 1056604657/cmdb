@@ -24,18 +24,18 @@ func note(r *Resource) string {
 	join := func(keys ...string) string {
 		a := []string{}
 		for _, k := range keys {
-			if v := strings.Trim(txt(f[k]), "[]"); v != "" {
+			if v := fresh(r, k); v != "" {
 				switch k {
 				case "priority":
 					v = "优先级 " + v
-				case "port", "port_expr":
+				case "port", "port_expr", "backend_port":
 					v = "端口 " + v
 				case "action":
 					if action := map[string]string{"drop": "拒绝", "accept": "允许", "forward": "转发", "redirect": "重定向"}[strings.ToLower(v)]; action != "" {
 						v = action
 					}
 				case "start":
-					if end := txt(f["end"]); end != "" && end != v {
+					if end := fresh(r, "end"); end != "" && end != v {
 						v += "-" + end
 					}
 					v = "端口 " + v
@@ -45,7 +45,7 @@ func note(r *Resource) string {
 					}
 				case "source_ip":
 					v = "来源 " + v
-				case "destination_ip":
+				case "destination_ip", "destination_group":
 					v = "目标 " + v
 				}
 				a = append(a, v)
@@ -55,12 +55,12 @@ func note(r *Resource) string {
 	}
 	switch r.Kind {
 	case "lb.rule":
-		return join("action", "domain", "condition", "value", "priority")
+		return join("action", "domain", "url", "conditions", "condition", "value", "priority", "backend_port")
 	case "lb.listener":
 		return join("protocol", "port")
 	case "lb.member", "lb.ip_member":
 		s := join("address", "port", "health")
-		if f["weight"] != nil {
+		if fresh(r, "weight") != "" {
 			s += " · 权重 " + txt(f["weight"])
 		}
 		return s
@@ -69,7 +69,7 @@ func note(r *Resource) string {
 		if dir == "" {
 			dir = "方向待核实"
 		}
-		return dir + " · " + join("protocol", "port_expr", "start", "end", "source_ip", "destination_ip", "cidr", "group_ref", "action", "priority")
+		return dir + " · " + join("protocol", "port_expr", "start", "end", "source_ip", "destination_ip", "cidr", "group_ref", "destination_group", "action", "priority")
 	case "net.route":
 		return join("destination", "hop_type", "hop_id")
 	case "lb.health":
@@ -221,14 +221,22 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 						}
 						walk("后端健康", append(head[:len(head):len(head)], step(health, "健康检查")), hop{"检查成员", "lb.member", "检查成员"}, hop{"后端主机", "compute.instance", "后端主机"})
 					}
-					forward := func(path []Step, g *Resource, label string) {
+					forward := func(path []Step, g *Resource, label string, rule *Resource) {
 						path = append(path[:len(path):len(path)], step(g, label))
 						rel := "-所属服务器组"
 						if g.Kind == "lb.ip_group" {
 							rel = "-所属 IP 组"
 						}
-						members := adj[key{g.ID, rel}]
+						members := []*Resource{}
+						for _, member := range adj[key{g.ID, rel}] {
+							if policyMember(r, rule, member) {
+								members = append(members, member)
+							}
+						}
 						if len(members) == 0 {
+							if rule != nil && rule.Product == "BLB" {
+								path[len(path)-1].Note += " · 成员端口待核实"
+							}
 							emit("负载转发", path)
 						}
 						for _, m := range members {
@@ -250,11 +258,11 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 							emit("监听规则", p)
 						}
 						for _, g := range groups {
-							forward(p, g, "转发至")
+							forward(p, g, targetLabel(rule, g), rule)
 						}
 					}
 					for _, g := range next("默认服务器组") {
-						forward(head, g, "默认转发")
+						forward(head, g, "默认转发", nil)
 					}
 				}
 			}

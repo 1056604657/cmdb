@@ -449,7 +449,7 @@
     "fields": {
       "address": "198.51.100.20",
       "attached_id": "lb-web",
-      "attached_type": "Clb",
+      "attached_type": "ClbInstance",
       "native_id": "eip-1"
     },
     "kind": "net.eip",

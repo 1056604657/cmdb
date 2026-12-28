@@ -1,0 +1,133 @@
+package main
+
+import (
+	"github.com/1056604657/cmdb/backend/collector"
+	"testing"
+)
+
+// Exercise the provider parser and the same graph builder used by publication.
+func scenario(t *testing.T, provider string, change func(string, M)) ([]Resource, map[Edge]bool) {
+	t.Helper()
+	f := collector.Replay(provider)
+	items, _, err := collector.Collect(provider, func(s string, p M) (M, error) {
+		m, e := f(s, p)
+		if e == nil {
+			change(s, m)
+		}
+		return m, e
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []Resource
+	edges := map[Edge]bool{}
+	for id, a := range items {
+		r := Resource{ID: id, Native: a.ID(), Name: a.ID(), Kind: a.Kind, Product: a.Product, Fields: a.Fields, Sources: a.Sources}
+		for _, l := range a.Links {
+			if items[l.Target] != nil {
+				edges[Edge{0, id, l.Target, l.Relation}] = true
+			} else {
+				r.Unresolved = append(r.Unresolved, l)
+			}
+		}
+		rows = append(rows, r)
+	}
+	buildPaths(rows, edges)
+	return rows, edges
+}
+func TestPolicyPorts(t *testing.T) {
+	rows, _ := scenario(t, "baidu", func(s string, m M) {
+		switch s {
+		case "bpolicy":
+			rules := m["policyList"].([]any)
+			other := M{"appServerGroupId": "group-1", "groupType": "Server", "id": "policy-3", "backendPort": 9443.0}
+			rules[0].(M)["backendPort"] = 8443.0
+			m["policyList"] = append(rules[:1], other)
+		case "bmembers", "bmember":
+			for i, p := range m["backendServerList"].([]any)[0].(M)["portList"].([]any) {
+				v := p.(M)
+				v["policyId"] = []string{"policy-1", "policy-3"}[i]
+				v["listenerPort"] = 443.0
+			}
+		}
+	})
+	seen := 0
+	for _, r := range rows {
+		if r.Kind != "lb.rule" {
+			continue
+		}
+		for _, p := range r.Paths {
+			if p.Title == "负载转发" {
+				for _, v := range p.Steps {
+					if v.Kind == "lb.member" {
+						seen++
+						if v.Name != "i-demo-01-"+txt(r.Fields["backend_port"]) {
+							t.Errorf("cross-wired %s -> %s", r.Native, v.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("expected exactly 2 targets, got %d", seen)
+	}
+}
+func TestProviderRelations(t *testing.T) {
+	for _, c := range []struct{ typ, id, kind string }{{"ClbInstance", "lb-web", "lb.instance"}, {"EcsInstance", "i-demo-01", "compute.instance"}, {"NetworkInterface", "eni-2", "net.eni"}, {"AlbInstance", "va-lb", "lb.instance"}} {
+		rows, edges := scenario(t, "volcengine", func(s string, m M) {
+			if s == "veip" {
+				v := m["Result"].(M)["EipAddresses"].([]any)[0].(M)
+				v["InstanceType"] = c.typ
+				v["InstanceId"] = c.id
+			}
+		})
+		var a, b string
+		for _, r := range rows {
+			if r.Kind == "net.eip" {
+				a = r.ID
+			}
+			if r.Kind == c.kind && r.Native == c.id {
+				b = r.ID
+			}
+		}
+		if !edges[Edge{0, a, b, "绑定对象"}] {
+			t.Error("missing EIP binding", c)
+		}
+	}
+	rows, _ := scenario(t, "baidu", func(s string, m M) {
+		if s == "bsgd" {
+			r := m["rules"].([]any)[1].(M)
+			delete(r, "destIp")
+			r["destGroupId"] = "sg-other"
+		}
+	})
+	for _, r := range rows {
+		if r.Native == "rule-out" && (r.Fields["destination_group"] != "sg-other" || len(r.Unresolved) != 1) {
+			t.Error("destination lost")
+		}
+	}
+	for _, redirect := range []bool{true, false} {
+		rows, _ := scenario(t, "volcengine", func(s string, m M) {
+			if s == "varules" {
+				r := m["Result"].(M)["Rules"].([]any)[0].(M)
+				if redirect {
+					r["RuleAction"] = "Redirect"
+					return
+				}
+				delete(r, "ServerGroupId")
+				r["RuleActions"] = []any{M{"Type": "ForwardGroup", "ForwardGroupConfig": M{"ServerGroupTuples": []any{M{"ServerGroupId": "va-group", "Weight": 75.0}, M{"ServerGroupId": "other", "Weight": 25.0}}}}}
+			}
+		})
+		for _, r := range rows {
+			if r.Native == "a-rule" {
+				if len(r.Paths) != 1 || (r.Paths[0].Title == "负载转发") == redirect {
+					t.Error("ALB action incorrectly mapped", redirect)
+				}
+				if !redirect && (len(r.Unresolved) != 1 || txt(r.Fields["group_weights"]) != "[75 25]") {
+					t.Error("lost ALB group weights")
+				}
+			}
+		}
+	}
+}

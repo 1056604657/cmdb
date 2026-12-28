@@ -41,6 +41,7 @@ export interface Asset extends Node {
   product: string;
   batch: number;
   fields: Record<string, unknown>;
+  field_meta?: Record<string, { unit?: string | null; retained: boolean }>;
   sources?: Record<
     string,
     { url: string; unit?: string; path: string; retained?: boolean }

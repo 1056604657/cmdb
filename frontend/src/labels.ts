@@ -50,6 +50,18 @@ export const kinds: Record<string, string> = {
 };
 export const labels: Record<string, string> = {
   tags: "云标签",
+  destination_group: "目的安全组",
+  remark: "备注",
+  listener_port: "关联监听端口",
+  port_type: "后端协议",
+  frontend_port: "前端端口",
+  port_id: "端口 ID",
+  policy_id: "策略 ID",
+  forward_groups: "转发目标组",
+  group_weights: "目标组权重",
+  conditions: "规则条件",
+  redirect_code: "重定向状态码",
+  redirect_protocol: "重定向协议",
   eip_ref: "公网 IP ID",
   enabled: "是否启用",
   timeout: "超时",

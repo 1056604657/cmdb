@@ -219,7 +219,7 @@ async function loadLinks() {
         links.value.length,
     );
     if (version !== request) return;
-    links.value.push(...res.items);
+    links.value.push(...(res.items || []));
     more.value = res.more;
   } catch (e) {
     if (version === request) error.value = String(e);
@@ -375,8 +375,8 @@ defineExpose({ preview, close });
             <p v-if="focus.missing">待复核资产，当前显示上次采集信息。</p>
             <div class="facts" v-for="(v, k) in focus.fields" :key="k">
               <span>{{ labels[k] || k }}</span><b
-                >{{ display(k, v) }} {{ focus.sources?.[k]?.unit }}
-                {{ focus.sources?.[k]?.retained ? "（上次有效值）" : "" }}</b
+                >{{ display(k, v) }} {{ focus.field_meta?.[k]?.unit }}
+                {{ focus.field_meta?.[k]?.retained ? "（上次有效值）" : "" }}</b
               >
             </div>
           </template>

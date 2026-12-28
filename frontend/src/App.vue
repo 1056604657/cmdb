@@ -151,13 +151,15 @@ async function list() {
     "resources?" + query,
   );
   counts.value = res.counts || [];
-  rows.value = res.items;
+  rows.value = res.items || [];
 }
 async function links(id: string, offset = 0) {
   const res = await api<{ items: Edge[]; more: boolean }>(
     "resources/" + id + "/relations?offset=" + offset,
   );
-  edges.value = offset ? [...edges.value, ...res.items] : res.items;
+  edges.value = offset
+    ? [...edges.value, ...(res.items || [])]
+    : res.items || [];
   more.value = res.more;
 }
 async function load(section: string, id = "") {
@@ -323,7 +325,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.10</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.11</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -554,14 +556,16 @@ if (mock) go("list");
                         ? tags(asset).join("、") || "空标签集"
                         : value(v)
                     }}
-                    {{ asset.sources?.[k]?.unit
+                    {{ asset.field_meta?.[k]?.unit
                     }}<a
                       v-if="asset.sources?.[k]"
                       :href="asset.sources[k].url"
                       target="_blank"
                       rel="noreferrer"
                       >{{ asset.sources[k].path }} ↗
-                      {{ asset.sources[k].retained ? "上次有效值" : "" }}</a
+                    </a>
+                    <small v-if="asset.field_meta?.[k]?.retained"
+                      >上次有效值</small
                     >
                   </dd>
                 </div>
