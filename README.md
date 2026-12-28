@@ -1,32 +1,32 @@
 # 多云 CMDB
 
-[v0.14 双云数据库、Redis 与 DNS](docs/managed-0.14.md) · [上一稳定版本 v0.13.1](https://github.com/1056604657/cmdb/tree/release/company-0131) · [验收记录](deploy/VALIDATION.md)
+[v0.14 双云数据库、Redis 与 DNS](docs/managed-0.14.md) · [上一稳定版本 v0.14.0](https://github.com/1056604657/cmdb/tree/release/company-0140) · [验收记录](deploy/VALIDATION.md)
 [后续开发与验收计划](docs/roadmap-after-0.14.md)
 
 [查看演示截图及离线版下载说明](docs/demo/README.md)
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。
 
-**v0.14 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
+**v0.15 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
 
 [v0.11 至 v0.13 双云关系修复、资源详情与拓扑升级](docs/asset-0.13.md) · [v0.10 云账号筛选与管理员权限](docs/account-iam.md) · [v0.9 账号全景、业务归属与采集核查](docs/release-0.9.md) · [v0.8 全局搜索、侧栏预览与影响分析](docs/asset-explorer.md) · [v0.7 手动采集、定时计划和跨资产返回](docs/asset-sync.md) · [v0.6 资产关系图与标签](docs/asset-paths.md) · [OpenAPI](contracts/openapi.yaml)
 
-从旧版升级时先运行新版 `./cmdb init`，再对每个账号和地域重新采集一次。详见[升级与验证](docs/asset-0.13.md#从-v010-升级)。
+公司版从 v0.14 升级时请先备份，按下方「升级与回滚」执行。
 
 在资产台账的标签框输入 `service=api-gateway` 并回车，打开一台服务器，切换到「关系拓扑」标签。点击负载均衡节点可以切到整个入口，比较不同转发分支。
 
-## 公司版 v0.14.0 · Linux amd64
+## 公司版 v0.15.0 · Linux amd64
 
-应用源码固定在 `3c443abeac27aaa8c1be63feb4de16028b426f90`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
+应用源码固定在 `4613ac1302de2c334116d4f600e0f79448fda524`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
 
 ## 首次安装
 
-先核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
+先在包和校验文件所在目录执行 `sha256sum -c cmdb-company-0.15.0.sha256`，核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
 
 ```bash
-mkdir cmdb-0140
-tar -xf cmdb-company-0.14.0-linux-amd64.tar -C cmdb-0140
-cd cmdb-0140
+mkdir cmdb-0150
+tar -xf cmdb-company-0.15.0-linux-amd64.tar -C cmdb-0150
+cd cmdb-0150
 bash company.sh load
 bash company.sh init
 bash company.sh ps
@@ -63,6 +63,25 @@ WORKER_PRODUCTS=rds,postgres,redis,dns bash company.sh worker 2 volcengine/prod-
 
 DNS 属于账号级产品，每个账号只在一个指定地域启用。记录会按该地域的权限展示，只在本范围查找解析候选。切勿把 DNS 记录误判为访问路径。停用产品后保留原清单，标记暂停。已启用的接口若权限不足或采集失败，整批不发布，排除问题后再试。首次升级建议先保持核心采集，再逐个启用产品核对。
 
+## v0.15 资产历史与保护
+
+在「变更中心」选择账号和地域，按产品、资产、字段、风险或时间查询。点击资源名后选择两个成功批次，进入该资产的「关系拓扑」查看新增、移除、修改和留存，点击节点继续追溯。时间定位取不晚于输入时间的最近一次发布。归档库保留原标识、字段、标签与归属，优先与最后一次观测对比。归属修改立即写日志，批次快照固定在发布时。风险由资源类型、关系与字段关键词提示，须结合规则和路由人工判断。观测时间、发布时间、任务发起人均不能证明云端实际操作时间或操作人。
+
+历史沿用当前账号地域授权。基础权限为 asset.read，历史另需 asset.history.read，拓扑和字段来源分别需要 relation.read、asset.evidence.read。在「采集管理 → 采集质量与脱敏诊断」查看各产品覆盖、暂停、待复核、未解析数量和接口耗时，需要 coverage.read。诊断 JSON 只导出操作代号与数字。
+
+启用 Worker 时可通过环境变量调整下表。默认值适合先对账，稳定后再调整。
+
+| 变量 | 默认值 | 作用 |
+| --- | ---: | --- |
+| CMDB_MISSING_RUNS | 3 | 至少连续缺失的完整发布次数，最低 2 |
+| CMDB_MISSING_MINUTES | 60 | 从首次有效缺失到归档至少间隔的分钟数 |
+| CMDB_DROP_MIN | 5 | 同产品同类型数量骤降保护的最小减少量 |
+| CMDB_DROP_PERCENT | 20 | 同时达到减少量和降幅百分比时暂停自动归档 |
+
+空清单始终保护，最后一项消失也会保持待复核。核对云端数量、只读权限和分页后再重新采集。支持二次查询的资源还要取得明确的不存在错误码，普通 404 或详情失败保持待复核。整批采集失败不推进计数。相同云 ID 重现会尝试恢复原归属，明确的创建时间变化会另起一代。跨地域重复启用同一账号的 DNS 会阻止第二个地域发布，升级前请检查已有配置。
+
+升级会把各范围现有清单和关系作为基线，保留原始日志，不补造早期拓扑。上线后持续保留版本和归档，目前无自动清理。定期检查 PostgreSQL 容量、备份与恢复耗时。历史表包含资产与业务信息，备份按生产数据保护。
+
 ## 升级与回滚
 
 仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端及 API，使用此前不存在的绝对路径并妥善保管。
@@ -97,17 +116,17 @@ bash company.sh ps
 部署机直接用上方离线包。以下仅供构建机，在包含 deploy 脚本的仓库根目录执行。使用独立工作树固定应用代码，数据库依赖按摘要拉取。构建需要访问公开依赖，企业 CA 可用 Docker build 的 --secret id=build_ca,src=/path/to/ca-bundle.crt 传入。各次编译以包内完整镜像 ID 为准。
 
 ```bash
-rev=3c443abeac27aaa8c1be63feb4de16028b426f90
-git worktree add --detach ../cmdb-build-0140 "$rev"
+rev=4613ac1302de2c334116d4f600e0f79448fda524
+git worktree add --detach ../cmdb-build-0150 "$rev"
 for s in backend frontend; do
-  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.14.0 ../cmdb-build-0140/$s
+  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.15.0 ../cmdb-build-0150/$s
 done
 pg=postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
 rd=redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 docker pull "$pg" && docker tag "$pg" cmdb-postgres:16-f67ed0fd7192
 docker pull "$rd" && docker tag "$rd" cmdb-redis:7-bb8953020f65
-bash deploy/package.sh ../bundle
-sha256sum ../cmdb-company-0.14.0-linux-amd64.tar
+bash deploy/package.sh ../bundle15
+sha256sum ../cmdb-company-0.15.0-linux-amd64.tar
 ```
 
 ## 本机体验
