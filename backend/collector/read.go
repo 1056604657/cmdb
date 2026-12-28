@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed operations.json baidu.json volcengine.json
@@ -97,6 +98,15 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 			if _, ok := x.(invalid); !ok {
 				panic(x)
 			}
+			if c := r.counts[r.source]; c != nil {
+				c["status"] = "failed"
+				if c["pages"].(int) > 0 {
+					c["status"] = "partial"
+				}
+				if fmt.Sprint(x) == "认证或授权失败" {
+					c["status"] = "denied"
+				}
+			}
 			assets = nil
 			counts = r.counts
 			err = fmt.Errorf("%s: %s", r.source, x)
@@ -176,7 +186,13 @@ func (r *reader) rows(s string, args ...M) []M {
 		default:
 			check(op.Paging == "single")
 		}
+		start := time.Now()
 		d, e := r.fetch(s, maps.Clone(p))
+		ms, _ := c["duration_ms"].(int64)
+		c["duration_ms"] = ms + time.Since(start).Milliseconds()
+		calls, _ := c["calls"].(int)
+		c["calls"] = calls + 1
+		c["status"] = "ok"
 		if e != nil {
 			if reason, ok := e.(invalid); ok {
 				panic(reason)

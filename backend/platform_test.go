@@ -80,6 +80,23 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	historyAPI := func(route string) M { return call("GET", "scopes/1/history?"+route, admin, nil, 200) }
+	if len(historyAPI("mode=events")["items"].([]any)) == 0 {
+		t.Fatal("no events")
+	}
+	historyAPI("mode=archive")
+	historyAPI("mode=assets")
+	historyAPI("mode=quality")
+	historyAPI("mode=batches")
+	historyAPI("mode=export")
+	var initial Resource
+	must(db.Where("scope=1 and kind='compute.instance'").Take(&initial).Error)
+	snap := "mode=snapshot&id=" + initial.ID + "&batch=" + txt(initial.Batch)
+	if historyAPI(snap)["links"] == nil {
+		t.Fatal("no historical edges")
+	}
+	call("GET", "scopes/2/history?"+snap, admin, nil, 404)
+
 	// This export only ever reads the newly initialized, isolated test schema.
 	if path := os.Getenv("CMDB_MOCK_OUT"); path != "" {
 		get := func(route string) M { return call("GET", route, admin, nil, 200) }
@@ -127,6 +144,8 @@ func TestPlatform(t *testing.T) {
 	call("GET", "resources", "", nil, 401)
 	call("POST", "iam/users", admin, M{"Name": "limited", "Password": pw}, 204)
 	token := login("limited")
+	call("GET", "scopes/1/history?"+snap, token, nil, 404)
+
 	call("GET", "iam", token, nil, 403)
 	call("PUT", "iam/policy", token, M{}, 403)
 	call("POST", "iam/users", token, M{}, 403)
@@ -455,9 +474,19 @@ func TestPlatform(t *testing.T) {
 	}
 	// Removing relation.read must also block impact without revoking asset.read.
 	must(db.First(&p).Error)
+	p.Roles["观察者"] = []string{"asset.read", "asset.history.read"}
+	call("PUT", "iam/policy", admin, p, 204)
+	restricted := call("GET", "scopes/1/history?"+snap, tokens[0], nil, 200)
+	a := restricted["asset"].(M)
+	if restricted["links"] != nil || restricted["nodes"] != nil || a["paths"] != nil || a["sources"] != nil {
+		t.Fatal("history grant leak")
+	}
+	call("GET", "scopes/1/history?mode=export", tokens[0], nil, 404)
+	must(db.First(&p).Error)
 	p.Roles["观察者"] = []string{"asset.read"}
 	call("PUT", "iam/policy", admin, p, 204)
 	call("GET", own, tokens[0], nil, 200)
+	call("GET", "scopes/1/history?"+snap, tokens[0], nil, 404)
 	call("GET", "scopes/1/atlas", tokens[0], nil, 404)
 	call("GET", own+"/impact", tokens[0], nil, 404)
 	call("GET", pageURL, tokens[0], nil, 404)

@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"os"
-	"reflect"
+
 	"time"
 )
 
@@ -53,6 +53,10 @@ func checkAccount(db *gorm.DB, s Scope, fingerprint string) error {
 }
 
 type Resource struct {
+	Hold       string     `json:"hold,omitempty"`
+	Since      *time.Time `json:"missing_since,omitempty"`
+	Generation uint       `json:"generation,omitempty"`
+
 	Paused       bool               `json:"paused,omitempty"`
 	GraphPending bool               `json:"graph_pending,omitempty" gorm:"-"`
 	PathCounts   map[string]int     `json:"path_counts,omitempty" gorm:"serializer:json;type:jsonb"`
@@ -91,6 +95,7 @@ type Run struct {
 	Error    string       `json:"error"`
 }
 type Change struct {
+	Risk     string
 	ID       uint
 	Resource string `gorm:"index"`
 	Batch    uint
@@ -105,7 +110,10 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+		return err
+	}
+	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS edition_current ON editions(resource) WHERE until=0").Error; err != nil {
 		return err
 	}
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS active_run ON runs(scope) WHERE status IN ('running','queued')").Error; err != nil {
@@ -121,6 +129,9 @@ func bootstrap(db *gorm.DB) error {
 		}
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
+		if err := baseline(tx); err != nil {
+			return err
+		}
 		var count int64
 		if err := tx.Model(&User{}).Count(&count).Error; err != nil || count > 0 {
 			return err
@@ -172,6 +183,10 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 	} else {
 		a, c, e = collector.CollectSelected(s.Provider, fetch, os.Getenv("WORKER_PRODUCTS"))
 	}
+	var held map[string]bool
+	if e == nil && !s.Demo {
+		held, e = verifyMissing(db, s, fetch, a, c)
+	}
 	now := time.Now()
 	run.Finished = &now
 	run.Counts = c
@@ -181,7 +196,7 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("status='running'").First(&hold, run.ID).Error; err != nil {
 				return err
 			}
-			if err := publish(tx, run, a); err != nil {
+			if err := publish(tx, run, a, held); err != nil {
 				return err
 			}
 			run.Status = "complete"
@@ -198,54 +213,142 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 	}
 	return run, e
 }
-func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
+func recreated(a, b string) bool {
+	if a == "" || b == "" || a == b {
+		return false
+	}
+	x, xe := time.Parse(time.RFC3339Nano, a)
+	y, ye := time.Parse(time.RFC3339Nano, b)
+	return xe == nil && ye == nil && !x.Equal(y)
+}
+func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[string]bool) error {
+	if run.Counts["bzones"] != nil || run.Counts["vzones"] != nil {
+		if err := home(tx, run.Scope); err != nil {
+			return err
+		}
+	}
+
 	var prev []Resource
-	var oldEdges []Edge
+	previousRows, err := previous(tx, run.Scope)
+	if err != nil {
+		return err
+	}
 	if e := tx.Omit("Paths", "PathCounts", "Summary").Where("scope=?", run.Scope).Find(&prev).Error; e != nil {
 		return e
 	}
-	if e := tx.Where("scope=?", run.Scope).Find(&oldEdges).Error; e != nil {
-		return e
-	}
 	old := map[string]Resource{}
-	for _, v := range prev {
-		old[v.Key] = v
+	bySlot := map[string][]Resource{}
+	incoming := map[string]int{}
+	total, seen := map[string]int{}, map[string]int{}
+	group := func(p, k string) string { return p + "/" + k }
+	for _, r := range prev {
+		old[r.Key] = r
+		key := slot(r.Key, r.Fields)
+		bySlot[key] = append(bySlot[key], r)
+		total[group(r.Product, r.Kind)]++
 	}
+	for k, x := range items {
+		incoming[slot(k, x.Fields)]++
+		seen[group(x.Product, x.Kind)]++
+	}
+	tombs := map[string][]Resource{}
+	for _, v := range previousRows {
+		if v.Archived {
+			r := v.Data
+			r.Key = v.Identity
+			k := slot(r.Key, r.Fields)
+			tombs[k] = append(tombs[k], r)
+		}
+	}
+	var archived []Resource
+	restored := map[string]bool{}
+	generation := map[string]uint{}
 	ids := map[string]string{}
-	for k := range items {
-		ids[k] = old[k].ID
-		if ids[k] == "" {
+	for k, x := range items {
+		key := slot(k, x.Fields)
+		r := old[k]
+		if r.ID == "" && incoming[key] == 1 && len(bySlot[key]) == 1 {
+			r = bySlot[key][0]
+			delete(old, r.Key)
+		}
+		created := txt(x.Fields["created_at"])
+		if r.ID == "" && len(bySlot[key]) == 0 && incoming[key] == 1 {
+			for _, z := range tombs[key] {
+				if created != "" && txt(z.Fields["created_at"]) == created || len(tombs[key]) == 1 && (created == "" || txt(z.Fields["created_at"]) == "") {
+					r = z
+					restored[r.ID] = true
+				}
+				generation[k] = max(generation[k], max(z.Generation, 1)+1)
+			}
+		}
+		if r.ID != "" && recreated(created, txt(r.Fields["created_at"])) {
+			archived = append(archived, r)
+			delete(old, k)
+			if err := tx.Delete(&r).Error; err != nil {
+				return err
+			}
+			generation[k] = max(r.Generation, 1) + 1
+			r = Resource{}
+		}
+		if r.ID == "" {
 			ids[k] = uuid.NewString()
+		} else {
+			ids[k] = r.ID
+			old[k] = r
+			generation[k] = max(1, r.Generation)
 		}
 	}
 	var resources []Resource
 	var events []Change
 	record := func(id string, d M) {
-		events = append(events, Change{Resource: id, Batch: run.ID, Time: run.Started, Diff: d})
+		events = append(events, Change{Resource: id, Batch: run.ID, Time: *run.Finished, Diff: d})
+	}
+	for _, r := range archived {
+		record(r.ID, M{"event": "归档", "reason": "创建时间改变"})
 	}
 	edges := map[Edge]bool{}
 	for k, a := range items {
 		before := old[k]
 		delete(old, k)
-		r := Resource{ID: ids[k], Key: k, Scope: run.Scope, Kind: a.Kind, Product: a.Product, Native: a.ID(), Fields: a.Fields, Sources: a.Sources, Batch: run.ID}
+		r := Resource{Generation: max(1, generation[k]), ID: ids[k], Key: k, Scope: run.Scope, Kind: a.Kind, Product: a.Product, Native: a.ID(), Fields: a.Fields, Sources: a.Sources, Batch: run.ID}
 		if before.ID == "" {
 			record(r.ID, M{"event": "新增"})
 		} else {
+			if restored[r.ID] || before.Missing > 0 || before.Paused {
+				record(r.ID, M{"event": "恢复"})
+			}
 			for f, v := range before.Fields {
-				if _, ok := a.Fields[f]; !ok && f != "tags" && a.Kind != "dns.record" {
+				if _, ok := a.Fields[f]; !ok && a.Kind != "dns.record" {
+					if r.Sources == nil {
+						r.Sources = map[string]M{}
+					}
 					r.Fields[f] = v
 					r.Sources[f] = before.Sources[f]
+					if r.Sources[f] == nil {
+						r.Sources[f] = M{}
+					}
 					r.Sources[f]["retained"] = true
 				}
 			}
-			diff := M{}
-			if before.Fields["tags"] != nil && r.Fields["tags"] == nil {
-				diff["tag_observation"] = "本批次未获取标签，不能据此认定已删除"
-			}
+			diff, metrics := M{}, M{}
 			for f, v := range r.Fields {
-				if !reflect.DeepEqual(before.Fields[f], v) {
-					diff[f] = []any{before.Fields[f], v}
+				if norm(f, before.Fields[f]) != norm(f, v) {
+					target := diff
+					if runtimeField(f) {
+						target = metrics
+					}
+					target[f] = []any{before.Fields[f], v}
 				}
+			}
+			if a.Kind == "dns.record" {
+				for f, v := range before.Fields {
+					if _, ok := r.Fields[f]; !ok {
+						diff[f] = []any{v, nil}
+					}
+				}
+			}
+			if len(metrics) > 0 {
+				record(r.ID, M{"metrics": metrics})
 			}
 			if len(diff) > 0 {
 				record(r.ID, M{"fields": diff})
@@ -266,19 +369,46 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 	}
 	for _, r := range old {
 		if op := collector.InventoryOp(r.Product); op != "" && run.Counts[op] == nil {
+			if !r.Paused {
+				record(r.ID, M{"event": "暂停采集"})
+			}
 			r.Paused = true
-			r.Unresolved = nil
+			r.Since = nil
 			resources = append(resources, r)
 			continue
 		}
+		r.Paused = false
+		g := group(r.Product, r.Kind)
+		if r.Missing == 0 {
+			record(r.ID, M{"event": "待复核"})
+		}
+		n := total[g]
+		lost := n - seen[g]
+		if seen[g] == 0 || lost >= setting("DROP_MIN", 5, 1) && lost*100 >= n*setting("DROP_PERCENT", 20, 1) {
+			r.Hold = "清单为空或数量骤降"
+			r.Since = nil
+			r.Missing = 1
+			resources = append(resources, r)
+			continue
+		}
+		if r.Since == nil {
+			r.Since = run.Finished
+			r.Missing = 0
+		}
+		r.Hold = ""
 		r.Missing++
-		if r.Missing >= 2 {
+		if held[r.ID] {
+			r.Hold = "详情接口未确认删除"
+			resources = append(resources, r)
+			continue
+		}
+		if r.Missing >= setting("MISSING_RUNS", 3, 2) && run.Finished.Sub(*r.Since) >= time.Duration(setting("MISSING_MINUTES", 60, 0))*time.Minute {
 			record(r.ID, M{"event": "归档"})
+			archived = append(archived, r)
 			if err := tx.Delete(&r).Error; err != nil {
 				return err
 			}
 		} else {
-			record(r.ID, M{"event": "待复核"})
 			resources = append(resources, r)
 		}
 	}
@@ -300,29 +430,16 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 	if err := tx.Where("scope=?", run.Scope).Delete(&Edge{}).Error; err != nil {
 		return err
 	}
-	for _, l := range oldEdges {
-		if !edges[l] {
-			record(l.Src, M{"removed": l.Relation, "target": l.Dst})
-		} else {
-			edges[l] = false
-		}
-	}
 	var links []Edge
-	for l, added := range edges {
+	for l := range edges {
 		links = append(links, l)
-		if added {
-			record(l.Src, M{"added": l.Relation, "target": l.Dst})
-		}
 	}
 	if len(links) > 0 {
 		if err := tx.CreateInBatches(links, 500).Error; err != nil {
 			return err
 		}
 	}
-	if len(events) > 0 {
-		return tx.CreateInBatches(events, 300).Error
-	}
-	return nil
+	return saveHistory(tx, run, resources, archived, links, pages, previousRows, events, false)
 }
 func liveWorker(db *gorm.DB, id string, rotate bool) (Scope, func(Scope) collector.Fetch, error) {
 	var s Scope

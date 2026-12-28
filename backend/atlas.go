@@ -64,7 +64,7 @@ func assignment(c *gin.Context) {
 		if err := tx.Save(&result).Error; err != nil {
 			return err
 		}
-		return tx.Create(&Change{Resource: r.ID, Batch: r.Batch, Time: time.Now(), Diff: M{"归属调整": []Assignment{old, result}}}).Error
+		return tx.Create(&Change{Risk: "普通", Resource: r.ID, Batch: r.Batch, Time: time.Now(), Diff: M{"归属调整": []Assignment{old, result}}}).Error
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		fail(c, 404)

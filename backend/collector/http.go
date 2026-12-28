@@ -3,6 +3,7 @@ package collector
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/baidubce/bce-sdk-go/auth"
 	bce "github.com/baidubce/bce-sdk-go/http"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"time"
 )
+
+var ErrResourceAbsent = errors.New("resource not found")
 
 type Worker struct{ Provider, Region, Access, Secret, Token string }
 
@@ -120,6 +123,22 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 		}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			continue
+		}
+		if e == nil && (resp.StatusCode == 404 || resp.StatusCode == 400 || resp.StatusCode == 200) {
+			var envelope struct {
+				Code             string
+				ResponseMetadata struct{ Error struct{ Code string } }
+			}
+			if json.Unmarshal(buf, &envelope) == nil {
+				code := envelope.Code
+				if w.Provider == "volcengine" {
+					code = envelope.ResponseMetadata.Error.Code
+				}
+				switch code {
+				case "ResourceNotFound", "InstanceNotFound", "InvalidInstanceId.NotFound", "InvalidInstance.NotFound", "InvalidVolumeId.NotFound", "InvalidSecurityGroupId.NotFound":
+					return nil, ErrResourceAbsent
+				}
+			}
 		}
 		if resp.StatusCode != 200 || e != nil || len(buf) >= 32<<20 {
 			return nil, fmt.Errorf("upstream status %d", resp.StatusCode)

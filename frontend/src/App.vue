@@ -26,6 +26,7 @@ import Atlas from "./Atlas.vue";
 import AssetDetail from "./AssetDetail.vue";
 import AccountSelect from "./AccountSelect.vue";
 import { accounts, accountKey, accountParams } from "./api";
+import History from "./History.vue";
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -36,6 +37,7 @@ const me = ref<Me>(),
 const nav: Record<string, string[]> = {
   history: ["变更记录", "time"],
   list: ["资产台账", "stack"],
+  timeline: ["变更中心", "time"],
   atlas: ["账号全景", "cloud"],
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
@@ -369,9 +371,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand">
-        <Icon name="stack" />CMDB <small>v0.14.0</small>
-      </div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.15.0</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -381,11 +381,13 @@ if (mock) go("list");
               ? false
               : k === 'admin'
                 ? me.admin
-                : k === 'runs'
-                  ? any('coverage.read')
-                  : k === 'atlas'
-                    ? any('relation.read')
-                    : true
+                : k === 'timeline'
+                  ? !mock && any('asset.history.read')
+                  : k === 'runs'
+                    ? any('coverage.read')
+                    : k === 'atlas'
+                      ? any('relation.read')
+                      : true
           "
           class="nav"
           :class="{ active: (asset ? 'list' : view) === k }"
@@ -513,13 +515,17 @@ if (mock) go("list");
             @detail="go('list', $event)"
           />
           <div v-else-if="view === 'history'" class="pad">
-            <div v-for="h in history" class="pad">
-              <b
-                >批次 #{{ h.Batch }} ·
-                {{ new Date(h.Time).toLocaleString() }}</b
-              >
-              <p v-for="(v, k) in h.Diff">{{ k }} · {{ v }}</p>
-            </div>
+            <History v-if="!mock" :me="me" :seed="asset" :key="asset.id" />
+            <details>
+              <summary>原始变更记录（含升级前）</summary>
+              <div v-for="h in history" class="pad">
+                <b
+                  >批次 #{{ h.Batch }} ·
+                  {{ new Date(h.Time).toLocaleString() }}</b
+                >
+                <p v-for="(v, k) in h.Diff">{{ k }} · {{ v }}</p>
+              </div>
+            </details>
           </div>
           <AssetDetail
             v-else
@@ -543,7 +549,9 @@ if (mock) go("list");
           </div>
         </section></template
       >
-      <template v-else-if="view === 'list'">
+      <History v-else-if="view === 'timeline'" :me="me" /><template
+        v-else-if="view === 'list'"
+      >
         <div class="stats">
           <div class="stat" v-for="s in stats">
             <span class="icon" :class="s[3]"><Icon :name="s[2]" /></span>
@@ -711,6 +719,10 @@ if (mock) go("list");
         @runs="go('runs')"
       />
       <section v-else-if="view === 'runs'" class="panel">
+        <details v-if="!mock" class="pad">
+          <summary>采集质量与脱敏诊断</summary>
+          <History :me="me" coverage />
+        </details>
         <SyncPanel :me="me" :runs="runs" @update="runs = $event" />
         <h2 class="pad">采集记录</h2>
         <details v-for="r in runs">

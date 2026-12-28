@@ -49,6 +49,7 @@ func routes() *gin.Engine {
 	})
 	v.GET("/resources", list)
 	v.GET("/scopes/:id/atlas", atlas)
+	v.GET("/scopes/:id/history", timeline)
 	v.GET("/resources/:id/assignment", assignment)
 	v.PUT("/resources/:id/assignment", assignment)
 	v.GET("/resources/:id/impact", impact)

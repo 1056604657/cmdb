@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.14.0
+  version: 0.15.0
 servers:
 - url: /api/v1
 security:
@@ -255,6 +255,49 @@ paths:
         name: offset
         schema:
           type: integer
+  /scopes/{id}/history:
+    get:
+      summary: 按当前账号地域权限查询历史、归档、变更和采集质量
+      description: |
+        除 quality、export 需要 coverage.read 外，均需 asset.history.read 和 asset.read。
+        snapshot 传资源 UUID 与 batch 或 at。无该资源返回 absent。
+        关系及证据分别校验 relation.read 和 asset.evidence.read。
+        events、assets、archive 每页 40 项。batches 倒序每页 200 项，以末项 batch 作为 before。
+        时间为 RFC3339。export 仅含操作代号和计数。
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: query, name: mode, schema: {type: string, enum: [batches, assets, archive, events, snapshot, quality, export]}}
+        - {in: query, name: batch, schema: {type: integer}}
+        - {in: query, name: before, schema: {type: integer}}
+        - {in: query, name: page, schema: {type: integer, minimum: 0}}
+        - {in: query, name: id, schema: {type: string, format: uuid}}
+        - {in: query, name: at, schema: {type: string, format: date-time}}
+        - {in: query, name: from, schema: {type: string, format: date-time}}
+        - {in: query, name: to, schema: {type: string, format: date-time}}
+        - {in: query, name: product, schema: {type: string}}
+        - {in: query, name: field, schema: {type: string}}
+        - {in: query, name: risk, schema: {type: string}}
+        - {in: query, name: q, schema: {type: string}}
+      responses:
+        '200':
+          description: 列表或固定批次的资产版本
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, nullable: true, items: {type: object}}
+                  more: {type: boolean}
+                  absent: {type: boolean}
+                  asset: {type: object}
+                  owner: {type: object}
+                  archived: {type: boolean}
+                  first: {type: integer}
+                  last_seen: {type: integer}
+                  batch: {type: integer}
+                  nodes: {type: array, nullable: true, items: {type: object}}
+                  links: {type: array, nullable: true, items: {type: object}}
+        default: {description: 请求参数错误或无权访问}
   /scopes/{id}/atlas:
     get:
       summary: 账号地域全景，需 asset.read 和 relation.read

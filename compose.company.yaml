@@ -5,7 +5,7 @@ x-db: &database
   PGPASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
   CMDB_DEMO: "0"
 x-app: &app
-  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.14.0}"
+  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.15.0}"
   pull_policy: never
   depends_on:
     db: {condition: service_healthy}
@@ -51,7 +51,7 @@ services:
       CMDB_ADDR: "0.0.0.0:9361"
       REDIS_URL: redis://redis:6379/0
   frontend:
-    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.14.0}"
+    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.15.0}"
     pull_policy: never
     restart: unless-stopped
     depends_on: [api]
@@ -63,6 +63,10 @@ services:
     environment:
       <<: *database
       WORKER_PRODUCTS: ${WORKER_PRODUCTS:-}
+      CMDB_MISSING_RUNS: ${CMDB_MISSING_RUNS:-3}
+      CMDB_MISSING_MINUTES: ${CMDB_MISSING_MINUTES:-60}
+      CMDB_DROP_MIN: ${CMDB_DROP_MIN:-5}
+      CMDB_DROP_PERCENT: ${CMDB_DROP_PERCENT:-20}
       WORKER_SCOPE: ${WORKER_SCOPE:-}
       WORKER_ACCESS: ${WORKER_ACCESS:-}
       WORKER_SECRET: ${WORKER_SECRET:-}
