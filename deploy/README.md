@@ -1,15 +1,15 @@
-# CMDB 公司版 v0.13.1 · Linux amd64
+# CMDB 公司版 v0.14.0 · Linux amd64
 
-应用源码固定在 `532e0bfd311ab16ed00d15f8118ffedbd8d7d044`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
+应用源码固定在 `3c443abeac27aaa8c1be63feb4de16028b426f90`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
 
 ## 首次安装
 
 先核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
 
 ```bash
-mkdir cmdb-0131
-tar -xf cmdb-company-0.13.1-linux-amd64.tar -C cmdb-0131
-cd cmdb-0131
+mkdir cmdb-0140
+tar -xf cmdb-company-0.14.0-linux-amd64.tar -C cmdb-0140
+cd cmdb-0140
 bash company.sh load
 bash company.sh init
 bash company.sh ps
@@ -32,6 +32,19 @@ docker logs --tail 20 cmdb-company-worker-1
 ```
 
 应为 running unless-stopped。手动 stop 后须手动 start。首次启动会在云端认证前绑定 AK 指纹，请核对账号。首次在「采集管理」手动采集并对账，确认后再设置定时。任务失败可提供脱敏后的操作代号、错误和数量，勿发送凭据或原始资产。启动成功只证明进程可运行。
+
+## 新产品开关
+
+默认延续 v0.13.1 的核心清单。开通对应只读权限后，在首次创建 Worker 时选择下例替代上面的启动命令。已有 Worker 需要先暂停计划、等待任务完成，再停止并移除旧容器后重新创建。不要在同一范围重复启动。
+
+```bash
+# 百度 RDS、Redis、公网 DNS
+WORKER_PRODUCTS=rds,redis,dns bash company.sh worker 1 baidu/prod-main/bj
+# 火山 MySQL、PostgreSQL、Redis、公网 DNS
+WORKER_PRODUCTS=rds,postgres,redis,dns bash company.sh worker 2 volcengine/prod-data/cn-beijing
+```
+
+DNS 属于账号级产品，每个账号只在一个指定地域启用。记录会按该地域的权限展示，只在本范围查找解析候选。切勿把 DNS 记录误判为访问路径。停用产品后保留原清单，标记暂停。已启用的接口若权限不足或采集失败，整批不发布，排除问题后再试。首次升级建议先保持核心采集，再逐个启用产品核对。
 
 ## 升级与回滚
 

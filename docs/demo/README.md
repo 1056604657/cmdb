@@ -1,3 +1,7 @@
+# CMDB v0.14 双云资产演示
+
+下载 [离线演示](cmdb-v0.14.html)，按 Ctrl+K 搜索 bj-orders-mysql、cn-orders-postgres、bj-orders-redis、db.example.com，在详情查看节点、连接端点和解析候选。共 142 个合成对象，无需凭据。
+
 # CMDB v0.13 双云资产演示
 
 下载 [cmdb-v0.13.html](cmdb-v0.13.html) 后在本地浏览器打开。116 个对象均为模拟数据，离线版仅供只读体验。按 Ctrl+K 输入 `bj-api-gateway-01` 打开完整详情，或搜索 `gateway-public`、`web-access`、`data-egress`。[查看验收步骤与关系判定依据](../asset-0.13.md)

@@ -1,4 +1,4 @@
-"""Browser checks against the synthetic v0.13 snapshot or the local demo stack."""
+"""Browser checks against the synthetic v0.14 snapshot or the local demo stack."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
@@ -22,7 +22,7 @@ with sync_playwright() as p:
         page.click('.primary')
     else:
         page.context.set_offline(True)
-        page.set_content(Path(os.environ.get('CMDB_UI_FIXTURE', 'docs/demo/cmdb-v0.13.html')).read_text())
+        page.set_content(Path(os.environ.get('CMDB_UI_FIXTURE', 'docs/demo/cmdb-v0.14.html')).read_text())
     page.wait_for_selector('tbody tr')
 
     def snap(name):
@@ -51,7 +51,7 @@ with sync_playwright() as p:
         page.locator('.tabs').get_by_text('关系拓扑').click()
         page.wait_for_selector('.map')
         page.wait_for_timeout(250)
-    if live or os.getenv("CMDB_UI_FIXTURE"):
+    if live or "v0.13" not in os.getenv("CMDB_UI_FIXTURE",""):
         for name, port in [('bj-orders-mysql', '3306'), ('cn-orders-postgres', '5432'), ('cn-orders-redis', '6379')]:
             openname(name)
             assert port in block('连接端点').inner_text()

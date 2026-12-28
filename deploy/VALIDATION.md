@@ -1,6 +1,18 @@
+# 公司版 v0.14.0 验收记录
+
+应用源提交 `3c443abeac27aaa8c1be63feb4de16028b426f90`。四镜像交付包的 SHA-256 见 [cmdb-company.sha256](cmdb-company.sha256)。部署测试使用同一 Linux amd64 Docker 主机的独立 Compose 项目、空卷及无源码目录，未使用公司密钥。
+
+- 双云合成采集覆盖百度 50 和火山 52 项操作。覆盖数据库列表与详情一致性检查、产品授权开关、停采两轮再恢复、DNS 停用、地址歧义和跨范围隔离。检查 142 个对象的详情、关系和影响接口，以及 5 个后续路径页与 OpenAPI 契约的一致性。
+- Go 全量测试、go vet、Vue 类型检查及构建通过。断网 Chromium 验证数据库节点、Redis、域名候选及此前的资产详情和拓扑回归。
+- 在隔离 PostgreSQL 追加一万条模拟资产，50 个会话共 600 次请求。列表、详情、单跳关系、拒绝越权各 150 次，P95 分别为 266、256、252、209 ms。该负载未包含一万台主机的密集拓扑构建、真实云 API 等待或采集期间混合写入。
+- 旧版测试库的备份不含 paused 列。用新版离线包导入镜像、恢复原库、执行 upgrade 后确认该列已增加，原 ops 登录、账号和权限通过。Worker 通过模拟标识启动，重启后恢复运行，检查了 CMDB_DEMO=0、WORKER_PRODUCTS=rds,redis,dns 和 unless-stopped。未执行真实云采集或主机重启。
+
+- 全新安装验证初始账号范围与资产均为空，随后通过浏览器首次登录、登记模拟范围、保存授权并直接进入采集管理。另在独立项目以 v0.13.1 镜像和原备份执行恢复，确认没有新版字段且登录和授权有效。回退只覆盖升级前备份中的数据。
+
+---
 # 公司版 v0.13.1 验收记录
 
-应用源提交 532e0bfd311ab16ed00d15f8118ffedbd8d7d044。交付包校验值见 cmdb-company.sha256，重新构建请重新计算。部署测试只解压离线包，同一 Linux amd64 Docker 引擎上使用全新 Compose 项目和数据卷，四个镜像经 docker image load 和镜像 ID 校验，无源码参与部署。
+应用源提交 532e0bfd311ab16ed00d15f8118ffedbd8d7d044。旧包校验值见 release/company-0131 分支的 deploy/cmdb-company.sha256，重新构建请重新计算。部署测试只解压离线包，同一 Linux amd64 Docker 引擎上使用全新 Compose 项目和数据卷，四个镜像经 docker image load 和镜像 ID 校验，无源码参与部署。
 
 - 公司 API 的 CMDB_DEMO=0，资产和演示范围均为零。真实浏览器首次登录，登记模拟范围，给 ops 分配运维权限，保存后无需刷新即可进入采集管理。
 - 合成占位凭据仅用于本地绑定。Worker 执行 docker restart 后保持 running 和 unless-stopped，数据库保留单一绑定。没有触发云端请求或整机重启。
