@@ -400,7 +400,9 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         l &&
         m &&
         get(h, "lb.listener")?.id === l.id &&
-        get(h, "lb.member")?.id === m.id,
+        get(h, "lb.member")?.id === m.id &&
+        (!pick(get(h, "lb.health"), "port") ||
+          pick(get(h, "lb.health"), "port") === pick(m, "port")),
     );
     const status = pick(m, "health") || pick(h && get(h, "lb.health"), "state");
     return [
@@ -410,12 +412,17 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         ? link(
             rule,
             [
-              pick(rule, "action"),
+              term(pick(rule, "action")) || (g ? "转发" : ""),
               pick(rule, "priority") ? "优先级 " + pick(rule, "priority") : "",
             ]
               .filter(Boolean)
               .join(" · "),
-            [pick(rule, "domain", "value", "conditions"), pick(rule, "url")]
+            [
+              pick(rule, "condition"),
+              pick(rule, "domain", "value"),
+              pick(rule, "url"),
+              pick(rule, "conditions"),
+            ]
               .filter(Boolean)
               .join(" "),
           )
@@ -424,19 +431,29 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       m
         ? link(
             m,
-            host?.name,
+            undefined,
             [pick(m, "address", "target_ref") || m.name, pick(m, "port")]
               .filter(Boolean)
               .join(":"),
           )
         : cell(g ? "端口待核实" : ""),
+      ...(!isHost ? [link(host)] : []),
       cell(pick(m, "weight")),
       cell(term(status)),
     ];
   });
   add(
     "负载均衡与入口",
-    ["入口", "监听", "规则 / 条件", "目标组", "后端 / 端口", "权重", "健康"],
+    [
+      "入口",
+      "监听",
+      "规则 / 条件",
+      "目标组",
+      "后端 / 端口",
+      ...(!isHost ? ["后端主机"] : []),
+      "权重",
+      "健康",
+    ],
     targets,
     "配置记录不代表端到端可达。健康状态按采集粒度展示。",
   );
@@ -522,9 +539,12 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         link(get(p, "net.route_table")),
         cell(pick(r, "source")),
         link(r, undefined, pick(r, "destination")),
-        p.steps.at(-1)?.via === "下一跳"
+        p.steps.at(-1)?.via === "下一跳" &&
+        (p.steps.at(-1)!.id === current.id || profiles[p.steps.at(-1)!.id])
           ? link(
-              profiles[p.steps.at(-1)!.id] || current,
+              p.steps.at(-1)!.id === current.id
+                ? current
+                : profiles[p.steps.at(-1)!.id],
               pick(r, "hop_type"),
               pick(r, "hop_id") || "未解析",
             )

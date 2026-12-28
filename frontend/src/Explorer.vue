@@ -13,6 +13,8 @@ import { ordered } from "./detail";
 import { labels, kinds } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountParams } from "./api";
+import ServiceImpact from "./ServiceImpact.vue";
+import { remaining, type Business } from "./api";
 import Icon from "./Icon.vue";
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ navigate: [string, string] }>();
@@ -25,7 +27,7 @@ type Entry = {
   filter: string;
   size: number;
 };
-type Impact = {
+type Impact = Business & {
   batch: number;
   truncated: boolean;
   items: { depth: number; steps: Step[] }[];
@@ -60,10 +62,18 @@ const indirect = computed(
   () => impact.value?.items.filter((i) => i.depth > 1) || [],
 );
 const candidates = computed(
-  () => focus.value?.paths?.filter((p) => p.title.endsWith("NAT 候选")) || [],
+  () => focus.value?.paths?.filter((p) => p.title.endsWith("候选")) || [],
+);
+const candidateCount = computed(() =>
+  focus.value?.path_counts
+    ? Object.entries(focus.value.path_counts).reduce(
+        (n, [title, total]) => n + (title.endsWith("候选") ? total : 0),
+        0,
+      )
+    : candidates.value.length,
 );
 const contexts = computed(
-  () => focus.value?.paths?.filter((p) => !p.title.endsWith("NAT 候选")) || [],
+  () => focus.value?.paths?.filter((p) => !p.title.endsWith("候选")) || [],
 );
 const shown = computed(() =>
   links.value.filter((l) =>
@@ -411,12 +421,20 @@ defineExpose({ preview, close });
                 <strong>{{ indirect.length }}</strong>间接引用
               </div>
               <div>
-                <strong>{{ candidates.length }}</strong>待核实路径
+                <strong>{{ candidateCount }}</strong>待核实路径
               </div>
             </div>
             <p>
               沿配置引用反查最多三跳，每项展示一条最短路径。变更前请核查这些资源，实际业务影响取决于运行状态和冗余配置。
             </p>
+            <p v-if="focus.graph_pending">
+              请重新采集后核对路径和业务归属，已隐藏旧版多跳路径。
+            </p>
+            <ServiceImpact
+              :root="focus.id"
+              :data="impact"
+              @jump="preview($event)"
+            />
             <p v-if="impact.truncated">仅显示前 200 项，范围不完整。</p>
             <p v-if="focus.missing">待复核资产，暂不推断影响。</p>
             <template
@@ -448,16 +466,18 @@ defineExpose({ preview, close });
             <p v-if="contexts.length">
               用于核对转发、归属及安全策略，不计入引用数量。
             </p>
-            <p v-if="focus.paths?.length === 60">配置路径已达 60 条上限。</p>
+            <p v-if="remaining(focus).length">
+              显示各类路径首页，可打开拓扑分批展开。
+            </p>
             <div
               class="chain"
               v-for="p in [...contexts, ...candidates]"
-              :class="{ candidate: p.title.endsWith('NAT 候选') }"
+              :class="{ candidate: p.title.endsWith('候选') }"
             >
               <small
                 >{{ p.title
                 }}{{
-                  p.title.endsWith("NAT 候选") ? " · 仅地址匹配，待核实" : ""
+                  p.title.endsWith("候选") ? " · 仅地址匹配，待核实" : ""
                 }}</small
               >
               <template v-for="step in p.steps"

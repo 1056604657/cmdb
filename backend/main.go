@@ -52,6 +52,7 @@ func routes() *gin.Engine {
 	v.GET("/resources/:id/assignment", assignment)
 	v.PUT("/resources/:id/assignment", assignment)
 	v.GET("/resources/:id/impact", impact)
+	v.GET("/resources/:id/paths", pathPage)
 	v.GET("/schedules", plans)
 	v.PUT("/scopes/:id/schedule", syncRequest)
 	v.POST("/scopes/:id/sync", syncRequest)
@@ -129,7 +130,7 @@ func list(c *gin.Context) {
 		q = q.Where("kind=?", k)
 	}
 	rows := []Resource{}
-	must(q.Omit("Sources", "Unresolved", "Summary", "Paths").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	must(q.Omit("Sources", "Unresolved", "Summary", "Paths", "PathCounts").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
 	c.JSON(200, M{"items": rows, "counts": counts})
 }
 func detail(c *gin.Context) {
@@ -196,6 +197,11 @@ func detail(c *gin.Context) {
 			a.Unresolved = nil
 			a.Summary = nil
 			a.Paths = nil
+			a.PathCounts = nil
+		} else if a.PathCounts == nil && a.Missing == 0 {
+			// Upgrading the schema does not re-evaluate old forwarding decisions.
+			a.GraphPending = true
+			a.Paths, a.Summary = nil, nil
 		} else {
 			a.Profiles = profiles(db, a, a.Paths, nil)
 		}

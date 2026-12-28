@@ -8,11 +8,13 @@ import (
 
 // Steps are ordered in reading direction. Via describes the transition from the previous step.
 type Step struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
-	Via  string `json:"via,omitempty"`
-	Note string `json:"note,omitempty"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Via      string `json:"via,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Inferred bool   `json:"inferred,omitempty"`
+	Warning  string `json:"warning,omitempty"`
 }
 type Path struct {
 	Title string `json:"title"`
@@ -71,7 +73,7 @@ func note(r *Resource) string {
 		}
 		return dir + " · " + join("protocol", "port_expr", "start", "end", "source_ip", "destination_ip", "cidr", "group_ref", "destination_group", "action", "priority")
 	case "net.route":
-		return join("destination", "hop_type", "hop_id")
+		return join("source", "destination", "hop_type", "hop_id")
 	case "lb.health":
 		return join("state", "port")
 	case "net.dnat":
@@ -84,13 +86,15 @@ func note(r *Resource) string {
 }
 
 // Verified paths follow IDs. DNAT candidates are kept separate from the edge table.
-func buildPaths(rows []Resource, edges map[Edge]bool) {
+func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
+	pages := pageBuilder{tail: map[[2]string]int{}}
 	byID := map[string]*Resource{}
 	type key struct{ id, rel string }
 	adj := map[key][]*Resource{}
 	for i := range rows {
 		r := &rows[i]
 		r.Paths = nil
+		r.PathCounts = map[string]int{}
 		byID[r.ID] = r
 	}
 	for e := range edges {
@@ -126,14 +130,28 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 		if len(steps) < 2 {
 			return
 		}
+		included := map[string]bool{}
 		for _, s := range steps {
-			r := byID[s.ID]
-			if len(r.Paths) < 60 {
-				r.Paths = append(r.Paths, Path{title, steps})
+			if !included[s.ID] {
+				pages.add(byID[s.ID], Path{title, steps})
+				included[s.ID] = true
 			}
 		}
 	}
-	step := func(r *Resource, label string) Step { return Step{r.ID, r.Kind, r.Name, label, note(r)} }
+	step := func(r *Resource, label string) Step {
+		s := Step{ID: r.ID, Kind: r.Kind, Name: r.Name, Via: label, Note: note(r)}
+		s.Inferred = label == "网段匹配" || label == "地址匹配" || label == "源段匹配"
+		if len(r.Unresolved) > 0 {
+			s.Warning = "含未解析引用"
+		}
+		if r.Kind == "lb.health" && isBad(fresh(r, "state")) || isBad(fresh(r, "health")) {
+			s.Warning = "健康异常"
+		}
+		if r.Kind == "net.route" && len(adj[key{r.ID, "下一跳"}]) == 0 && fresh(r, "hop_id") != "" {
+			s.Warning = "下一跳未解析"
+		}
+		return s
+	}
 	// The DNAT APIs expose a target IP, not a server ID. Resolve only a unique
 	// current NIC in the exact same VPC. Never persist this as a binding.
 	type endpoint struct {
@@ -203,8 +221,24 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			}
 			emit(title, path)
 		}
+		backend := func(title string, path []Step, member *Resource) {
+			if len(adj[key{member.ID, "后端网卡"}]) > 0 {
+				walk(title, path, hop{"后端网卡", "net.eni", "后端网卡"}, hop{"挂载主机", "compute.instance", "挂载于"})
+			} else {
+				walk(title, path, hop{"后端主机", "compute.instance", "后端主机"})
+			}
+		}
 		start := []Step{step(r, "")}
 		switch r.Kind {
+		case "net.eip":
+			for _, target := range next("绑定对象") {
+				path := []Step{step(r, ""), step(target, "绑定")}
+				if target.Kind == "net.eni" {
+					walk("公网绑定", path, hop{"挂载主机", "compute.instance", "挂载于"})
+				} else {
+					emit("公网绑定", path)
+				}
+			}
 		case "lb.listener":
 			for _, lb := range next("所属负载均衡") {
 				heads := [][]Step{{step(lb, ""), step(r, "监听")}}
@@ -219,7 +253,14 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 						if health.Kind != "lb.health" {
 							continue
 						}
-						walk("后端健康", append(head[:len(head):len(head)], step(health, "健康检查")), hop{"检查成员", "lb.member", "检查成员"}, hop{"后端主机", "compute.instance", "后端主机"})
+						h := append(head[:len(head):len(head)], step(health, "健康检查"))
+						checked := adj[key{health.ID, "检查成员"}]
+						if len(checked) == 0 {
+							emit("后端健康", h)
+						}
+						for _, m := range checked {
+							backend("后端健康", append(h[:len(h):len(h)], step(m, "检查成员")), m)
+						}
 					}
 					forward := func(path []Step, g *Resource, label string, rule *Resource) {
 						path = append(path[:len(path):len(path)], step(g, label))
@@ -235,17 +276,13 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 						}
 						if len(members) == 0 {
 							if rule != nil && rule.Product == "BLB" {
-								path[len(path)-1].Note += " · 成员端口待核实"
+								path[len(path)-1].Warning = "成员端口待核实"
 							}
 							emit("负载转发", path)
 						}
 						for _, m := range members {
 							p := append(path[:len(path):len(path)], step(m, "选择成员"))
-							if len(adj[key{m.ID, "后端网卡"}]) > 0 {
-								walk("负载转发", p, hop{"后端网卡", "net.eni", "后端网卡"}, hop{"挂载主机", "compute.instance", "挂载于"})
-							} else {
-								walk("负载转发", p, hop{"后端主机", "compute.instance", "后端主机"})
-							}
+							backend("负载转发", p, m)
 						}
 					}
 					for _, rule := range next("-所属监听") {
@@ -289,7 +326,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			if r.Fields["health"] != nil && current(r, "health") {
 				for _, group := range next("所属服务器组") {
 					for _, lb := range adj[key{group.ID, "所属负载均衡"}] {
-						walk("后端健康", []Step{step(lb, ""), step(group, "服务器组"), step(r, "端口状态")}, hop{"后端主机", "compute.instance", "后端主机"})
+						backend("后端健康", []Step{step(lb, ""), step(group, "服务器组"), step(r, "端口状态")}, r)
 					}
 				}
 			}
@@ -300,6 +337,11 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			for _, g := range next("绑定企业安全组") {
 				walk("安全策略", []Step{step(r, ""), step(g, "企业策略")}, hop{"-所属企业安全组", "policy.rule", "配置规则"})
 			}
+		case "policy.group", "policy.enterprise":
+			if len(next("-绑定安全组"))+len(next("-绑定企业安全组")) == 0 {
+				walk("安全策略", start, hop{"-所属安全组", "policy.rule", "配置规则"})
+				walk("安全策略", start, hop{"-所属企业安全组", "policy.rule", "配置规则"})
+			}
 		case "net.subnet":
 			walk("子网策略", start, hop{"-适用子网", "policy.acl_rule", "配置规则"})
 			walk("子网策略", start, hop{"绑定网络 ACL", "policy.acl", "绑定"}, hop{"-所属网络 ACL", "policy.acl_rule", "配置规则"})
@@ -308,13 +350,74 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			walk("主机配置", start, hop{"使用规格", "spec.instance", "使用规格"})
 			walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
 		case "net.eni":
+			if len(next("挂载主机")) == 0 {
+				walk("安全策略", start, hop{"绑定安全组", "policy.group", "绑定"}, hop{"-所属安全组", "policy.rule", "配置规则"})
+				walk("网络归属", start, hop{"所属子网", "net.subnet", "接入"}, hop{"所属网络", "net.vpc", "属于"})
+			}
 			for _, vm := range next("挂载主机") {
 				p := []Step{step(vm, ""), step(r, "挂载网卡")}
 				for _, sub := range next("所属子网") {
-					for _, table := range adj[key{sub.ID, "使用路由表"}] {
-						for _, route := range adj[key{table.ID, "-所属路由表"}] {
-							for _, hop := range adj[key{route.ID, "下一跳"}] {
-								emit("路由配置", []Step{step(vm, ""), step(r, "挂载网卡"), step(sub, "接入"), step(table, "使用"), step(route, "路由条目"), step(hop, "下一跳")})
+					prefix := []Step{step(vm, ""), step(r, "挂载网卡"), step(sub, "接入")}
+					for _, acl := range adj[key{sub.ID, "-适用子网"}] {
+						emit("子网策略", append(prefix, step(acl, "配置规则")))
+					}
+					for _, acl := range adj[key{sub.ID, "绑定网络 ACL"}] {
+						walk("子网策略", append(prefix, step(acl, "绑定")), hop{"-所属网络 ACL", "policy.acl_rule", "配置规则"})
+					}
+					tables := adj[key{sub.ID, "使用路由表"}]
+					for _, vpc := range next("所属网络") {
+						if len(adj[key{sub.ID, "所属网络"}]) != 1 || adj[key{sub.ID, "所属网络"}][0] != vpc {
+							continue
+						}
+						// Baidu returns a VPC-scoped table. Do not synthesize a
+						// subnet binding or treat a source match as a route decision.
+						inferred := len(tables) == 0
+						options := tables
+						if inferred {
+							options = adj[key{vpc.ID, "-所属网络"}]
+						}
+						for _, table := range options {
+							if table.Kind != "net.route_table" || len(adj[key{table.ID, "所属网络"}]) != 1 || adj[key{table.ID, "所属网络"}][0] != vpc {
+								continue
+							}
+							for _, route := range adj[key{table.ID, "-所属路由表"}] {
+								title, via := "路由配置", "使用"
+								if inferred {
+									if route.Sources["source"]["api"] != "broute" {
+										continue
+									}
+									cidr, err := netip.ParsePrefix(fresh(route, "source"))
+									if err != nil {
+										continue
+									}
+									ips, _ := r.Fields["private_ip"].([]any)
+									matched := false
+									for _, raw := range ips {
+										ip, e := netip.ParseAddr(txt(raw))
+										if e == nil && owners[endpoint{vpc.ID, ip}] == r && cidr.Contains(ip) {
+											matched = true
+											break
+										}
+									}
+									if !matched {
+										continue
+									}
+									title, via = "路由候选", "源段匹配"
+								}
+								path := append(prefix, step(table, via), step(route, "路由条目"))
+								dests := adj[key{route.ID, "下一跳"}]
+								if len(dests) == 0 {
+									emit(title, path)
+								}
+								for _, dest := range dests {
+									if dest == vm || dest == r {
+										continue
+									}
+									if dest.Kind == "net.nat" && (len(adj[key{dest.ID, "所属网络"}]) != 1 || adj[key{dest.ID, "所属网络"}][0] != vpc) {
+										continue
+									}
+									emit(title, append(path[:len(path):len(path)], step(dest, "下一跳")))
+								}
 							}
 						}
 					}
@@ -378,4 +481,13 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			walk("地址转换", start, hop{"-所属网关", "net.dnat", "目标转换"})
 		}
 	}
+	return pages.pages
+}
+
+func isBad(s string) bool {
+	switch strings.ToLower(s) {
+	case "dead", "unhealthy", "down", "abnormal", "failed", "error":
+		return true
+	}
+	return false
 }

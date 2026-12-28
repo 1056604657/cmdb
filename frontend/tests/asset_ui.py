@@ -1,0 +1,135 @@
+"""Browser checks against the synthetic v0.13 snapshot or the local demo stack."""
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import os
+import sys
+if sys.argv[1:] not in ([], ['live']):
+    raise SystemExit('Use without arguments for offline checks, or live for the local demo')
+live = sys.argv[1:] == ['live']
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'), headless=True)
+    page = b.new_page(viewport={'width': 1440, 'height': 950})
+    page.set_default_timeout(4500)
+    errors = []
+    page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda e: errors.append((e.location, e.text[:200])) if e.type == 'error' else None)
+    if live:
+        page.goto('http://127.0.0.1:5173/')
+        page.fill('[name=username]', 'ops')
+        page.fill('[name=password]', os.environ['CMDB_BOOTSTRAP'])
+        page.click('.primary')
+    else:
+        page.context.set_offline(True)
+        page.set_content(Path('docs/demo/cmdb-v0.13.html').read_text())
+    page.wait_for_selector('tbody tr')
+
+    def snap(name):
+        page.wait_for_timeout(300)
+        if not live and os.getenv('CMDB_CAPTURE') == '1':
+            page.screenshot(path='docs/demo/' + name + '13.png')
+
+    def openname(name):
+        if page.locator('button.back').count():
+            page.get_by_text('返回资产台账', exact=True).first.click()
+            page.wait_for_selector('tr[data-open]')
+        page.keyboard.press('Control+k')
+        page.locator('dialog input').first.fill(name)
+        page.locator('dialog .result').filter(has_text=name).first.click()
+        page.locator('dialog').get_by_text('打开完整详情').click()
+        page.wait_for_selector("h1:text('" + name + "')")
+        page.wait_for_selector('.overview .metrics')
+        page.wait_for_timeout(180)
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert not errors, errors
+
+    def block(name):
+        return page.locator('.overview .block').filter(has=page.locator('h3').filter(has_text=name)).first
+
+    def graph():
+        page.locator('.tabs').get_by_text('关系拓扑').click()
+        page.wait_for_selector('.map')
+        page.wait_for_timeout(250)
+    for name in ['cds-data-07', 'ebs-data-07']:
+        openname(name)
+        assert '未挂载' in page.locator('.intro').inner_text()
+        assert '暂无已确认' in page.locator('.overview').inner_text()
+        graph()
+        assert '没有已确认' in page.locator('.map').inner_text()
+    openname('web-access')
+    assert block('入站规则').is_visible() and block('出站规则').is_visible()
+    snap('policy')
+    openname('gateway-public')
+    txt = block('负载均衡与入口').inner_text()
+    assert '8443' in txt and '9443' not in txt and ('api.example.com' in txt), txt
+    snap('blb')
+    openname('prod-web')
+    assert 'web-workers' in block('集群节点').inner_text()
+    openname('data-egress')
+    assert '198.51.100.40' in block('DNAT 规则').inner_text()
+    openname('cn-api-gateway-01')
+    assert '32768 MiB' in page.locator('.metrics').inner_text()
+    openname('bj-api-gateway-01')
+    assert '32 GB' in page.locator('.metrics').inner_text()
+    assert 'prod-web' in page.locator('.intro').inner_text()
+    assert '10.20.1.11' in page.locator('.intro').inner_text()
+    page.locator('.technical summary').click()
+    assert page.locator('.technical dt').count() >= 22
+    page.locator('.technical summary').click()
+    page.evaluate('window.scrollTo(0,0)')
+    snap('detail')
+    page.set_viewport_size(dict(width=390, height=844))
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.set_viewport_size(dict(width=1440, height=950))
+    assert not errors, errors
+    print('Details PASS', live)
+
+    def view(label):
+        page.locator('.switches').get_by_text(label, exact=True).click()
+        page.wait_for_timeout(210)
+
+    def graphblock(title):
+        return page.locator('.map section').filter(has=page.locator('.caption b').filter(has_text=title)).first
+    graph()
+    view('入口与转发')
+    assert '8443' in graphblock('负载转发').inner_text()
+    assert '9443' not in graphblock('负载转发').inner_text()
+    snap('entry')
+    view('路由与出口')
+    assert '路由候选' in page.locator('.map').inner_text()
+    assert graphblock('SNAT 候选').locator('.inferred').count() == 1
+    snap('route')
+    graphblock('SNAT 候选').locator('.vertex').filter(has_text='egress').click()
+    page.wait_for_selector('h1:text("egress")')
+    page.wait_for_timeout(350)
+    page.go_back()
+    page.wait_for_selector('h1:text("bj-api-gateway-01")')
+    page.wait_for_selector('.map')
+    assert page.locator('.switches .on').inner_text() == '路由与出口'
+    view('安全策略')
+    assert '子网策略' in page.locator('.map').inner_text()
+    page.set_viewport_size(dict(width=390, height=844))
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.set_viewport_size(dict(width=1440, height=950))
+    openname('data-egress')
+    graph()
+    view('业务依赖')
+    page.wait_for_selector('.services summary')
+    assert 'api-gateway' in page.locator('.services').inner_text()
+    snap('services')
+    page.locator('.tabs').get_by_text('影响分析').click()
+    page.wait_for_selector('dialog .services')
+    assert 'api-gateway' in page.locator('dialog .services').inner_text()
+    page.keyboard.press('Escape')
+    openname('web-access')
+    graph()
+    view('安全策略')
+    page.locator('.map .next').first.click()
+    page.wait_for_selector('.map .next', state='hidden')
+    assert '16 条' in page.locator('.caption').first.inner_text()
+    page.locator('.collapse').first.click()
+    assert page.locator('.collapse[aria-expanded=false]').count() > 0
+    assert not errors, errors
+    print('Topology PASS', live)
+    b.close()

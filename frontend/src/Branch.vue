@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { Step } from "./api";
 import { kinds } from "./labels";
 import Icon from "./Icon.vue";
 const p = defineProps<{ routes: Step[][]; focus: string }>();
 const emit = defineEmits<{ jump: [string] }>();
+const closed = ref(new Set<string>());
 const branches = computed(() => {
   const groups = new Map<string, { node: Step; children: Step[][] }>();
   for (const [node, ...tail] of p.routes) {
@@ -29,26 +30,42 @@ const icons: Record<string, string> = {
 </script>
 <template>
   <div class="fork">
-    <div v-for="{ node, children } in branches" class="limb">
-      <div v-if="node.via" class="via">
-        <span>{{ node.via }}</span
-        ><i />
+    <div
+      v-for="{ node, children } in branches"
+      :key="node.id + node.via"
+      class="limb"
+    >
+      <div v-if="node.via" class="via" :class="{ inferred: node.inferred }">
+        <span>{{ node.via }}</span><i />
       </div>
-      <button
-        class="vertex"
-        :class="{ focus: focus === node.id }"
-        @click="emit('jump', node.id)"
-      >
-        <span
-          ><Icon :name="icons[node.kind.split('.')[0]] || 'box'" />{{
-            kinds[node.kind] || node.kind
-          }}</span
+      <div class="unit">
+        <button
+          class="vertex"
+          :class="{ focus: focus === node.id, warned: node.warning }"
+          @click="emit('jump', node.id)"
         >
-        <strong>{{ node.name }}</strong>
-        <small v-if="node.note">{{ node.note }}</small>
-      </button>
+          <span
+            ><Icon :name="icons[node.kind.split('.')[0]] || 'box'" />{{
+              kinds[node.kind] || node.kind
+            }}</span
+          >
+          <strong>{{ node.name }}</strong>
+          <small v-if="node.note">{{ node.note }}</small>
+          <em v-if="node.warning">△ {{ node.warning }}</em>
+        </button>
+        <button
+          class="collapse"
+          v-if="children.length > 1"
+          :aria-expanded="!closed.has(node.id)"
+          @click="
+            closed.has(node.id) ? closed.delete(node.id) : closed.add(node.id)
+          "
+        >
+          {{ closed.has(node.id) ? "展开" : "收起" }} · {{ children.length }}
+        </button>
+      </div>
       <Branch
-        v-if="children.length"
+        v-if="children.length && !closed.has(node.id)"
         :routes="children"
         :focus="focus"
         @jump="emit('jump', $event)"
@@ -112,13 +129,13 @@ const icons: Record<string, string> = {
 .focus small {
   color: #ecf7ff;
 }
-.vertex:hover {
+.vertex:hover:not(.focus) {
   color: var(--fg);
   outline: 2px solid #699ae4;
   outline-offset: 2px;
 }
 .via {
-  width: 60px;
+  width: 68px;
   position: relative;
   color: #405976;
   font-size: 12px;
@@ -165,10 +182,10 @@ const icons: Record<string, string> = {
 .fork .fork > .limb:not(:only-child) > .via span {
   left: 6px;
 }
-.vertex:has(+ .fork > .limb:nth-child(2)) {
+.unit:has(+ .fork > .limb:nth-child(2)) {
   position: relative;
 }
-.vertex:has(+ .fork > .limb:nth-child(2)):after {
+.unit:has(+ .fork > .limb:nth-child(2)):after {
   content: "";
   position: absolute;
   left: 100%;
@@ -177,12 +194,43 @@ const icons: Record<string, string> = {
   width: 12px;
   background: var(--tone);
 }
+.unit {
+  text-align: center;
+  flex-shrink: 0;
+}
+.collapse {
+  display: block;
+  margin: 5px auto 0;
+  font-size: 11px;
+  color: #4b6388;
+}
+.via.inferred i {
+  height: 0;
+  border-top: 2px dashed var(--tone);
+  background: none;
+}
+.warned {
+  border-color: #c44c29;
+}
+.vertex em {
+  display: block;
+  color: #9a3d20;
+  background: #fff0e6;
+  border-radius: 4px;
+  font-size: 11px;
+  font-style: normal;
+  padding: 3px;
+  margin-top: 5px;
+}
 @container (max-width: 960px) {
   .fork,
   .limb {
     display: block;
     width: 100%;
     padding: 0;
+  }
+  .unit {
+    width: 100%;
   }
   .vertex {
     width: 100%;
@@ -200,7 +248,7 @@ const icons: Record<string, string> = {
     padding-left: 10px;
   }
   .fork .fork > .limb:not(:only-child):before,
-  .vertex:after {
+  .unit:after {
     display: none;
   }
   .via {

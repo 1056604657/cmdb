@@ -39,6 +39,8 @@ export interface Profile extends Omit<Node, "scope"> {
 export interface Asset extends Node {
   profiles?: Record<string, Profile>;
   paths?: Route[];
+  graph_pending?: boolean;
+  path_counts?: Record<string, number>;
   summary?: {
     title: string;
     items: { id: string; product: string; name: string }[];
@@ -95,6 +97,7 @@ export const mock = (window as Window & { CMDB_MOCK?: Record<string, unknown> })
   .CMDB_MOCK;
 function fixture(path: string) {
   if (!mock) return;
+  if (path.includes("/paths?")) return mock[path];
   if (!path.startsWith("resources?")) return mock[path.split("?")[0]];
   const params = new URLSearchParams(path.split("?")[1]);
   const scope = Number(params.get("scope")),
@@ -167,6 +170,8 @@ export interface Step {
   name: string;
   kind: string;
   via?: string;
+  inferred?: boolean;
+  warning?: string;
   note?: string;
 }
 export interface Route {
@@ -177,3 +182,40 @@ export const tags = (r: Asset) =>
   Object.entries((r.fields.tags ?? {}) as Record<string, string>).map(
     ([k, v]) => k + "=" + v,
   );
+
+export type Business = {
+  batch: number;
+  hosts_truncated: boolean;
+  hosts: {
+    id: string;
+    name: string;
+    service: string;
+    team: string;
+    owner: string;
+    basis: string;
+  }[];
+};
+export const loaded = (a: Asset, title: string) =>
+  a.paths?.filter((x) => x.title === title).length || 0;
+export const remaining = (a: Asset) =>
+  Object.keys(a.path_counts || {}).filter(
+    (t) => loaded(a, t) < a.path_counts![t],
+  );
+export async function loadPaths(a: Asset, title: string) {
+  const offset = loaded(a, title);
+  const q = new URLSearchParams({
+    title,
+    offset: String(offset),
+    batch: String(a.batch),
+  });
+  const res = await api<{
+    batch: number;
+    items: Route[];
+    profiles: Record<string, Profile>;
+  }>("resources/" + a.id + "/paths?" + q);
+  if (!res || res.batch !== a.batch || !res.items.length)
+    throw Error("路径批次已变化，请刷新详情");
+  if (loaded(a, title) !== offset) return;
+  a.profiles = { ...a.profiles, ...res.profiles };
+  a.paths = [...(a.paths || []), ...res.items];
+}

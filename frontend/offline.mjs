@@ -12,6 +12,7 @@ html = html.replace(
 const script = html.match(/<script[^>]*src="([^"]+\.js)"[^>]*><\/script>/);
 html = html
   .replace(script[0], "")
+  .replace(/^[ \t]+$/gm, "")
   .replace(
     "</body>",
     () =>

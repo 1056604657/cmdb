@@ -1,3 +1,16 @@
+# CMDB v0.13 双云资产演示
+
+下载 [cmdb-v0.13.html](cmdb-v0.13.html) 后在本地浏览器打开。116 个对象均为模拟数据，离线版仅供只读体验。按 Ctrl+K 输入 `bj-api-gateway-01` 打开完整详情，或搜索 `gateway-public`、`web-access`、`data-egress`。[查看验收步骤与关系判定依据](../asset-0.13.md)
+
+![主机详情](detail13.png)
+![入口与转发](entry13.png)
+![路由与出口](route13.png)
+![负载均衡详情](blb13.png)
+![安全组详情](policy13.png)
+![业务依赖](services13.png)
+
+---
+
 # CMDB v0.10 管理员演示
 
 下载 [cmdb-v0.10.html](cmdb-v0.10.html) 后用 Chrome 或 Edge 打开。离线版只读。可从资产详情查看关系拓扑，在「系统管理 → 权限管理」查看模拟用户、用户组、角色与授权。

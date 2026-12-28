@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/logger"
 	"net/http"
 	"net/http/httptest"
+	urlpkg "net/url"
 	"os"
 	"slices"
 	"strings"
@@ -107,6 +108,16 @@ func TestPlatform(t *testing.T) {
 			root := "resources/" + txt(x.(M)["id"])
 			for _, suffix := range []string{"", "/relations", "/changes", "/impact", "/assignment"} {
 				snap[root+suffix] = get(root + suffix)
+				if suffix == "" {
+					obj := snap[root].(M)
+					totals, _ := obj["path_counts"].(M)
+					for title, n := range totals {
+						for offset := pathSize; offset < int(n.(float64)); offset += pathSize {
+							path := root + "/paths?title=" + urlpkg.QueryEscape(title) + "&offset=" + txt(offset) + "&batch=" + txt(obj["batch"])
+							snap[path] = get(path)
+						}
+					}
+				}
 			}
 		}
 		data, e := json.Marshal(snap)
@@ -179,6 +190,16 @@ func TestPlatform(t *testing.T) {
 	if call("GET", own, token, nil, 200)["field_meta"].(M)["memory"].(M)["unit"] != "GB" {
 		t.Fatal("unit hidden with source")
 	}
+	// Simulate an upgrade with a v0.10 path cache until the next publication.
+	must(db.Exec("UPDATE resources SET path_counts=NULL WHERE id=?", hosts[0].ID).Error)
+	legacy := call("GET", own, token, nil, 200)
+	if legacy["graph_pending"] != true || legacy["paths"] != nil || legacy["summary"] != nil {
+		t.Fatal("legacy paths visible")
+	}
+	must(db.Model(&hosts[0]).Select("PathCounts").Updates(&hosts[0]).Error)
+	if call("GET", own, token, nil, 200)["graph_pending"] != nil {
+		t.Fatal("current paths hidden")
+	}
 	var empty []Resource
 	must(db.Where("native=?", "disk-7").Find(&empty).Error)
 	if len(empty) != 2 {
@@ -209,7 +230,11 @@ func TestPlatform(t *testing.T) {
 	}
 	call("GET", other+"/relations", token, nil, 404)
 	call("GET", other+"/impact", token, nil, 404)
-	deps := call("GET", own+"/impact", token, nil, 200)["items"].([]any)
+	impactData := call("GET", own+"/impact", token, nil, 200)
+	if impactData["hosts"].([]any)[0].(M)["service"] != "test-app" {
+		t.Fatal("manual ownership not reflected in impact")
+	}
+	deps := impactData["items"].([]any)
 	seen := map[string]bool{}
 	snapshot := false
 	for _, v := range deps {
@@ -394,6 +419,18 @@ func TestPlatform(t *testing.T) {
 		t.Log([]string{"list", "detail", "relations", "outside"}[k], len(v), "p95 ms", v[142])
 	}
 
+	// Use a group published by the collector, including its real second page.
+	var current Resource
+	must(db.Where("scope=1 AND kind=? AND name=?", "policy.group", "web-access").Take(&current).Error)
+	pagePath := "resources/" + current.ID + "/paths?title=安全策略&offset="
+	pageURL := pagePath + "12&batch=" + txt(current.Batch)
+	call("GET", pageURL, tokens[1], nil, 404)
+	call("GET", pagePath+"12&batch=0", tokens[0], nil, 409)
+	call("GET", pagePath+"11&batch="+txt(current.Batch), tokens[0], nil, 400)
+	page := call("GET", pageURL, tokens[0], nil, 200)
+	if page["total"] != float64(16) || len(page["items"].([]any)) != 4 || len(page["profiles"].(M)) == 0 {
+		t.Fatal("path pagination")
+	}
 	// Removing relation.read must also block impact without revoking asset.read.
 	must(db.First(&p).Error)
 	p.Roles["观察者"] = []string{"asset.read"}
@@ -401,6 +438,11 @@ func TestPlatform(t *testing.T) {
 	call("GET", own, tokens[0], nil, 200)
 	call("GET", "scopes/1/atlas", tokens[0], nil, 404)
 	call("GET", own+"/impact", tokens[0], nil, 404)
+	call("GET", pageURL, tokens[0], nil, 404)
+	denied := call("GET", own, tokens[0], nil, 200)
+	if denied["profiles"] != nil || denied["path_counts"] != nil || denied["paths"] != nil {
+		t.Fatal("graph leak")
+	}
 	// Add a cycle plus more dependents than the bounded result can hold.
 	var rootAsset Resource
 	must(db.Where("id=?", hosts[0].ID).First(&rootAsset).Error)

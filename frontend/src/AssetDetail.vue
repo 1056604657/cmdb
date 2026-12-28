@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { type Asset, type Edge, tags } from "./api";
+import { type Asset, type Edge, tags, remaining, loaded } from "./api";
 import { details, ordered, raw } from "./detail";
 import { kinds, labels } from "./labels";
 import Assignment from "./Assignment.vue";
@@ -14,6 +14,7 @@ const p = defineProps<{
 }>();
 const emit = defineEmits<{
   jump: [string];
+  load: [string];
   preview: [];
   graph: [];
   tag: [string];
@@ -63,8 +64,7 @@ function scroll(i: number) {
             :disabled="!!asset.missing"
             @click="emit('tag', t)"
           >
-            {{ t }}</button
-          ><small v-if="!tags(asset).length">{{
+            {{ t }}</button><small v-if="!tags(asset).length">{{
             asset.fields.tags ? "空标签集" : "未获取云标签"
           }}</small>
         </div>
@@ -90,6 +90,12 @@ function scroll(i: number) {
     <div class="bar" v-if="data.sections.length">
       <button v-for="(s, i) in data.sections" @click="scroll(i)">
         {{ s.title }} <em>{{ s.rows.length }}</em>
+      </button>
+    </div>
+    <div class="bar" v-if="remaining(asset).length">
+      <small>分批展示</small>
+      <button v-for="t in remaining(asset)" @click="emit('load', t)">
+        加载更多{{ t }} · {{ loaded(asset, t) }} / {{ asset.path_counts?.[t] }}
       </button>
     </div>
     <div v-if="more" class="note">当前展示已加载的关联。可在下方继续加载。</div>
@@ -118,8 +124,7 @@ function scroll(i: number) {
                   class="link"
                   @click="emit('jump', x.id)"
                 >
-                  {{ x.text }}</button
-                ><span v-else>{{ x.text }}</span
+                  {{ x.text }}</button><span v-else>{{ x.text }}</span
                 ><small v-if="x.sub">{{ x.sub }}</small>
               </td>
             </tr>

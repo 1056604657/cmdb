@@ -53,22 +53,24 @@ func checkAccount(db *gorm.DB, s Scope, fingerprint string) error {
 }
 
 type Resource struct {
-	Profiles   map[string]Profile `json:"profiles,omitempty" gorm:"-"`
-	ID         string             `json:"id" gorm:"primaryKey"`
-	Scope      uint               `json:"scope" gorm:"uniqueIndex:identity;index"`
-	Key        string             `json:"-" gorm:"uniqueIndex:identity"`
-	Kind       string             `json:"kind" gorm:"index"`
-	Native     string             `json:"native_id"`
-	Name       string             `json:"name"`
-	Product    string             `json:"product"`
-	Missing    int                `json:"missing"`
-	Batch      uint               `json:"batch"`
-	Fields     M                  `json:"fields" gorm:"serializer:json;type:jsonb"`
-	Meta       map[string]M       `json:"field_meta,omitempty" gorm:"-"`
-	Sources    map[string]M       `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
-	Unresolved []collector.Link   `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
-	Paths      []Path             `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`
-	Summary    []M                `json:"summary,omitempty" gorm:"serializer:json;type:jsonb"`
+	GraphPending bool               `json:"graph_pending,omitempty" gorm:"-"`
+	PathCounts   map[string]int     `json:"path_counts,omitempty" gorm:"serializer:json;type:jsonb"`
+	Profiles     map[string]Profile `json:"profiles,omitempty" gorm:"-"`
+	ID           string             `json:"id" gorm:"primaryKey"`
+	Scope        uint               `json:"scope" gorm:"uniqueIndex:identity;index"`
+	Key          string             `json:"-" gorm:"uniqueIndex:identity"`
+	Kind         string             `json:"kind" gorm:"index"`
+	Native       string             `json:"native_id"`
+	Name         string             `json:"name"`
+	Product      string             `json:"product"`
+	Missing      int                `json:"missing"`
+	Batch        uint               `json:"batch"`
+	Fields       M                  `json:"fields" gorm:"serializer:json;type:jsonb"`
+	Meta         map[string]M       `json:"field_meta,omitempty" gorm:"-"`
+	Sources      map[string]M       `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
+	Unresolved   []collector.Link   `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
+	Paths        []Path             `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`
+	Summary      []M                `json:"summary,omitempty" gorm:"serializer:json;type:jsonb"`
 }
 type Edge struct {
 	Scope    uint   `gorm:"index"`
@@ -102,7 +104,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS active_run ON runs(scope) WHERE status IN ('running','queued')").Error; err != nil {
@@ -191,7 +193,7 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 	var prev []Resource
 	var oldEdges []Edge
-	if e := tx.Where("scope=?", run.Scope).Find(&prev).Error; e != nil {
+	if e := tx.Omit("Paths", "PathCounts", "Summary").Where("scope=?", run.Scope).Find(&prev).Error; e != nil {
 		return e
 	}
 	if e := tx.Where("scope=?", run.Scope).Find(&oldEdges).Error; e != nil {
@@ -267,7 +269,15 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 		}
 	}
 	summarize(resources, edges)
-	buildPaths(resources, edges)
+	pages := buildPaths(resources, edges)
+	if err := tx.Where("scope=?", run.Scope).Delete(&PathPage{}).Error; err != nil {
+		return err
+	}
+	if len(pages) > 0 {
+		if err := tx.CreateInBatches(pages, 100).Error; err != nil {
+			return err
+		}
+	}
 	if len(resources) > 0 {
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, UpdateAll: true}).CreateInBatches(resources, 200).Error; err != nil {
 			return err

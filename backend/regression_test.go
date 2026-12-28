@@ -131,3 +131,60 @@ func TestProviderRelations(t *testing.T) {
 		}
 	}
 }
+func TestSeparatePathPages(t *testing.T) {
+	hosts := []Resource{{ID: "vm", Name: "host", Kind: "compute.instance"}, {ID: "eni", Name: "nic", Kind: "net.eni"}, {ID: "sg", Name: "sg", Kind: "policy.group"}, {ID: "d", Name: "z-volume", Kind: "storage.disk"}}
+	links := map[Edge]bool{{0, "eni", "vm", "挂载主机"}: true, {0, "eni", "sg", "绑定安全组"}: true, {0, "d", "vm", "挂载主机"}: true}
+	for i := 0; i < 80; i++ {
+		id := "r-" + txt(i)
+		hosts = append(hosts, Resource{ID: id, Name: id, Kind: "policy.rule"})
+		links[Edge{0, id, "sg", "所属安全组"}] = true
+	}
+	pages := buildPaths(hosts, links)
+	h := hosts[0]
+	if h.PathCounts["存储依赖"] != 1 || h.PathCounts["安全策略"] != 80 {
+		t.Fatal(h.PathCounts)
+	}
+	var records []Path
+	for _, p := range h.Paths {
+		if p.Title == "安全策略" {
+			records = append(records, p)
+		}
+	}
+	if len(records) != pathSize {
+		t.Fatal("missing first page")
+	}
+	for _, p := range pages {
+		if p.Resource == h.ID && p.Title == "安全策略" {
+			if p.Offset != len(records) {
+				t.Fatal("missing page")
+			}
+			records = append(records, p.Items...)
+		}
+	}
+	ids := map[string]bool{}
+	for _, p := range records {
+		ids[p.Steps[len(p.Steps)-1].ID] = true
+	}
+	if len(ids) != 80 {
+		t.Fatal("missing security rules")
+	}
+}
+func TestSourceRouteEvidence(t *testing.T) {
+	for _, cidr := range []string{"10.20.1.0/24", "10.30.1.0/24", ""} {
+		rows, _ := scenario(t, "baidu", func(s string, m M) {
+			if s == "broute" {
+				m["routeRules"].([]any)[0].(M)["sourceAddress"] = cidr
+			}
+		})
+		for _, r := range rows {
+			if r.Kind == "compute.instance" {
+				if (r.PathCounts["路由候选"] == 1) != (cidr == "10.20.1.0/24") || r.PathCounts["路由配置"] > 0 {
+					t.Fatalf("invalid route evidence %s %v", cidr, r.PathCounts)
+				}
+				if r.PathCounts["子网策略"] != 1 {
+					t.Fatal("missing subnet ACL")
+				}
+			}
+		}
+	}
+}

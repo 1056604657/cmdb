@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.10.0
+  version: 0.13.0
 servers:
 - url: /api/v1
 security:
@@ -211,6 +211,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  batch: {type: integer, description: 必须与详情的 batch 相同，否则重新请求详情}
+                  profiles:
+                    $ref: '#/components/schemas/Profiles'
                   items:
                     type: array
                     items:
@@ -320,10 +323,41 @@ paths:
         '400': {description: 必须传入版本，每个文本字段最多 200 字节}
         '404': {description: 资产不存在或无权修改}
         '409': {description: 版本冲突或资产已从清单消失}
+  /resources/{id}/paths:
+    get:
+      summary: 按路径类别读取后续页，需 asset.read 和 relation.read
+      description: 先从详情获取每类前 12 条和 path_counts。后续页按已读条数请求，保留原批次。
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string}}
+      - {in: query, name: title, required: true, schema: {type: string, minLength: 1}, example: 安全策略}
+      - {in: query, name: offset, required: true, schema: {type: integer, minimum: 12, multipleOf: 12}}
+      - {in: query, name: batch, required: true, schema: {type: integer, minimum: 0}}
+      responses:
+        '200':
+          description: 当前类别的一页路径及对应的关联对象
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch, total, items, profiles]
+                properties:
+                  batch: {type: integer}
+                  total: {type: integer, description: 当前类别路径的总条数}
+                  items:
+                    type: array
+                    maxItems: 12
+                    items:
+                      $ref: '#/components/schemas/Route'
+                  profiles:
+                    $ref: '#/components/schemas/Profiles'
+        '400': {description: 缺少参数、非法批次或偏移}
+        '401': {description: 未登录}
+        '404': {description: 当前页不存在或资源不可见}
+        '409': {description: 资源已重新采集，丢弃旧页并刷新详情}
   /resources/{id}/impact:
     get:
       summary: 反查直接与间接配置引用，需要 asset.read 及 relation.read
-      description: 在同一授权范围和批次内反查最多三跳，每个引用方返回一条最短路径，最多 200 项。排除待复核资产和推断关系。
+      description: 在同一授权范围和批次内反查最多三跳，每个引用方返回一条最短路径，最多 200 项。items 排除待复核资产和推断关系。hosts 按完整配置路径单独汇总，可能包含候选路径，不能判定实际业务中断。
       parameters:
       - in: path
         name: id
@@ -336,10 +370,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [batch, truncated, items]
+                required: [batch, truncated, items, hosts, hosts_truncated]
                 properties:
                   batch: {type: integer}
                   truncated: {type: boolean, description: 三跳内仍有引用方未返回}
+                  hosts_truncated: {type: boolean, description: 是否还有未展示的主机}
+                  hosts:
+                    type: array
+                    maxItems: 200
+                    items:
+                      type: object
+                      required: [id, name, service, team, owner, basis]
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                        service: {type: string}
+                        team: {type: string}
+                        owner: {type: string}
+                        basis: {type: string, description: 关联依据，含候选时需额外核实}
                   items:
                     type: array
                     maxItems: 200
@@ -883,6 +931,41 @@ components:
           type: integer
         batch:
           type: integer
+    Profiles:
+      type: object
+      description: 以资源 ID 为键，仅含本次返回的同范围同批次关联对象。排除沿用字段和证据地址。
+      additionalProperties:
+        type: object
+        required: [id, kind, name, native_id, product, fields]
+        properties:
+          id: {type: string}
+          kind: {type: string}
+          native_id: {type: string}
+          product: {type: string}
+          name: {type: string}
+          fields: {type: object, additionalProperties: true}
+          units:
+            type: object
+            additionalProperties: {type: string}
+    Route:
+      type: object
+      required: [title, steps]
+      properties:
+        title: {type: string, example: 负载转发}
+        steps:
+          type: array
+          minItems: 2
+          items:
+            type: object
+            required: [id, kind, name]
+            properties:
+              id: {type: string}
+              kind: {type: string}
+              name: {type: string}
+              via: {type: string, description: 前一节点到本节点的动作，首节点省略}
+              note: {type: string, description: 端口、权重或规则等配置摘要}
+              inferred: {type: boolean, description: 此段由地址或网段匹配得到，不能当作已确认的绑定}
+              warning: {type: string, description: 未解析引用、健康异常或待核实的端口等}
     Detail:
       type: object
       properties:
@@ -911,36 +994,28 @@ components:
           type: integer
         batch:
           type: integer
+        field_meta:
+          type: object
+          description: 计量单位与沿用标记，独立于查看采集证据的权限
+          additionalProperties:
+            type: object
+            properties:
+              unit: {type: string, nullable: true}
+              retained: {type: boolean}
+        graph_pending:
+          type: boolean
+          description: 升级前的数据尚未重新采集，旧版多跳路径已隐藏
+        path_counts:
+          type: object
+          description: 各类别路径总数，需 relation.read
+          additionalProperties: {type: integer}
+        profiles:
+          $ref: '#/components/schemas/Profiles'
         paths:
           type: array
-          maxItems: 60
-          description: 需要 relation.read。同一批次、同一授权范围内的有序配置路径。DNAT 候选表示同 VPC 地址匹配，不能视为已确认绑定。完整的单跳引用使用 relations 分页查询。
+          description: 同范围同批次的有序配置路径，每个标题最多返回 12 条，需 relation.read。后续页使用 paths 接口。
           items:
-            type: object
-            required: [title, steps]
-            properties:
-              title:
-                type: string
-                example: 负载转发
-              steps:
-                type: array
-                minItems: 2
-                items:
-                  type: object
-                  required: [id, kind, name]
-                  properties:
-                    id:
-                      type: string
-                    kind:
-                      type: string
-                    name:
-                      type: string
-                    via:
-                      type: string
-                      description: 前一节点到本节点的动作，首节点省略
-                    note:
-                      type: string
-                      description: 端口、权重或规则等配置摘要
+            $ref: '#/components/schemas/Route'
         summary:
           type: array
           items:

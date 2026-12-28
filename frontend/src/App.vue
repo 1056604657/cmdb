@@ -10,6 +10,9 @@ import {
   type Asset,
   type Edge,
   type Profile,
+  loadPaths,
+  loaded,
+  remaining,
   type Count,
   type Run,
 } from "./api";
@@ -208,6 +211,7 @@ type LocationState = {
   name: string;
   scroll: number;
   category: string;
+  sizes: Record<string, number>;
   size: number;
   filters: [string, string, string, string, number, number];
 };
@@ -221,6 +225,14 @@ function snapshot(): LocationState {
     scroll: window.scrollY,
     category: category.value,
     size: edges.value.length,
+    sizes: asset.value
+      ? Object.fromEntries(
+          Object.keys(asset.value.path_counts || {}).map((t) => [
+            t,
+            loaded(asset.value!, t),
+          ]),
+        )
+      : {},
     filters: [
       q.value,
       tag.value,
@@ -246,6 +258,15 @@ async function restore(loc: LocationState) {
   await load(loc.section, loc.id);
   while (loc.id && edges.value.length < loc.size && more.value)
     await links(loc.id, edges.value.length);
+  const restored = asset.value;
+  if (restored)
+    for (const [title, count] of Object.entries(loc.sizes)) {
+      while (
+        loaded(restored, title) < count &&
+        remaining(restored).includes(title)
+      )
+        await loadPaths(restored, title);
+    }
   await nextTick();
   window.scrollTo(0, loc.scroll);
 }
@@ -278,6 +299,10 @@ function backTo(i: number) {
   if (busy.value) return;
   remember();
   window.history.go(i - trail.value.length);
+}
+function nextPage(title: string) {
+  const a = asset.value;
+  if (a) run(() => loadPaths(a, title));
 }
 function moreEdges() {
   const id = asset.value?.id;
@@ -335,7 +360,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.12</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.13</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -461,11 +486,18 @@ if (mock) go("list");
               >变更记录</a
             >
           </div>
+          <p v-if="asset.graph_pending" class="pad">
+            本批次使用旧版关联规则，已隐藏旧路径。请在采集管理重新采集本账号和地域，核对更新后的关系。
+          </p>
           <Topology
             v-if="view === 'graph'"
             v-model="category"
             :asset="asset"
             :edges="edges"
+            :more="more"
+            :key="asset.id"
+            @load="nextPage"
+            @expand="moreEdges"
             @jump="go('graph', $event)"
             @detail="go('list', $event)"
           />
@@ -487,11 +519,12 @@ if (mock) go("list");
             :write="!!has(asset.scope, 'asset.owner.write')"
             :relations="!!has(asset.scope, 'relation.read')"
             @jump="go('list', $event)"
+            @load="nextPage"
             @preview="explorer?.preview(asset.id, 'links')"
             @tag="byTag"
             @graph="go('graph', asset.id)"
           />
-          <div class="pad" v-if="more">
+          <div class="pad" v-if="more && view === 'list'">
             <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
           <div class="pad" v-for="u in asset.unresolved">

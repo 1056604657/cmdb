@@ -1,54 +1,129 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import Branch from "./Branch.vue";
-import { tags, type Asset, type Edge, type Route } from "./api";
-const p = defineProps<{ asset: Asset; edges: Edge[] }>();
-const emit = defineEmits<{ jump: [string]; detail: [string] }>();
+import ServiceImpact from "./ServiceImpact.vue";
+import {
+  api,
+  tags,
+  type Asset,
+  type Business,
+  type Edge,
+  type Step,
+} from "./api";
+import { kinds } from "./labels";
+const p = defineProps<{ asset: Asset; edges: Edge[]; more: boolean }>();
+const emit = defineEmits<{
+  jump: [string];
+  detail: [string];
+  load: [string];
+  expand: [];
+}>();
 const selected = defineModel<string>({ default: "" });
-const themes: Record<string, string> = {
-  负载转发: "#1966c2",
-  后端健康: "#147864",
-  路由配置: "#3761ad",
-  子网策略: "#966019",
-  主机配置: "#5b54a7",
-  监听规则: "#a05d17",
-  网络归属: "#147b80",
-  容器归属: "#7854b4",
-  安全策略: "#aa5720",
-  存储依赖: "#3f6eb1",
-  地址转换: "#007476",
-  "DNAT 候选": "#b15c0b",
-  "SNAT 候选": "#98620b",
+const views: Record<string, string[]> = {
+  资源归属: ["网络归属", "容器归属", "主机配置"],
+  入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
+  路由与出口: ["路由配置", "路由候选", "SNAT 候选", "地址转换"],
+  安全策略: ["安全策略", "子网策略"],
+  存储依赖: ["存储依赖"],
+  业务依赖: [],
+  直接关系: ["直接关系"],
 };
-const groups = computed(() => {
-  const routes: Route[] = p.asset.paths || [];
-  const all = Object.entries(themes).map(([title, tone]) => ({
-    title,
-    tone,
-    rows: routes.filter((x) => x.title === title).map((x) => x.steps),
-  }));
-  const center = { id: p.asset.id, name: p.asset.name, kind: p.asset.kind };
-  all.push({
-    title: "直接关系",
-    tone: "#465e82",
-    rows: p.edges.map((e) =>
-      e.out
-        ? [center, { ...e, via: e.relation }]
-        : [e, { ...center, via: e.relation }],
-    ),
-  });
-  return all.filter((g) => g.rows.length);
-});
 const instruction: Record<string, string> = {
-  负载转发: "按配置从入口读到后端，权重为 0 的成员也保留展示。",
-  安全策略: "按资源实际绑定关系展示，入站和出站以受保护的主机为准。",
-  直接关系: "箭头从引用方指向被引用方。",
-  地址转换: "按网关查看源地址和目标地址转换规则。",
-  "SNAT 候选":
-    "网卡私网地址落入同 VPC 的 SNAT 源网段。需进一步核对实际路由及放行规则。",
-  "DNAT 候选": "同一 VPC 内目标地址唯一匹配网卡，实际绑定和可达性待核实。",
-  监听规则: "未关联服务器组的监听动作，包含重定向。",
+  负载转发: "按监听、规则和端口追踪。权重为 0 的成员仍会列出。",
+  监听规则: "未展开到后端的动作和条件。重定向不视为转发。",
+  后端健康: "仅代表采集到的健康记录，不推断业务流量。",
+  路由配置: "核对源网段、目的网段和下一跳。还需核实路由优先级。",
+  路由候选: "网卡命中同一 VPC 路由表的源地址范围，未确认子网绑定。",
+  "SNAT 候选": "同一 VPC 内源网段包含网卡地址。源转换规则不证明实际出口。",
+  "DNAT 候选": "网关目标 IP 唯一匹配当前 VPC 内的网卡，实际可达性待核实。",
+  安全策略: "区分负载均衡绑定和网卡绑定。缺少策略动作时不能推断放行。",
+  子网策略: "子网级 ACL 还需结合网卡安全组核对。",
+  直接关系: "箭头从引用方指向被引用方，包含已解析的配置关系。",
+  公网绑定: "按云端返回的资源 ID 显示绑定。还需核对监听、路由与访问控制。",
 };
+const routes = computed(() => {
+  const byTitle = new Map<string, Step[][]>();
+  for (const path of p.asset.paths || []) {
+    if (!byTitle.has(path.title)) byTitle.set(path.title, []);
+    byTitle.get(path.title)!.push(path.steps);
+  }
+  const center = { id: p.asset.id, name: p.asset.name, kind: p.asset.kind };
+  if (p.edges.length)
+    byTitle.set(
+      "直接关系",
+      p.edges.map((e) =>
+        e.out
+          ? [center, { ...e, via: e.relation }]
+          : [e, { ...center, via: e.relation }],
+      ),
+    );
+  return byTitle;
+});
+const available = computed(() =>
+  Object.keys(views).filter(
+    (k) =>
+      views[k].some((t) => routes.value.has(t)) ||
+      (k === "业务依赖" && routes.value.size > 0),
+  ),
+);
+const active = computed(() => {
+  if (available.value.includes(selected.value)) return selected.value;
+  const kind = p.asset.kind;
+  const preferred = kind.startsWith("lb.")
+    ? "入口与转发"
+    : kind.startsWith("policy.")
+      ? "安全策略"
+      : kind.startsWith("net.") &&
+          ["nat", "snat", "route", "route_table"].includes(kind.slice(4))
+        ? "路由与出口"
+        : kind.startsWith("storage.")
+          ? "存储依赖"
+          : "资源归属";
+  return available.value.includes(preferred)
+    ? preferred
+    : available.value.find((v) => v !== "业务依赖") || "";
+});
+const displayed = computed(() =>
+  (views[active.value] || [])
+    .map((title) => {
+      const rows = routes.value.get(title) || [];
+      const total = p.asset.path_counts?.[title] || rows.length;
+      const inferred = title.endsWith("候选");
+      return {
+        rows,
+        total,
+        title,
+        inferred,
+        tone: inferred
+          ? "#a3630b"
+          : active.value === "安全策略"
+            ? "#7955ad"
+            : active.value === "路由与出口"
+              ? "#11766f"
+              : "#215eb0",
+        depth: rows.reduce((d, r) => Math.max(d, r.length), 1),
+      };
+    })
+    .filter((g) => g.rows.length),
+);
+const closed = ref(new Set<string>());
+const business = ref<Business>(),
+  error = ref("");
+watch(
+  active,
+  async (v) => {
+    if (v !== "业务依赖" || business.value) return;
+    error.value = "";
+    try {
+      const res = await api<Business>("resources/" + p.asset.id + "/impact");
+      if (res.batch !== p.asset.batch) throw Error("批次变化，请刷新资源");
+      business.value = res;
+    } catch (e) {
+      error.value = String(e);
+    }
+  },
+  { immediate: true },
+);
 function jump(id: string) {
   if (id === p.asset.id) emit("detail", id);
   else emit("jump", id);
@@ -57,46 +132,94 @@ function jump(id: string) {
 <template>
   <div class="map">
     <div class="maphead">
-      <b>资源关系图</b><span v-for="t in tags(asset)" class="tag">{{ t }}</span>
-      <small>蓝底为当前资源 · 点击节点追踪 · 配置关系不代表实际可达</small>
+      <b>{{ kinds[asset.kind] }} · {{ asset.name }}</b
+      ><span class="tag" v-for="t in tags(asset)">{{ t }}</span
+      ><small>批次 #{{ asset.batch }} · 配置关系不代表实际可达</small>
     </div>
     <div class="switches">
       <button
-        v-for="name in ['', ...groups.map((g) => g.title)]"
-        :class="{ on: selected === name }"
+        v-for="name in available"
+        :class="{ on: active === name }"
+        :aria-pressed="active === name"
         @click="selected = name"
       >
-        {{ name || "全部" }}
+        {{ name }}
       </button>
     </div>
-    <p v-if="!groups.length">本批次没有已确认的资源关系</p>
-    <p v-if="asset.paths?.length === 60">
-      已达到 60 条路径展示上限，可从直接关系继续追踪。
+    <div v-if="available.length && active !== '业务依赖'" class="legend">
+      <span>▣ 当前资源</span><span>━━ 已确认配置</span><span>┄┄ 推导候选</span
+      ><span>△ 异常或待核实</span>
+    </div>
+    <p v-if="!available.length">
+      {{
+        asset.missing
+          ? "资产待复核，暂不展示关系"
+          : "本批次没有已确认的资源关系"
+      }}
     </p>
+    <p v-if="asset.unresolved?.length" class="alert">
+      △ {{ asset.unresolved.length }} 项引用未解析，详见图下方。
+    </p>
+    <template v-if="active === '业务依赖'">
+      <ServiceImpact
+        v-if="business"
+        :root="asset.id"
+        :data="business"
+        @jump="jump"
+      />
+      <p v-else>{{ error || "正在读取业务归属…" }}</p>
+    </template>
     <section
-      v-for="g in groups.filter((g) => !selected || selected === g.title)"
+      v-for="g in displayed"
       :key="g.title"
+      :class="{ possible: g.inferred }"
       :style="{ '--tone': g.tone }"
     >
-      <header>
-        <b>{{ g.title }}</b><span>{{ g.rows.length }} 条</span
-        ><small>{{
-          instruction[g.title] || "按箭头上的动作从起点依次阅读。"
-        }}</small>
-      </header>
-      <div
-        class="canvas"
-        :style="{
-          '--w':
-            'clamp(80px, calc((100cqw - 40px - ' +
-            (Math.max(...g.rows.map((r) => r.length)) - 1) * 60 +
-            'px) / ' +
-            Math.max(...g.rows.map((r) => r.length)) +
-            '), 170px)',
-        }"
+      <button
+        class="caption"
+        :aria-expanded="!closed.has(g.title)"
+        @click="
+          closed.has(g.title) ? closed.delete(g.title) : closed.add(g.title)
+        "
       >
-        <Branch :routes="g.rows" :focus="asset.id" @jump="jump" />
-      </div>
+        <b>{{ closed.has(g.title) ? "▸" : "▾" }} {{ g.title }}</b>
+        <span
+          >{{ g.rows.length }}{{ g.total > g.rows.length ? " / " + g.total : ""
+          }}{{ g.title === "直接关系" && more ? "＋" : "" }} 条</span
+        >
+        <small>{{
+          instruction[g.title] || "点击资源切换视角，点击蓝色节点查看当前详情。"
+        }}</small>
+      </button>
+      <template v-if="!closed.has(g.title)">
+        <div
+          class="canvas"
+          :style="{
+            '--w':
+              'clamp(95px, calc((100cqw - 44px - ' +
+              (g.depth - 1) * 68 +
+              'px) / ' +
+              g.depth +
+              '), 174px)',
+          }"
+        >
+          <Branch :routes="g.rows" :focus="asset.id" @jump="jump" />
+        </div>
+        <button
+          v-if="g.rows.length < g.total"
+          class="link next"
+          @click="emit('load', g.title)"
+        >
+          继续加载{{ g.title }} · 还有 {{ g.total - g.rows.length }} 条
+        </button>
+        <button
+          v-if="g.title === '直接关系' && more"
+          class="link next"
+          @click="emit('expand')"
+        >
+          加载更多关联
+        </button>
+      </template>
     </section>
   </div>
 </template>
@@ -107,22 +230,23 @@ function jump(id: string) {
 }
 .maphead,
 .switches,
-header {
+.caption,
+.legend {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .maphead b {
-  font-size: 17px;
-  margin-right: 5px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
 }
 .maphead small {
   margin-left: auto;
 }
 .tag,
-header span {
-  padding: 2px 7px;
+.caption span {
+  padding: 3px 7px;
   background: #eaf6f6;
   color: #157073;
   border-radius: 4px;
@@ -130,13 +254,13 @@ header span {
   overflow-wrap: anywhere;
 }
 .switches {
-  margin: 15px 0;
-  gap: 5px;
+  margin: 16px 0;
+  gap: 6px;
 }
 .switches button {
-  padding: 6px 12px;
+  padding: 8px 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 7px;
   font-size: 13px;
 }
 .switches button.on,
@@ -145,28 +269,48 @@ header span {
   color: #195ac5;
   border-color: #acccff;
 }
+.legend {
+  font-size: 12px;
+  gap: 15px;
+  color: #435676;
+}
+.legend span:first-child {
+  color: #2156bd;
+}
+.legend span:nth-child(3) {
+  color: #995900;
+}
+.legend span:last-child,
+.alert {
+  color: #aa4731;
+}
 section {
   margin-top: 15px;
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
 }
-.map header {
-  position: static;
+.possible {
+  border-color: #e8cd9d;
+}
+.caption {
   height: auto;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 16px;
+  width: 100%;
+  text-align: left;
   justify-content: flex-start;
-  margin: 0;
+  border-bottom: 1px solid var(--line);
 }
-header b {
+.caption b {
   color: var(--tone);
-  padding-left: 9px;
-  border-left: 3px solid;
 }
-header span {
+.caption span {
   background: #f1f5fa;
   color: #456;
+}
+.caption small {
+  color: var(--muted);
+  font-size: 12px;
 }
 .canvas {
   background:
@@ -175,9 +319,15 @@ header span {
   padding: 16px;
   overflow: auto;
 }
+.possible .canvas {
+  background-color: #fffbf1;
+}
+.next {
+  margin: 12px 16px;
+}
 @container (max-width:960px) {
   .maphead small {
-    margin: 0;
+    margin-left: 0;
   }
   .canvas {
     padding: 10px;
