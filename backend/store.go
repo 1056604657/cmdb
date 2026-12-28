@@ -22,7 +22,7 @@ type Scope struct {
 	Demo     bool   `json:"demo"`
 }
 
-// One logical account spans regions. The secret and raw access ID stay outside PostgreSQL.
+// One logical account spans regions. Only an AK digest is used for identity binding.
 type AccountBinding struct {
 	Provider     string `gorm:"primaryKey;uniqueIndex:provider_access"`
 	Account      string `gorm:"primaryKey"`
@@ -110,7 +110,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, ddl := range []string{
@@ -187,13 +187,16 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 	return execute(db, s, fetch, run)
 }
 func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
+	return executeProducts(db, s, fetch, run, os.Getenv("WORKER_PRODUCTS"))
+}
+func executeProducts(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, products string) (Run, error) {
 	var a map[string]*collector.Asset
 	var c map[string]M
 	var e error
 	if s.Demo {
 		a, c, e = collector.Collect(s.Provider, fetch)
 	} else {
-		a, c, e = collector.CollectSelected(s.Provider, fetch, os.Getenv("WORKER_PRODUCTS"))
+		a, c, e = collector.CollectSelected(s.Provider, fetch, products)
 	}
 	var held map[string]bool
 	if e == nil && !s.Demo {
@@ -464,6 +467,10 @@ func liveWorker(db *gorm.DB, id string, rotate bool) (Scope, func(Scope) collect
 	w := collector.Worker{Provider: s.Provider, Region: s.Region, Access: os.Getenv("WORKER_ACCESS"), Secret: os.Getenv("WORKER_SECRET"), Token: os.Getenv("WORKER_TOKEN")}
 	if os.Getenv("WORKER_SCOPE") != s.Provider+"/"+s.Account+"/"+s.Region || w.Access == "" || w.Secret == "" {
 		return s, nil, errors.New("worker scope or credentials unavailable")
+	}
+	var managed int64
+	if db.Model(&CloudCredential{}).Where("provider=? AND account=?", s.Provider, s.Account).Count(&managed).Error != nil || managed != 0 {
+		return s, nil, errors.New("account uses managed credentials")
 	}
 	if err := bindAccount(db, s, w.Access, rotate); err != nil {
 		return s, nil, err

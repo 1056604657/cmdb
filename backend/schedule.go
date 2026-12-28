@@ -100,10 +100,22 @@ func expire(tx *gorm.DB, id uint, now time.Time) error {
 
 // Lock only while claiming. Network calls run outside the transaction.
 func claim(db *gorm.DB, s Scope, now time.Time) (Run, error) {
+	return claimMode(db, s, now, false)
+}
+func claimMode(db *gorm.DB, s Scope, now time.Time, managed bool) (Run, error) {
 	var run Run
 	err := db.Transaction(func(tx *gorm.DB) error {
 		if err := lockScope(tx, s.ID); err != nil {
 			return err
+		}
+		if !s.Demo {
+			var n int64
+			if err := tx.Model(&CloudCredential{}).Where("provider=? AND account=?", s.Provider, s.Account).Count(&n).Error; err != nil {
+				return err
+			}
+			if managed != (n > 0) {
+				return nil
+			}
 		}
 		if err := expire(tx, s.ID, now); err != nil {
 			return err

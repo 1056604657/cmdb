@@ -568,4 +568,79 @@ func TestPlatform(t *testing.T) {
 		t.Fatal("rotation used another account's key")
 	}
 	must(checkAccount(db, otherAccount, digest("example-c")))
+	t.Run("credentials", func(t *testing.T) {
+		t.Setenv("CMDB_CREDENTIAL_KEY", strings.Repeat("ab", 32))
+		data := M{"provider": "baidu", "account": "test-managed", "region": "bj", "name": "Synthetic", "access": "test-access-abc", "secret": "test-secret-xyz", "products": []string{"rds", "dns"}}
+		const save = "iam/credentials/save"
+		call("POST", save, admin, data, 403)
+		t.Setenv("CMDB_DEMO", "0")
+		call("GET", "iam/credentials", tokens[0], nil, 403)
+		call("POST", save, tokens[0], data, 403)
+		call("POST", save, admin, data, 204)
+		call("POST", save, admin, data, 409)
+		view := encoded(call("GET", "iam/credentials", admin, nil, 200))
+		var v CloudCredential
+		must(db.First(&v).Error)
+		for _, secret := range []string{"test-access-abc", "test-secret-xyz"} {
+			if strings.Contains(view, secret) || bytes.Contains(v.Sealed, []byte(secret)) {
+				t.Fatal("plaintext exposed")
+			}
+		}
+		key, e := keyCipher()
+		must(e)
+		k, e := v.unlock(key)
+		must(e)
+		if k.Secret != data["secret"] {
+			t.Fatal("round trip")
+		}
+		v.Account = "other"
+		if _, e = v.unlock(key); e == nil {
+			t.Fatal("account substitution")
+		}
+		data["revision"] = v.Revision
+		data["access"] = "rotated-test-access"
+		call("POST", save, admin, data, 204)
+		v = CloudCredential{}
+		must(db.First(&v).Error)
+		data["revision"] = v.Revision
+		var scope Scope
+		must(db.Where("account=?", v.Account).First(&scope).Error)
+		var pol Policy
+		must(db.First(&pol).Error)
+		pol.Grants = append(pol.Grants, Grant{User: "ops", Role: "运维", Scope: scope.ID})
+		must(db.Save(&pol).Error)
+		must(db.Create(&Run{Scope: scope.ID, Actor: "ops", Status: "queued", Trigger: "manual", Started: time.Now()}).Error)
+		call("POST", "iam/credentials/remove", admin, data, 409)
+		r, e := claim(db, scope, time.Now())
+		must(e)
+		if r.ID != 0 {
+			t.Fatal("legacy worker claimed managed scope")
+		}
+		invoked := false
+		managedPass(key, func(w collector.Worker) collector.Fetch {
+			invoked = w.Access == data["access"] && w.Secret == data["secret"] && w.Region == "bj"
+			return collector.Replay(w.Provider)
+		})
+		var run Run
+		must(db.Where("scope=?", scope.ID).First(&run).Error)
+		if !invoked || run.Status != "complete" {
+			t.Fatal("managed run", run.Status, run.Error)
+		}
+		second := Scope{Provider: "baidu", Account: scope.Account, Region: "gz", Name: "test region"}
+		must(db.Create(&second).Error)
+		pol.Grants = append(pol.Grants, Grant{User: "ops", Role: "运维", Scope: second.ID})
+		must(db.Save(&pol).Error)
+		due := time.Now().Add(-time.Minute)
+		must(db.Create(&Plan{Scope: second.ID, Minutes: 60, Next: &due, Owner: "ops"}).Error)
+		managedPass(key, func(w collector.Worker) collector.Fetch { return collector.Replay(w.Provider) })
+		run = Run{}
+		must(db.Where("scope=?", second.ID).First(&run).Error)
+		if run.Status != "complete" || run.Trigger != "scheduled" || run.Counts["bzones"] != nil {
+			t.Fatal("second region", run.Status, run.Error)
+		}
+		call("POST", "iam/credentials/remove", admin, data, 409)
+		must(db.Delete(&Plan{}, "scope=?", second.ID).Error)
+		call("POST", "iam/credentials/remove", admin, data, 204)
+		call("POST", "iam/credentials/remove", admin, data, 409)
+	})
 }

@@ -48,6 +48,7 @@ services:
       redis: {condition: service_healthy}
     environment:
       <<: *database
+      CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_ADDR: "0.0.0.0:9361"
       REDIS_URL: redis://redis:6379/0
   frontend:
@@ -56,6 +57,17 @@ services:
     restart: unless-stopped
     depends_on: [api]
     ports: ["127.0.0.1:${CMDB_PORT:-9361}:80"]
+  managed-worker:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      <<: *database
+      CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
+      CMDB_MISSING_RUNS: ${CMDB_MISSING_RUNS:-3}
+      CMDB_MISSING_MINUTES: ${CMDB_MISSING_MINUTES:-60}
+      CMDB_DROP_MIN: ${CMDB_DROP_MIN:-5}
+      CMDB_DROP_PERCENT: ${CMDB_DROP_PERCENT:-20}
+    command: ["managed-worker"]
   worker:
     <<: *app
     profiles: ["collection"]

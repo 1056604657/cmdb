@@ -81,6 +81,8 @@ func routes() *gin.Engine {
 	})
 	a := v.Group("/iam", admin)
 	a.GET("", iam)
+	a.GET("/credentials", credentialsList)
+	a.POST("/credentials/:action", credentialAPI)
 	a.POST("/users", mutate)
 	a.PATCH("/users/:id", mutate)
 	a.PUT("/policy", mutate)
@@ -235,6 +237,8 @@ func main() {
 	sql.SetMaxIdleConns(10)
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "managed-worker":
+			managedPoll()
 		case "history-maintenance":
 			if len(os.Args) < 3 || len(os.Args) > 4 || len(os.Args) == 4 && os.Args[3] != "--apply" {
 				log.Fatal("history-maintenance DAYS [--apply]")

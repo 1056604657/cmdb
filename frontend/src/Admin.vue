@@ -326,7 +326,7 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
         <div v-if="tab === '云账号登记'" class="pad">
           <h2>云账号与采集范围</h2>
           <p>
-            每个账号使用一个固定标识，每个地域单独登记。凭据只在公司采集进程配置，请勿在这里填写
+            每个账号使用一个固定标识，每个地域单独登记。凭据请在「云账号管理」或公司 Worker 配置，请勿在这里填写
             AK 或 SK。
           </p>
           <form v-if="!mock" class="row" @submit.prevent="register">

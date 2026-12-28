@@ -29,6 +29,7 @@ import AccountSelect from "./AccountSelect.vue";
 import { accounts, accountKey, accountParams } from "./api";
 import History from "./History.vue";
 import Admin from "./Admin.vue";
+import CloudAccounts from "./CloudAccounts.vue";
 const me = ref<Me>(),
   username = ref(""),
   password = ref(""),
@@ -43,8 +44,10 @@ const nav: Record<string, string[]> = {
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
   access: ["我的权限", "shield"],
+  accounts: ["云账号管理", "cloud"],
   admin: ["权限管理", "settings"],
 };
+const accountVersion = ref(0);
 const view = ref("list"),
   q = ref(""),
   tag = ref(""),
@@ -200,8 +203,7 @@ async function links(id: string, offset = 0, target = asset.value) {
     batch: number;
   }>("resources/" + id + "/relations?offset=" + offset);
   if (target?.id !== id) return;
-  if (res.batch !== target.batch)
-    throw Error("采集批次已变化，请刷新详情");
+  if (res.batch !== target.batch) throw Error("采集批次已变化，请刷新详情");
   target.profiles = { ...target.profiles, ...res.profiles };
   edges.value = offset
     ? [...edges.value, ...(res.items || [])]
@@ -219,6 +221,7 @@ async function load(section: string, id = "") {
   me.value = await api<Me>("me/permissions");
   if (section === "graph" && !id) throw Error("请先选择资产");
   if (section === "atlas") atlasKey.value++;
+  if (section === "accounts") accountVersion.value++;
   view.value = section;
   if (id) {
     const a = await api<Asset>("resources/" + id);
@@ -404,7 +407,7 @@ if (mock) go("list");
           v-if="
             k === 'history' || k === 'graph'
               ? false
-              : k === 'admin'
+              : k === 'admin' || k === 'accounts'
                 ? me.admin
                 : k === 'timeline'
                   ? !mock && any('asset.history.read')
@@ -439,7 +442,11 @@ if (mock) go("list");
       <div class="crumb">
         <button class="mobile" aria-label="菜单" @click="open = true">
           <Icon name="menu" /></button
-        >{{ view === "admin" || view === "access" ? "系统管理" : "云资源管理" }}
+        >{{
+          view === "admin" || view === "accounts" || view === "access"
+            ? "系统管理"
+            : "云资源管理"
+        }}
         <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
       <div class="row">
@@ -797,6 +804,11 @@ if (mock) go("list");
           </table>
         </details>
       </section>
+      <CloudAccounts
+        v-else-if="view === 'accounts' && me.admin"
+        :me="me"
+        :key="accountVersion"
+      />
       <Admin
         @permissions-changed="refreshPermissions"
         v-else-if="view === 'admin' && me.admin"
