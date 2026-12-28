@@ -16,7 +16,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda e: errors.append((e.location, e.text[:200])) if e.type == 'error' else None)
     if live:
-        page.goto('http://127.0.0.1:5173/')
+        page.goto(os.getenv('CMDB_UI_URL','http://127.0.0.1:5173/'))
         page.fill('[name=username]', 'ops')
         page.fill('[name=password]', os.environ['CMDB_BOOTSTRAP'])
         page.click('.primary')
@@ -81,6 +81,31 @@ with sync_playwright() as p:
     assert 'web-workers' in block('集群节点').inner_text()
     openname('data-egress')
     assert '198.51.100.40' in block('DNAT 规则').inner_text()
+    if live:
+        for name in ['cn-analytics-04', 'bj-analytics-04']:
+            openname(name)
+            graph()
+            architecture = page.locator('.architecture')
+            architecture.wait_for()
+            assert architecture.locator('[data-zone="net.vpc"]').count() == 1
+            subnet = architecture.locator('[data-zone="net.vpc"] [data-zone="net.subnet"]')
+            assert subnet.count() == 1
+            assert subnet.locator('[data-zone="compute.instance"]').inner_text().find(name) >= 0
+            assert subnet.locator('[data-zone="net.eni"]').count() == 1
+            assert architecture.evaluate("""a => {
+                const ids = [...a.querySelectorAll('[data-resource]')].map(b => b.dataset.resource);
+                return new Set(ids).size === ids.length;
+            }""")
+            assert architecture.locator('.security').count()
+            assert architecture.locator('.exit button').filter(has_text='NAT 网关').count() == 1
+            page.set_viewport_size(dict(width=390, height=844))
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            page.set_viewport_size(dict(width=1440, height=950))
+        architecture.locator('.exit button.candidate').filter(has_text='NAT 网关').click()
+        page.wait_for_selector('h1:text("egress")')
+        page.go_back()
+        page.wait_for_selector('h1:text("bj-analytics-04")')
+        architecture.wait_for()
     openname('cn-api-gateway-01')
     assert '32768 MiB' in page.locator('.metrics').inner_text()
     openname('bj-api-gateway-01')

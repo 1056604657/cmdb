@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import NetworkMap from "./NetworkMap.vue";
 import Branch from "./Branch.vue";
 import ServiceImpact from "./ServiceImpact.vue";
 import {
@@ -21,7 +22,8 @@ const emit = defineEmits<{
 }>();
 const selected = defineModel<string>({ default: "" });
 const views: Record<string, string[]> = {
-  资源归属: ["网络归属", "容器归属", "主机配置"],
+  网络架构: ["网络归属"],
+  资源归属: ["容器归属", "主机配置"],
   入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
   路由与出口: ["路由配置", "路由候选", "SNAT 候选", "地址转换"],
   安全策略: ["安全策略", "子网策略"],
@@ -75,6 +77,11 @@ const available = computed(() =>
 const active = computed(() => {
   if (available.value.includes(selected.value)) return selected.value;
   const kind = p.asset.kind;
+  if (
+    available.value.includes("网络架构") &&
+    ["compute.instance", "net.eni", "net.vpc", "net.subnet"].includes(kind)
+  )
+    return "网络架构";
   const preferred = kind.startsWith("data.")
     ? "数据服务"
     : kind.startsWith("dns.")
@@ -95,6 +102,7 @@ const active = computed(() => {
 });
 const displayed = computed(() =>
   (views[active.value] || [])
+    .filter((title) => title !== "网络归属")
     .map((title) => {
       const rows = routes.value.get(title) || [];
       const total = p.asset.path_counts?.[title] || rows.length;
@@ -158,7 +166,10 @@ function jump(id: string) {
         {{ name }}
       </button>
     </div>
-    <div v-if="available.length && active !== '业务依赖'" class="legend">
+    <div
+      v-if="available.length && active !== '业务依赖' && active !== '网络架构'"
+      class="legend"
+    >
       <span>▣ 当前资源</span><span>━━ 已确认配置</span><span>┄┄ 推导候选</span
       ><span>△ 异常或待核实</span>
     </div>
@@ -172,6 +183,12 @@ function jump(id: string) {
     <p v-if="asset.unresolved?.length" class="alert">
       △ {{ asset.unresolved.length }} 项引用未解析，详见图下方。
     </p>
+    <NetworkMap
+      v-if="active === '网络架构'"
+      :asset="asset"
+      @jump="jump"
+      @load="emit('load', $event)"
+    />
     <template v-if="active === '业务依赖'">
       <ServiceImpact
         v-if="business"
