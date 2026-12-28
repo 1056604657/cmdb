@@ -283,11 +283,12 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			for _, zone := range next("所属域名") {
 				p := []Step{step(zone, ""), step(r, "配置记录")}
 				emit("域名记录", p)
-				if r.Paused || r.Missing != 0 {
+				state := strings.ToLower(fresh(r, "state"))
+				if r.Paused || r.Missing != 0 || state == "false" || state == "disabled" || state == "disable" || state == "paused" || state == "stopped" {
 					continue
 				}
 				dst := candidates[dnsKey{r.Scope, r.Batch, canonical(fresh(r, "target"))}]
-				if dst == nil {
+				if dst == nil || (strings.ToUpper(fresh(r, "record_type")) == "CNAME") == (dst.Kind == "net.eip") {
 					continue
 				}
 				chain := append(p, step(dst, "解析值匹配"))

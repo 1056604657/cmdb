@@ -310,29 +310,45 @@ func (a *Asset) read(s string, row M, extras ...string) *Asset {
 		if op.Provider == "volcengine" {
 			fieldName, k, v = "Tags", "Key", "Value"
 		}
-		if raw, ok := row[fieldName].([]any); ok {
-			tags := M{}
-			valid := true
-			for _, t := range raw {
-				entry, _ := t.(M)
-				key, keyOK := entry[k].(string)
-				val, valOK := entry[v].(string)
-				if !keyOK || key == "" || !valOK {
-					valid = false
-					break
-				}
-				if prev, exists := tags[key]; exists && prev != val {
-					valid = false
-					break
-				}
-				tags[key] = val
+		if s == "vrdsdetail" || s == "vpgdetail" {
+			rowForTags, _ := row["BasicInfo"].(M)
+			if s == "vpgdetail" {
+				fieldName = "InstanceTag"
 			}
-			if valid {
-				a.Fields["tags"] = tags
-				a.Sources["tags"] = M{"path": prefix + fieldName + "[]", "api": s, "url": op.URL, "label": op.Label}
-			}
+			a.readTags(s, rowForTags, prefix+"BasicInfo.", fieldName, k, v)
+		} else {
+			a.readTags(s, row, prefix, fieldName, k, v)
 		}
 	}
+	return a.readFields(s, row, prefix, extras...)
+}
+func (a *Asset) readTags(s string, row M, prefix, fieldName, k, v string) {
+	op := Ops[s]
+	if raw, ok := row[fieldName].([]any); ok {
+		tags := M{}
+		valid := true
+		for _, t := range raw {
+			entry, _ := t.(M)
+			key, keyOK := entry[k].(string)
+			val, valOK := entry[v].(string)
+			if !keyOK || key == "" || !valOK {
+				valid = false
+				break
+			}
+			if prev, exists := tags[key]; exists && prev != val {
+				valid = false
+				break
+			}
+			tags[key] = val
+		}
+		if valid {
+			a.Fields["tags"] = tags
+			a.Sources["tags"] = M{"path": prefix + fieldName + "[]", "api": s, "url": op.URL, "label": op.Label}
+		}
+	}
+}
+func (a *Asset) readFields(s string, row M, prefix string, extras ...string) *Asset {
+	op := Ops[s]
 	for k, path := range op.Fields[a.Kind] {
 		check(strings.HasPrefix(path, prefix))
 		a.set(s, k, path, field(row, strings.TrimPrefix(path, prefix)))

@@ -185,8 +185,8 @@ func (r *reader) volcCache() {
 			if e.Fields["name"] == nil {
 				e.set(src, "name", "Result.VisitAddrs[].VIP", e.Fields["address"])
 			}
-			id := key(str(e.Fields["network_type"]), str(e.Fields["domain"]), str(e.Fields["port"]))
-			r.component(a, e, src, "Result.VisitAddrs[].AddrType + Address + Port", id)
+			id := key(str(e.Fields["network_type"]), str(e.Fields["domain"])+"/"+str(e.Fields["address"])+"/"+str(e.Fields["ipv6"]), str(e.Fields["port"]))
+			r.component(a, e, src, "Result.VisitAddrs[].AddrType + Address + VIP + VIPv6 + Port", id)
 		}
 	}
 }
@@ -251,7 +251,11 @@ func (r *reader) dns() {
 				} else if !strings.EqualFold(host, domain) && !strings.HasSuffix(strings.ToLower(host), "."+strings.ToLower(domain)) {
 					host += "." + domain
 				}
-				rec.set(source, "name", Ops[source].Root+"[].host + zone", host)
+				path := "records[].rr + zone"
+				if source == "vrecords" {
+					path = "Result.Records[].Host + zone"
+				}
+				rec.set(source, "name", path, host)
 			}
 			rec.link("所属域名", "dns.zone", "", a.ID())
 			r.add(rec)

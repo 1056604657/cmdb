@@ -370,7 +370,7 @@ if (mock) go("list");
   <div v-else :class="{ open }">
     <aside>
       <div class="brand">
-        <Icon name="stack" />CMDB <small>v0.14-dev</small>
+        <Icon name="stack" />CMDB <small>v0.14.0</small>
       </div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">

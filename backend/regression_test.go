@@ -211,3 +211,23 @@ func TestManagedCandidates(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSCandidateBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		state        bool
+		kind         string
+		scope, batch uint
+		want         int
+	}{
+		{true, "CNAME", 1, 1, 0}, {false, "A", 1, 1, 0}, {true, "A", 1, 1, 0}, {true, "A", 2, 1, 1}, {true, "A", 1, 2, 1},
+	} {
+		rows := []Resource{{ID: "z", Scope: 1, Batch: 1, Kind: "dns.zone"}, {ID: "r", Scope: 1, Batch: 1, Kind: "dns.record", Fields: M{"target": "192.0.2.1", "state": tc.state, "record_type": tc.kind}}, {ID: "a", Scope: 1, Batch: 1, Kind: "net.eip", Fields: M{"address": "192.0.2.1"}}, {ID: "b", Scope: tc.scope, Batch: tc.batch, Kind: "net.eip", Fields: M{"address": "192.0.2.1"}}}
+		if !tc.state || tc.kind == "CNAME" {
+			rows[3].Missing = 1
+		}
+		buildPaths(rows, map[Edge]bool{{1, "r", "z", "所属域名"}: true})
+		if rows[1].PathCounts["解析候选"] != tc.want || rows[1].PathCounts["域名记录"] != 1 {
+			t.Fatal(tc)
+		}
+	}
+}

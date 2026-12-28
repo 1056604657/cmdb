@@ -46,3 +46,29 @@ func TestOptional(t *testing.T) {
 		t.Fatal("accepted mismatched instance")
 	}
 }
+
+func TestDetailTagsAndPaging(t *testing.T) {
+	for _, q := range []struct{ op, tags string }{{"vrdsdetail", "Tags"}, {"vpgdetail", "InstanceTag"}} {
+		a := item("data.database", "", "").read(q.op, M{"BasicInfo": M{q.tags: []any{M{"Key": "owner", "Value": "db"}}}})
+		if a.Fields["tags"].(M)["owner"] != "db" || a.Sources["tags"]["path"] != "Result.BasicInfo."+q.tags+"[]" {
+			t.Fatal(q)
+		}
+	}
+	for op, total := range map[string]string{"vrds": "Total", "vpg": "Total", "vredis": "TotalInstancesNum", "vzones": "Total", "vrecords": "TotalCount"} {
+		calls := 0
+		r := reader{provider: "volcengine", counts: map[string]M{}, fetch: func(s string, p M) (M, error) {
+			calls++
+			if p["PageNumber"] != calls || calls > 2 {
+				t.Fatal(op, p)
+			}
+			data := M{total: 2.0, strings.TrimPrefix(Ops[s].Root, "Result."): []any{M{"id": calls}}}
+			if s == "vzones" || s == "vrecords" {
+				data["PageNumber"] = float64(calls)
+			}
+			return M{"Result": data}, nil
+		}}
+		if len(r.rows(op)) != 2 {
+			t.Fatal(op)
+		}
+	}
+}
