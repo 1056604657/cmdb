@@ -12,88 +12,87 @@
 
 在资产台账的标签框输入 `service=api-gateway` 并回车，打开一台服务器，切换到「关系拓扑」标签。点击负载均衡节点可以切到整个入口，比较不同转发分支。
 
-## 公司内网试部署与镜像打包
+## 公司版 v0.13.1 · Linux amd64
 
-**请使用 [compose.company.yaml](compose.company.yaml)**。根目录默认 `compose.yaml` 仅供演示，会导入合成数据。公司配置独立命名、独立数据库卷、关闭演示模式。首次登录没有资产，需要登记账号地域、授权并启动对应的采集器。下面在仓库根目录用 Bash 执行，要求 Docker Engine、BuildKit 和 Docker Compose v2.24+。
+应用源码固定在 `532e0bfd311ab16ed00d15f8118ffedbd8d7d044`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
 
-### 1. 构建并交付镜像
+## 首次安装
 
-前端使用 Nginx 托管 Vue 静态文件并代理同源 `/api/`。Go 镜像复用于数据库初始化、API 和每个地域的 Worker。构建和传输都不需要云密钥。构建机和部署机应使用相同 CPU 架构。
-
-```bash
-docker build -t cmdb-backend:v0.14.0 ./backend
-docker build -t cmdb-frontend:v0.14.0 ./frontend
-docker pull postgres:16-alpine
-docker pull redis:7-alpine
-# 在同一台机器部署可以跳过以下导出、传输和导入
-set -o pipefail
-docker image save cmdb-backend:v0.14.0 cmdb-frontend:v0.14.0 postgres:16-alpine redis:7-alpine | gzip > cmdb-v0.14.0.tar.gz
-sha256sum cmdb-v0.14.0.tar.gz compose.company.yaml > SHA256SUMS
-```
-
-将压缩包、`compose.company.yaml`、`SHA256SUMS` 和本说明通过公司认可的渠道送到内网。目标机在同一目录运行 `sha256sum -c SHA256SUMS && docker image load -i cmdb-v0.14.0.tar.gz`。也可将应用镜像推到内网镜像库，设置 `CMDB_BACKEND_IMAGE` 和 `CMDB_FRONTEND_IMAGE` 为完整镜像名。若构建机需要企业 CA，在两条 build 命令中加入 `--secret id=build_ca,src=/path/to/ca-bundle.crt`，提供含公共根证书的 CA 包。该挂载只用于构建。
-
-### 2. 初始化并启动
+先核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
 
 ```bash
-umask 077
-mkdir -p .local
-# 只在首次创建，务必备份并保管此文件
-if [ ! -f .local/company.env ]; then
-  printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .local/company.env
-fi
-# 新开 shell 后重新定义此函数，后续命令都使用同一个项目
-cmdb_compose() { docker compose --env-file .local/company.env -f compose.company.yaml "$@"; }
-cmdb_compose config -q
-cmdb_compose up -d --wait db redis
-(
-  read -rsp '首次 ops 密码（12 到 72 字节） ' CMDB_BOOTSTRAP
-  echo
-  export CMDB_BOOTSTRAP
-  cmdb_compose run --rm init
-) && cmdb_compose up -d api frontend
-cmdb_compose ps
-curl -fsS http://127.0.0.1:9361/ >/dev/null
+mkdir cmdb-0131
+tar -xf cmdb-company-0.13.1-linux-amd64.tar -C cmdb-0131
+cd cmdb-0131
+bash company.sh load
+bash company.sh init
+bash company.sh ps
 ```
 
-在部署机访问 http://127.0.0.1:9361/ ，使用 `ops` 登录。其他机器可通过 SSH 本地端口转发访问，或由公司 HTTPS 网关代理到该地址。可在环境文件中用 `CMDB_PORT` 改端口。仅前端端口绑定到本机回环。PostgreSQL、Redis 仅在 Compose 网络内访问。此配置用于单机内网验证，跨主机数据库要配置 TLS，上线前还需落实备份、网关限流、凭据管理与审计。
+load 校验文件、导入镜像并核对镜像 ID。init 输入一次 ops 密码（12 到 72 字节），自动生成并保留 .local/cmdb-company.env，启动 PostgreSQL 和 Redis，等待健康检查，通过一次性 init 迁移后启动 API、Nginx。保管好环境文件和数据库卷。重复初始化保留已有密码。公司 Compose 强制 CMDB_DEMO=0，独立空库的账号与资产初始均为零。切勿连接演示库。初始化失败先排查密码及数据库日志，再重试。
 
-### 3. 登记云账号并授权
+本机访问 http://127.0.0.1:9361/ ，远程可用 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 或在同机配置 HTTPS 反向代理。端口冲突可在初始化前 export CMDB_PORT=9461，后续保持一致。仅前端绑定回环地址，数据库与 Redis 只在容器网络内开放。仅纯部署可以离线，真实采集须允许 Worker 访问云 API。
 
-1. 打开「权限管理 → 云账号登记」。例如选择百度云，账号标识填 `prod-main`，账号名称填「生产账号」，地域填 `bj`。火山引擎使用其地域代码，例如 `cn-beijing`。标识只用非敏感别名。同一厂商的一套 AK/SK 对应一个账号标识，每个地域登记一行。
-2. 记下页面返回的范围 ID 和 WORKER_SCOPE。进入「账号授权」，选择用户 `ops` 或指定运维人员、角色「运维」、账号和地域，点击「添加授权」及「保存角色与授权」。只读用户可用「观察者」。平台管理员也要显式分配资产权限。
-3. 每个范围独立启动 Worker。仅公司本地采集进程需要云端只读访问权限，云密钥不要提交到 Git、镜像、网页或聊天。
+## 授权与 Worker
 
-### 4. 启动采集器
+用 ops 在「权限管理 → 云账号登记」按账号、地域登记，账号标识用非敏感别名，一套 AK/SK 一个标识。记录范围 ID 与 WORKER_SCOPE。「账号授权」选 ops、运维、指定账号及地域，添加并保存，采集菜单应立即出现。按需为其他用户分配观察者角色。账号授权不会自动包含新地域。
 
-优先由公司密钥管理服务注入 Worker 环境变量。以下为单机试运行示例，请按登记结果替换范围 ID 和 WORKER_SCOPE。Docker 管理员可以查看容器环境变量，限制 Docker 权限。使用临时身份时同时注入 WORKER_TOKEN。
+每个范围启动一个 Worker，以下数字与字符串请替换为登记结果。只在公司机器输入云端只读凭据，优先由内部密钥服务注入 WORKER_ACCESS、WORKER_SECRET 和可选 WORKER_TOKEN。Docker 管理员可读取容器环境，务必限制其权限。无需给开发方提供凭据。
 
 ```bash
-(
-  export SCOPE_ID=1 WORKER_SCOPE=baidu/prod-main/bj
-  read -rsp '只读 AK ' WORKER_ACCESS; echo
-  read -rsp '只读 SK ' WORKER_SECRET; echo
-  read -rsp '临时身份 Token，长期凭据留空 ' WORKER_TOKEN; echo
-  export WORKER_ACCESS WORKER_SECRET WORKER_TOKEN
-  cmdb_compose run -d --no-deps --name "cmdb-worker-$SCOPE_ID" worker
-)
-docker logs --tail 50 cmdb-worker-1
+bash company.sh worker 1 baidu/prod-main/bj
+docker inspect -f '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}' cmdb-company-worker-1
+docker logs --tail 20 cmdb-company-worker-1
 ```
 
-每个范围使用独立的容器名。首次绑定会在云端认证前记录 AK 指纹，登记有误或轮换时按[账号与密钥轮换说明](docs/account-iam.md)操作。进入「采集管理」，先手动触发一次，再配置定时。核对任务状态、账号全景中的采集核查、控制台实际数量及抽样关系。Worker 空闲时可能没有日志。失败时可反馈版本号、厂商、地域、操作代号、脱敏错误和预期数量。不要发请求头、凭据、原始响应或含敏感资产的截图。
+应为 running unless-stopped。手动 stop 后须手动 start。首次启动会在云端认证前绑定 AK 指纹，请核对账号。首次在「采集管理」手动采集并对账，确认后再设置定时。任务失败可提供脱敏后的操作代号、错误和数量，勿发送凭据或原始资产。启动成功只证明进程可运行。
 
-### 5. 升级和回退
+## 升级与回滚
 
-暂停定时任务，等运行中的任务完成。逐个停止并移除已登记的 Worker 容器（如 `docker stop cmdb-worker-1 && docker rm cmdb-worker-1`），保留其本地配置。停止 API 和前端写入后备份，使用新版本的 Compose 文件和镜像。不要删除数据卷。
+仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端及 API，使用此前不存在的绝对路径并妥善保管。
 
 ```bash
-cmdb_compose stop frontend api
-cmdb_compose exec -T db pg_dump -U cmdb -Fc cmdb > ".local/cmdb-$(date +%Y%m%d-%H%M%S).dump"
-# 确认备份可读并已在隔离库验证恢复后再继续
-cmdb_compose run --rm init && cmdb_compose up -d --force-recreate api frontend
+docker stop cmdb-company-worker-1
+docker rm cmdb-company-worker-1
+bash company.sh backup "$PWD/before.dump"
 ```
 
-已有库运行 init 会迁移结构，保留原用户及密码。按第 4 步重建各范围的 Worker 并重新采集。回退时将备份还原到独立空库，使用原配套镜像、Compose 和配置验证后切换。不要混用不同版本的 API 与 Worker。
+将新版解压到相邻的新目录，复制原 .local/cmdb-company.env 到新版同一相对路径，保持项目名 cmdb-company 和卷名不变。在新目录执行以下命令，使用新镜像迁移并重建应用。核对登录、权限和资产，按前述步骤重新创建 Worker，按范围重新采集后再恢复计划。
+
+```bash
+bash company.sh load
+bash company.sh upgrade
+```
+
+升级前建议先演练恢复。回退时停止新 Worker，执行新版 `bash company.sh stop`。在旧版本目录使用旧包和全新项目名，将升级前的备份恢复到独立空库，原库保留。回退会失去备份之后的变更，切换前须先核对。以下示例用独立端口，验证后切换网关并按原范围重建 Worker。后续操作保留项目名和端口，容器名前缀也会相应变更。
+
+```bash
+export COMPOSE_PROJECT_NAME=cmdb-recovery CMDB_PORT=9461
+bash company.sh load
+bash company.sh restore "$PWD/before.dump"
+bash company.sh upgrade
+bash company.sh ps
+```
+
+不要执行 down -v。restore 要求空库并在一个事务中恢复。部署包与备份分别保管，不要把 .local 或 dump 放入交付包。
+
+## 构建机重新制作固定版离线包
+
+部署机直接用上方离线包。以下仅供构建机，在包含 deploy 脚本的仓库根目录执行。使用独立工作树固定应用代码，数据库依赖按摘要拉取。构建需要访问公开依赖，企业 CA 可用 Docker build 的 --secret id=build_ca,src=/path/to/ca-bundle.crt 传入。各次编译以包内完整镜像 ID 为准。
+
+```bash
+rev=532e0bfd311ab16ed00d15f8118ffedbd8d7d044
+git worktree add --detach ../cmdb-build-0131 "$rev"
+for s in backend frontend; do
+  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.13.1 ../cmdb-build-0131/$s
+done
+pg=postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+rd=redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+docker pull "$pg" && docker tag "$pg" cmdb-postgres:16-f67ed0fd7192
+docker pull "$rd" && docker tag "$rd" cmdb-redis:7-bb8953020f65
+bash deploy/package.sh ../bundle
+sha256sum ../cmdb-company-0.13.1-linux-amd64.tar
+```
 
 ## 本机体验
 

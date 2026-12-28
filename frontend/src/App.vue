@@ -141,6 +141,11 @@ async function login() {
     remember();
   });
 }
+function refreshPermissions() {
+  run(async () => {
+    me.value = await api<Me>("me/permissions");
+  });
+}
 async function list() {
   const query = new URLSearchParams({
     q: q.value,
@@ -360,7 +365,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.13</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.13.1</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -733,7 +738,10 @@ if (mock) go("list");
           </table>
         </details>
       </section>
-      <Admin v-else-if="view === 'admin' && me.admin" />
+      <Admin
+        @permissions-changed="refreshPermissions"
+        v-else-if="view === 'admin' && me.admin"
+      />
       <section class="panel" v-else>
         <div class="pad" v-for="s in me.scopes">
           <h2>{{ vendor(s.id) }} / {{ s.name }}</h2>
