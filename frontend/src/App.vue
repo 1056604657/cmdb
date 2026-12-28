@@ -12,7 +12,7 @@ import {
   type Count,
   type Run,
 } from "./api";
-import { kinds, labels } from "./labels";
+import { kinds, labels, actionNames } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
 import SyncPanel from "./SyncPanel.vue";
@@ -20,6 +20,8 @@ import Explorer from "./Explorer.vue";
 const explorer = ref<InstanceType<typeof Explorer>>();
 import Atlas from "./Atlas.vue";
 import Assignment from "./Assignment.vue";
+import AccountSelect from "./AccountSelect.vue";
+import { accounts, accountKey, accountParams } from "./api";
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -40,6 +42,7 @@ const view = ref("list"),
   q = ref(""),
   tag = ref(""),
   kind = ref(""),
+  account = ref(""),
   scope = ref(0),
   page = ref(1);
 const counts = ref<Count[]>([]),
@@ -55,6 +58,11 @@ const total = computed(() =>
   counts.value
     .filter((x) => !kind.value || x.kind === kind.value)
     .reduce((n, x) => n + x.n, 0),
+);
+const regions = computed(() =>
+  (me.value?.scopes || []).filter(
+    (s) => !account.value || accountKey(s) === account.value,
+  ),
 );
 const stats = computed(
   () =>
@@ -78,9 +86,9 @@ const stats = computed(
       [
         "云账号",
         new Set(
-          me.value?.scopes
+          regions.value
             .filter((s) => !scope.value || scope.value === s.id)
-            .map((s) => s.provider + s.account),
+            .map(accountKey),
         ).size,
         "cloud",
         "orange",
@@ -133,6 +141,7 @@ async function list() {
   const query = new URLSearchParams({
     q: q.value,
     tag: tag.value,
+    ...accountParams(account.value),
     scope: String(scope.value),
     kind: kind.value,
     page: String(page.value),
@@ -153,27 +162,14 @@ async function links(id: string, offset = 0) {
 }
 async function load(section: string, id = "") {
   open.value = false;
-  const previous = asset.value;
+
   asset.value = undefined;
   edges.value = [];
   more.value = false;
   history.value = [];
   runs.value = [];
   me.value = await api<Me>("me/permissions");
-  if (section === "graph" && !id) {
-    id =
-      previous?.id ||
-      rows.value.find((r) => has(r.scope, "relation.read"))?.id ||
-      "";
-    if (!id) {
-      const s = me.value.scopes.find((s) => has(s.id, "relation.read"));
-      if (s)
-        id =
-          (await api<{ items: Asset[] }>("resources?limit=1&scope=" + s.id))
-            .items[0]?.id || "";
-    }
-    if (!id) throw Error("暂无可查看的关联");
-  }
+  if (section === "graph" && !id) throw Error("请先选择资产");
   if (section === "atlas") atlasKey.value++;
   view.value = section;
   if (id) {
@@ -205,7 +201,7 @@ type LocationState = {
   scroll: number;
   category: string;
   size: number;
-  filters: [string, string, string, number, number];
+  filters: [string, string, string, string, number, number];
 };
 const trail = ref<LocationState[]>([]);
 function snapshot(): LocationState {
@@ -217,7 +213,14 @@ function snapshot(): LocationState {
     scroll: window.scrollY,
     category: category.value,
     size: edges.value.length,
-    filters: [q.value, tag.value, kind.value, scope.value, page.value],
+    filters: [
+      q.value,
+      tag.value,
+      kind.value,
+      account.value,
+      scope.value,
+      page.value,
+    ],
   };
 }
 function remember(push = false) {
@@ -229,7 +232,8 @@ function remember(push = false) {
   else window.history.replaceState(data, "");
 }
 async function restore(loc: LocationState) {
-  [q.value, tag.value, kind.value, scope.value, page.value] = loc.filters;
+  [q.value, tag.value, kind.value, account.value, scope.value, page.value] =
+    loc.filters;
   category.value = loc.category;
   await load(loc.section, loc.id);
   while (loc.id && edges.value.length < loc.size && more.value)
@@ -271,10 +275,11 @@ function filter(p = 1) {
   page.value = p;
   go("list");
 }
-function reset(id = 0) {
+function reset(key = "") {
   q.value = "";
   tag.value = "";
-  scope.value = id;
+  account.value = key;
+  scope.value = 0;
   kind.value = "";
   filter();
 }
@@ -318,24 +323,24 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.9</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.10</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
         <button
           v-if="
-            k === 'history'
+            k === 'history' || k === 'graph'
               ? false
               : k === 'admin'
                 ? me.admin
                 : k === 'runs'
                   ? any('coverage.read')
-                  : k === 'graph' || k === 'atlas'
+                  : k === 'atlas'
                     ? any('relation.read')
                     : true
           "
           class="nav"
-          :class="{ active: view === k }"
+          :class="{ active: (asset ? 'list' : view) === k }"
           @click="go(k)"
         >
           <Icon :name="entry[1]" />{{ entry[0] }}
@@ -344,10 +349,11 @@ if (mock) go("list");
       <div class="bottom">
         <div class="label">云账号</div>
         <button
-          v-for="s in me.scopes"
+          v-for="s in accounts(me.scopes)"
+          :title="s.account"
           :key="s.id"
           class="cloud"
-          @click="reset(s.id)"
+          @click="reset(accountKey(s))"
         >
           <Icon name="cloud" />{{ vendor(s.id) }}<span>{{ s.name }}</span>
         </button>
@@ -358,7 +364,8 @@ if (mock) go("list");
       <div class="crumb">
         <button class="mobile" aria-label="菜单" @click="open = true">
           <Icon name="menu" /></button
-        >云资源管理 <Icon name="right" /><b>{{ nav[view][0] }}</b>
+        >{{ view === "admin" || view === "access" ? "系统管理" : "云资源管理" }}
+        <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
       <div class="row">
         <Explorer ref="explorer" :me="me" @navigate="go" />
@@ -597,10 +604,18 @@ if (mock) go("list");
               placeholder="标签键=值"
               style="width: 125px; max-width: 100%"
             />
-            <select v-model="scope" @change="filter()">
-              <option :value="0">全部云账号</option>
-              <option v-for="s in me.scopes" :value="s.id">
-                {{ vendor(s.id) }} · {{ s.name }} / {{ s.region }}
+            <AccountSelect
+              :scopes="me.scopes"
+              v-model="account"
+              @update:model-value="
+                scope = 0;
+                filter();
+              "
+            />
+            <select aria-label="账号地域" v-model="scope" @change="filter()">
+              <option :value="0">全部地域</option>
+              <option v-for="s in regions" :value="s.id">
+                {{ account ? s.region : s.name + " / " + s.region }}
               </option>
             </select>
             <select v-model="kind" @change="filter()">
@@ -770,7 +785,9 @@ if (mock) go("list");
           <h2>{{ vendor(s.id) }} / {{ s.name }}</h2>
           {{ s.account }} · {{ s.region }}
           <div class="chips">
-            <span v-for="a in me.permissions[s.id]">{{ a }}</span>
+            <span v-for="a in me.permissions[s.id]" :title="a">{{
+              actionNames[a] || a
+            }}</span>
           </div>
         </div>
       </section>

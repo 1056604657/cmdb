@@ -1,3 +1,14 @@
+# CMDB v0.10 管理员演示
+
+下载 [cmdb-v0.10.html](cmdb-v0.10.html) 后用 Chrome 或 Edge 打开。离线版只读。可从资产详情查看关系拓扑，在「系统管理 → 权限管理」查看模拟用户、用户组、角色与授权。
+
+![账号筛选](account10.png)
+![用户管理](users10.png)
+![角色权限](roles10.png)
+![账号授权](grants10.png)
+
+---
+
 # CMDB v0.9 离线演示
 
 [下载单文件演示](https://github.com/1056604657/cmdb/raw/refs/heads/feat/asset-atlas/docs/demo/cmdb-v0.9.html) · [验收路线](../release-0.9.md)

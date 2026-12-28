@@ -6,6 +6,18 @@ export interface Scope {
   region: string;
   demo: boolean;
 }
+export const accountKey = (s: Scope) => s.provider + "/" + s.account;
+export function accounts(scopes: Scope[]) {
+  return scopes.filter(
+    (s, i) => scopes.findIndex((x) => accountKey(x) === accountKey(s)) === i,
+  );
+}
+export function accountParams(key: string) {
+  return {
+    provider: key.split("/")[0],
+    account: key.slice(key.indexOf("/") + 1),
+  };
+}
 export interface Me {
   name: string;
   admin: boolean;
@@ -83,8 +95,15 @@ function fixture(path: string) {
     limit = Number(params.get("limit")),
     kind = params.get("kind");
   const q = params.get("q")?.toLowerCase() || "";
+  const permitted = (mock["me/permissions"] as Me).scopes.filter(
+    (s) =>
+      !params.get("account") ||
+      (s.account === params.get("account") &&
+        s.provider === params.get("provider")),
+  );
   const rows = (mock.rows as Asset[]).filter(
     (r) =>
+      permitted.some((s) => s.id === r.scope) &&
       (!scope || scope === r.scope) &&
       (!params.get("tag") ||
         (!r.missing && tags(r).includes(params.get("tag")!))) &&
@@ -108,6 +127,7 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
 ): Promise<T> {
+  if (mock && method !== "GET") throw Error("离线演示只读");
   if (mock) return fixture(path) as T;
   const r = await fetch("/api/v1/" + path, {
     method,

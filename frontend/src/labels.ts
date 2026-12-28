@@ -181,3 +181,14 @@ export const labels: Record<string, string> = {
   url: "路径",
   backend_port: "后端端口",
 };
+
+export const actionNames: Record<string, string> = {
+  "asset.read": "查看资产",
+  "relation.read": "查看关系拓扑",
+  "asset.history.read": "查看变更记录",
+  "asset.evidence.read": "查看采集来源",
+  "coverage.read": "查看采集核查",
+  "cloud.sync.run": "手动采集",
+  "cloud.sync.schedule": "管理定时采集",
+  "asset.owner.write": "修改业务归属",
+};

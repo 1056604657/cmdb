@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.9.0
+  version: 0.10.0
 servers:
 - url: /api/v1
 security:
@@ -157,7 +157,16 @@ paths:
         schema:
           type: string
       - in: query
+        name: provider
+        description: 与 account 一起使用，两个参数均为空时查询全部已授权账号
+        schema: {type: string, enum: [baidu, volcengine]}
+      - in: query
+        name: account
+        description: 云账号的非敏感标识，同一账号跨地域查询，禁止传入密钥
+        schema: {type: string}
+      - in: query
         name: scope
+        description: 按账号地域范围 ID 进一步过滤，与账号条件和权限取交集
         schema:
           type: integer
       - in: query

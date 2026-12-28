@@ -83,8 +83,8 @@ func TestPlatform(t *testing.T) {
 	if path := os.Getenv("CMDB_MOCK_OUT"); path != "" {
 		get := func(route string) M { return call("GET", route, admin, nil, 200) }
 		me := get("me/permissions")
-		me["admin"] = false
-		me["name"] = "demo"
+		me["admin"] = true
+		me["name"] = "ops"
 		var rows []any
 		for page := 1; ; page++ {
 			batch := get(fmt.Sprintf("resources?limit=100&page=%d", page))["items"].([]any)
@@ -93,7 +93,12 @@ func TestPlatform(t *testing.T) {
 				break
 			}
 		}
-		snap := M{"me/permissions": me, "runs": get("runs"), "rows": rows}
+		iam := get("iam")
+		iam["users"] = append(iam["users"].([]any), M{"ID": 2, "Name": "viewer", "Admin": false, "Disabled": false})
+		policy := iam["policy"].(M)
+		policy["Groups"] = M{"研发组": []string{"viewer"}}
+		policy["Grants"] = append(policy["Grants"].([]any), Grant{Group: "研发组", Role: "观察者", Scope: 1})
+		snap := M{"iam": iam, "me/permissions": me, "runs": get("runs"), "rows": rows}
 		for _, id := range []string{"1", "2"} {
 			path := "scopes/" + id + "/atlas"
 			snap[path] = get(path)
@@ -112,11 +117,26 @@ func TestPlatform(t *testing.T) {
 	call("POST", "iam/users", admin, M{"Name": "limited", "Password": pw}, 204)
 	token := login("limited")
 	call("GET", "iam", token, nil, 403)
+	call("PUT", "iam/policy", token, M{}, 403)
+	call("POST", "iam/users", token, M{}, 403)
+	call("GET", "iam/audit", token, nil, 403)
+	call("GET", "resources?account=demo-bce", admin, nil, 400)
 	var p Policy
 	must(db.First(&p).Error)
 	p.Grants = append(p.Grants, Grant{User: "limited", Role: "观察者", Scope: 1})
 	call("PUT", "iam/policy", admin, p, 204)
 	call("PUT", "iam/policy", admin, p, 409)
+	for path, want := range map[string]int{
+		"provider=baidu&account=demo-bce":         1,
+		"provider=volcengine&account=demo-volc":   0,
+		"provider=baidu&account=demo-bce&scope=2": 0,
+		"provider=volcengine&account=demo-bce":    0,
+	} {
+		result := call("GET", "resources?q=i-demo-01&kind=compute.instance&"+path, token, nil, 200)
+		if len(result["items"].([]any)) != want {
+			t.Fatal("account filter", path)
+		}
+	}
 	var hosts []Resource
 	must(db.Where("native=?", "i-demo-01").Order("scope").Find(&hosts).Error)
 	if len(hosts) != 2 {
@@ -379,4 +399,40 @@ func TestPlatform(t *testing.T) {
 	if limited["truncated"] != true || len(limited["items"].([]any)) != impactLimit {
 		t.Fatal("impact limit")
 	}
+
+	region := Scope{Provider: "baidu", Account: "demo-bce", Region: "gz", Name: "业务中台"}
+	must(db.Create(&region).Error)
+	must(db.Create(&Resource{ID: uuid.NewString(), Scope: region.ID, Native: "i-demo-01", Kind: "compute.instance", Key: "sample"}).Error)
+	must(db.First(&p).Error)
+	p.Grants = append(p.Grants, Grant{User: "ops", Role: "运维", Scope: region.ID})
+	call("PUT", "iam/policy", admin, p, 204)
+	for session, want := range map[string]int{admin: 2, tokens[0]: 1} {
+		result := call("GET", "resources?provider=baidu&account=demo-bce&q=i-demo-01&kind=compute.instance", session, nil, 200)
+		scopes := map[float64]bool{}
+		for _, c := range result["counts"].([]any) {
+			scopes[c.(M)["scope_id"].(float64)] = true
+		}
+		if len(result["items"].([]any)) != want || len(scopes) != want {
+			t.Fatal("cross-region account permissions", want, len(result["items"].([]any)), result["counts"])
+		}
+	}
+
+	must(bindAccount(db, region, "example-a", false))
+	same := region
+	same.Region = "bj"
+	must(bindAccount(db, same, "example-a", false))
+	otherAccount := region
+	otherAccount.Account = "other"
+	if bindAccount(db, otherAccount, "example-a", false) == nil || bindAccount(db, same, "example-b", false) == nil {
+		t.Fatal("credential binding not unique")
+	}
+	must(bindAccount(db, same, "example-b", true))
+	if checkAccount(db, region, digest("example-a")) == nil {
+		t.Fatal("old access id still accepted")
+	}
+	must(bindAccount(db, otherAccount, "example-c", false))
+	if bindAccount(db, otherAccount, "example-b", true) == nil {
+		t.Fatal("rotation used another account's key")
+	}
+	must(checkAccount(db, otherAccount, digest("example-c")))
 }

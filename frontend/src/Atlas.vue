@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from "vue";
 import { api, statusText, type Me, type Scope } from "./api";
 import { kinds, labels } from "./labels";
+import AccountSelect from "./AccountSelect.vue";
+import { accountKey } from "./api";
 import Icon from "./Icon.vue";
 type Node = {
   id: string;
@@ -35,7 +37,8 @@ type Atlas = {
 };
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ preview: [string]; graph: [string]; runs: [] }>();
-const selected = ref(0),
+const account = ref(""),
+  selected = ref(0),
   tab = ref("全局架构"),
   maps = ref<Atlas[]>([]),
   errors = ref<string[]>([]),
@@ -74,8 +77,15 @@ onMounted(async () => {
   for (const s of scopes) await load(s);
   loading.value = false;
 });
+const regions = computed(() =>
+  scopes.filter((s) => !account.value || accountKey(s) === account.value),
+);
 const visible = computed(() =>
-  maps.value.filter((m) => !selected.value || m.scope === selected.value),
+  maps.value.filter(
+    (m) =>
+      regions.value.some((s) => s.id === m.scope) &&
+      (!selected.value || m.scope === selected.value),
+  ),
 );
 const all = computed(() => visible.value.flatMap((m) => m.nodes));
 const keys = computed(() =>
@@ -214,19 +224,28 @@ const stats = computed(() => [
         >
           {{ t }}
         </button>
+        <AccountSelect
+          :scopes="scopes"
+          v-model="account"
+          @update:model-value="
+            selected = 0;
+            business = '';
+          "
+        />
         <select
           aria-label="架构范围"
           v-model="selected"
           @change="business = ''"
         >
-          <option :value="0">全部云账号与地域</option>
-          <option v-for="s in scopes" :value="s.id">{{ vendor(s.id) }}</option>
+          <option :value="0">全部地域</option>
+          <option v-for="s in regions" :value="s.id">
+            {{ account ? s.region : vendor(s.id) }}
+          </option>
         </select>
       </div>
       <div class="totals">
         <div v-for="stat in stats">
-          <small>{{ stat[0] }}</small
-          ><b>{{ stat[1] }}</b>
+          <small>{{ stat[0] }}</small><b>{{ stat[1] }}</b>
         </div>
       </div>
     </div>
@@ -266,8 +285,7 @@ const stats = computed(() => [
       <div class="heading-row">
         <Icon name="cloud" />
         <div>
-          <strong>{{ vendor(m.scope) }}</strong
-          ><small
+          <strong>{{ vendor(m.scope) }}</strong><small
             >{{ at(m.scope).account }} ·
             {{ at(m.scope).demo ? "合成数据" : "云端采集" }} ·
             {{ m.batch ? "批次 #" + m.batch : "暂无成功批次" }}</small
@@ -387,9 +405,7 @@ const stats = computed(() => [
           <p>
             成功批次调用
             {{ m.coverage.operations.filter((o) => o.stats).length }} /
-            {{
-              m.coverage.operations.length
-            }}
+            {{ m.coverage.operations.length }}
             项已接入接口。未调用可能因没有上游对象。实际账号资源总数仍需独立清单核对。
           </p>
           <details open>
@@ -421,8 +437,11 @@ const stats = computed(() => [
                 o.stats
                   ? o.stats.pages + " 页 · " + o.stats.records + " 条"
                   : "未调用"
-              }}</span
-              ><a v-if="o.url" :href="o.url" target="_blank" rel="noreferrer"
+              }}</span><a
+                v-if="o.url"
+                :href="o.url"
+                target="_blank"
+                rel="noreferrer"
                 >文档 ↗</a
               >
             </div>

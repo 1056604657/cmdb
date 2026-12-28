@@ -259,7 +259,10 @@ func mutate(c *gin.Context) {
 			if c.ShouldBindJSON(&x) != nil || tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&prior).Error != nil || x.Version != prior.Version {
 				return bad
 			}
-			for _, a := range x.Roles {
+			for name, a := range x.Roles {
+				if strings.TrimSpace(name) == "" || a == nil {
+					return bad
+				}
 				for _, v := range a {
 					if !slices.Contains(actions, v) {
 						return bad
@@ -271,7 +274,10 @@ func mutate(c *gin.Context) {
 			if tx.Model(&User{}).Pluck("name", &users).Error != nil || tx.Model(&Scope{}).Pluck("id", &ids).Error != nil {
 				return bad
 			}
-			for _, members := range x.Groups {
+			for name, members := range x.Groups {
+				if strings.TrimSpace(name) == "" || members == nil {
+					return bad
+				}
 				for _, u := range members {
 					if !slices.Contains(users, u) {
 						return bad

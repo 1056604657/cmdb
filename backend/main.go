@@ -99,11 +99,19 @@ func list(c *gin.Context) {
 		return
 	}
 	q := db.Model(&Resource{}).Where("scope IN ?", who(c).scopes("asset.read"))
+	provider, account := c.Query("provider"), c.Query("account")
+	if account != "" || provider != "" {
+		if account == "" || provider != "baidu" && provider != "volcengine" {
+			fail(c, 400)
+			return
+		}
+		q = q.Where("scope IN (?)", db.Model(&Scope{}).Select("id").Where("provider=? AND account=?", provider, account))
+	}
 	if scope != 0 {
 		q = q.Where("scope=?", scope)
 	}
 	if t := strings.TrimSpace(c.Query("q")); t != "" {
-		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || fields::text),lower(?))>0 OR id IN (SELECT resource FROM assignments WHERE strpos(lower(service || ' ' || team || ' ' || owner),lower(?))>0)", t, t)
+		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || coalesce(fields::text,'')),lower(?))>0 OR id IN (SELECT resource FROM assignments WHERE strpos(lower(service || ' ' || team || ' ' || owner),lower(?))>0)", t, t)
 	}
 	if k, v, ok := strings.Cut(c.Query("tag"), "="); ok && k != "" {
 		q = q.Where("missing=0 AND jsonb_extract_path_text(fields,'tags',?)=?", k, v)
@@ -195,16 +203,16 @@ func main() {
 		switch os.Args[1] {
 		case "init":
 			must(bootstrap(db))
-		case "collect", "worker":
+		case "collect", "worker", "rotate-key":
 			if len(os.Args) != 3 {
-				log.Fatal("collect scope_id")
+				log.Fatal("collect|worker|rotate-key scope_id")
 			}
-			s, fetch, err := liveWorker(db, os.Args[2])
+			s, fetch, err := liveWorker(db, os.Args[2], os.Args[1] == "rotate-key")
 			must(err)
 			if os.Args[1] == "worker" {
-				poll([]Scope{s}, func(Scope) collector.Fetch { return fetch })
-			} else {
-				_, err = syncScope(db, s, fetch, "worker")
+				poll([]Scope{s}, fetch)
+			} else if os.Args[1] == "collect" {
+				_, err = syncScope(db, s, fetch(s), "worker")
 				must(err)
 			}
 		default:

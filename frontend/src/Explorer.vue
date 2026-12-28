@@ -10,6 +10,8 @@ import {
   type Step,
 } from "./api";
 import { labels, kinds } from "./labels";
+import AccountSelect from "./AccountSelect.vue";
+import { accountParams } from "./api";
 import Icon from "./Icon.vue";
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ navigate: [string, string] }>();
@@ -31,6 +33,7 @@ const modal = ref<HTMLDialogElement>(),
   body = ref<HTMLDivElement>(),
   input = ref<HTMLInputElement>();
 const mode = ref<Mode>("search"),
+  account = ref(""),
   query = ref(""),
   page = ref(1),
   total = ref(0),
@@ -111,7 +114,7 @@ onUnmounted(() => {
   clear();
   window.removeEventListener("keydown", shortcut);
 });
-watch(query, () => {
+watch([query, account], () => {
   if (mode.value !== "search") return;
   clear();
   rows.value = [];
@@ -129,6 +132,7 @@ async function find(n: number) {
   const version = request;
   loading.value = true;
   const params = new URLSearchParams({
+    ...accountParams(account.value),
     page: String(n),
     limit: "10",
     [term.indexOf("=") > 0 ? "tag" : "q"]: term,
@@ -281,6 +285,12 @@ defineExpose({ preview, close });
         />
         <button class="primary">搜索</button>
       </form>
+      <AccountSelect
+        style="margin: 0 20px 12px"
+        v-if="mode === 'search'"
+        v-model="account"
+        :scopes="me.scopes"
+      />
       <div v-if="focus" class="identity">
         <small
           >{{
@@ -315,7 +325,7 @@ defineExpose({ preview, close });
         <template v-else-if="mode === 'search'">
           <div v-if="!query.trim()" class="hint">
             <Icon name="search" />
-            <h2>搜索所有已授权的云账号</h2>
+            <h2>搜索授权范围内的资产</h2>
             <p>输入名称、地址或 ID 查找资产。使用键值对精确匹配标签。</p>
             <code>env=prod</code>
           </div>

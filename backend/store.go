@@ -21,6 +21,37 @@ type Scope struct {
 	Name     string `json:"name"`
 	Demo     bool   `json:"demo"`
 }
+
+// One logical account spans regions. The secret and raw access ID stay outside PostgreSQL.
+type AccountBinding struct {
+	Provider     string `gorm:"primaryKey;uniqueIndex:provider_access"`
+	Account      string `gorm:"primaryKey"`
+	AccessDigest string `gorm:"uniqueIndex:provider_access;not null"`
+}
+
+func bindAccount(db *gorm.DB, s Scope, access string, rotate bool) error {
+	if access == "" || s.Account == "" || s.Provider == "" || s.Demo {
+		return errors.New("invalid live account")
+	}
+	binding := AccountBinding{Provider: s.Provider, Account: s.Account, AccessDigest: digest(access)}
+	onConflict := clause.OnConflict{DoNothing: true}
+	if rotate {
+		onConflict = clause.OnConflict{Columns: []clause.Column{{Name: "provider"}, {Name: "account"}}, DoUpdates: clause.AssignmentColumns([]string{"access_digest"})}
+	}
+	if err := db.Clauses(onConflict).Create(&binding).Error; err != nil {
+		return errors.New("cannot bind cloud account")
+	}
+	return checkAccount(db, s, binding.AccessDigest)
+}
+
+func checkAccount(db *gorm.DB, s Scope, fingerprint string) error {
+	var n int64
+	if err := db.Model(&AccountBinding{}).Where("provider=? AND account=? AND access_digest=?", s.Provider, s.Account, fingerprint).Count(&n).Error; err != nil || n != 1 {
+		return errors.New("credential and account binding mismatch")
+	}
+	return nil
+}
+
 type Resource struct {
 	ID         string           `json:"id" gorm:"primaryKey"`
 	Scope      uint             `json:"scope" gorm:"uniqueIndex:identity;index"`
@@ -69,7 +100,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS active_run ON runs(scope) WHERE status IN ('running','queued')").Error; err != nil {
@@ -267,7 +298,7 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 	}
 	return nil
 }
-func liveWorker(db *gorm.DB, id string) (Scope, collector.Fetch, error) {
+func liveWorker(db *gorm.DB, id string, rotate bool) (Scope, func(Scope) collector.Fetch, error) {
 	var s Scope
 	if e := db.Where("demo=false AND id=?", id).First(&s).Error; e != nil {
 		return s, nil, e
@@ -276,5 +307,14 @@ func liveWorker(db *gorm.DB, id string) (Scope, collector.Fetch, error) {
 	if os.Getenv("WORKER_SCOPE") != s.Provider+"/"+s.Account+"/"+s.Region || w.Access == "" || w.Secret == "" {
 		return s, nil, errors.New("worker scope or credentials unavailable")
 	}
-	return s, w.Fetch, nil
+	if err := bindAccount(db, s, w.Access, rotate); err != nil {
+		return s, nil, err
+	}
+	// Recheck once per batch so a worker left running after rotation fails closed.
+	return s, func(Scope) collector.Fetch {
+		if err := checkAccount(db, s, digest(w.Access)); err != nil {
+			return func(string, collector.M) (collector.M, error) { return nil, err }
+		}
+		return w.Fetch
+	}, nil
 }
