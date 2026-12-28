@@ -29,11 +29,22 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	}
 	q := url.Values{}
 	if op.Provider == "baidu" {
-		host := map[string]string{"BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service] + "." + w.Region + ".baidubce.com"
+		prefix := map[string]string{"RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
+		if prefix == "" {
+			return nil, bad
+		}
+		host := prefix + "." + w.Region + ".baidubce.com"
+		if op.Service == "DNS" {
+			host = "dns.baidubce.com"
+		}
 		path, _, _ := strings.Cut(strings.TrimPrefix(op.Operation, "GET "), "?")
 		for _, m := range arg.FindAllStringSubmatch(path, -1) {
 			v := str(p[m[1]])
-			if !safe.MatchString(v) {
+			if m[1] == "zoneName" {
+				if !validZone(v) {
+					return nil, bad
+				}
+			} else if !safe.MatchString(v) {
 				return nil, bad
 			}
 			path = strings.ReplaceAll(path, m[0], v)
@@ -58,15 +69,18 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		}
 		return req, nil
 	}
-	host := op.Service + "." + w.Region + ".volcengineapi.com"
+	host := strings.ReplaceAll(op.Service, "_", "-") + "." + w.Region + ".volcengineapi.com"
 	if op.Service == "storage_ebs" {
 		host = "open.volcengineapi.com"
+	}
+	if op.Service == "dns" {
+		host = "dns.volcengineapi.com"
 	}
 	q.Set("Action", op.Operation)
 	q.Set("Version", op.Version)
 	method := "GET"
 	var body []byte
-	if source == "vdisk" || op.Service == "vke" {
+	if source == "vdisk" || op.Service == "vke" || op.Product != "" {
 		method = "POST"
 		body, _ = json.Marshal(p)
 	} else {

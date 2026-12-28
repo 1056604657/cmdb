@@ -538,6 +538,71 @@
     "url": "https://cloud.baidu.com/doc/BLB/s/Umrlvoucx",
     "version": "v1"
   },
+  "brds": {
+    "array": true,
+    "fields": {},
+    "label": "RDS 实例清单",
+    "operation": "GET /v1/instance",
+    "paging": "marker/maxKeys",
+    "product": "rds",
+    "provider": "baidu",
+    "root": "instances",
+    "service": "RDS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/rds/rds.go",
+    "version": "v1"
+  },
+  "brdsdetail": {
+    "array": false,
+    "fields": {},
+    "label": "RDS 实例详情",
+    "operation": "GET /v1/instance/{instanceId}",
+    "paging": "single",
+    "product": "rds",
+    "provider": "baidu",
+    "root": "",
+    "service": "RDS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/rds/rds.go",
+    "version": "v1"
+  },
+  "brecords": {
+    "array": true,
+    "fields": {},
+    "label": "公网 DNS 解析记录",
+    "operation": "GET /v1/dns/zone/{zoneName}/record",
+    "paging": "marker/maxKeys",
+    "product": "dns",
+    "provider": "baidu",
+    "root": "records",
+    "service": "DNS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/dns/dns.go",
+    "version": "v1"
+  },
+  "bredis": {
+    "array": true,
+    "fields": {},
+    "label": "Redis 实例清单",
+    "operation": "GET /v2/instance",
+    "paging": "marker/maxKeys",
+    "product": "redis",
+    "provider": "baidu",
+    "root": "instances",
+    "service": "SCS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/scs/scs.go",
+    "version": "v2"
+  },
+  "bredisdetail": {
+    "array": false,
+    "fields": {},
+    "label": "Redis 实例详情",
+    "operation": "GET /v2/instance/{instanceId}",
+    "paging": "single",
+    "product": "redis",
+    "provider": "baidu",
+    "root": "",
+    "service": "SCS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/scs/scs.go",
+    "version": "v2"
+  },
   "broute": {
     "array": true,
     "fields": {},
@@ -700,6 +765,19 @@
     "root": "vpcs",
     "service": "VPC",
     "url": "https://cloud.baidu.com/doc/VPC/s/wjwvyub23",
+    "version": "v1"
+  },
+  "bzones": {
+    "array": true,
+    "fields": {},
+    "label": "公网 DNS 域名清单",
+    "operation": "GET /v1/dns/zone",
+    "paging": "marker/maxKeys",
+    "product": "dns",
+    "provider": "baidu",
+    "root": "zones",
+    "service": "DNS",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/dns/dns.go",
     "version": "v1"
   },
   "vacl": {
@@ -1221,6 +1299,32 @@
     "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-server-group-attributes-viewing-the-server-group-details?lang=zh",
     "version": "2020-04-01"
   },
+  "vpg": {
+    "array": true,
+    "fields": {},
+    "label": "PostgreSQL 实例清单",
+    "operation": "DescribeDBInstances",
+    "paging": "PageNumber/PageSize",
+    "product": "postgres",
+    "provider": "volcengine",
+    "root": "Result.Instances",
+    "service": "rds_postgresql",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/rdspostgresql/api_describe_db_instances.go",
+    "version": "2022-01-01"
+  },
+  "vpgdetail": {
+    "array": false,
+    "fields": {},
+    "label": "PostgreSQL 实例详情",
+    "operation": "DescribeDBInstanceDetail",
+    "paging": "single",
+    "product": "postgres",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "rds_postgresql",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/rdspostgresql/api_describe_db_instance_detail.go",
+    "version": "2022-01-01"
+  },
   "vpool": {
     "array": true,
     "fields": {
@@ -1241,6 +1345,71 @@
     "service": "vke",
     "url": "https://docs.volcengine.com/docs/vke/listnodepools?lang=zh",
     "version": "2022-05-12"
+  },
+  "vrds": {
+    "array": true,
+    "fields": {},
+    "label": "MySQL 实例清单",
+    "operation": "DescribeDBInstances",
+    "paging": "PageNumber/PageSize",
+    "product": "rds",
+    "provider": "volcengine",
+    "root": "Result.Instances",
+    "service": "rds_mysql",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/rdsmysqlv2/api_describe_db_instances.go",
+    "version": "2022-01-01"
+  },
+  "vrdsdetail": {
+    "array": false,
+    "fields": {},
+    "label": "MySQL 实例详情",
+    "operation": "DescribeDBInstanceDetail",
+    "paging": "single",
+    "product": "rds",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "rds_mysql",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/rdsmysqlv2/api_describe_db_instance_detail.go",
+    "version": "2022-01-01"
+  },
+  "vrecords": {
+    "array": true,
+    "fields": {},
+    "label": "公网 DNS 解析记录",
+    "operation": "ListRecords",
+    "paging": "PageNumber/PageSize",
+    "product": "dns",
+    "provider": "volcengine",
+    "root": "Result.Records",
+    "service": "dns",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/dns/api_list_records.go",
+    "version": "2018-08-01"
+  },
+  "vredis": {
+    "array": true,
+    "fields": {},
+    "label": "Redis 实例清单",
+    "operation": "DescribeDBInstances",
+    "paging": "PageNumber/PageSize",
+    "product": "redis",
+    "provider": "volcengine",
+    "root": "Result.Instances",
+    "service": "redis",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/redis/api_describe_db_instances.go",
+    "version": "2020-12-07"
+  },
+  "vredisdetail": {
+    "array": false,
+    "fields": {},
+    "label": "Redis 实例详情",
+    "operation": "DescribeDBInstanceDetail",
+    "paging": "single",
+    "product": "redis",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "redis",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/redis/api_describe_db_instance_detail.go",
+    "version": "2020-12-07"
   },
   "vroutes": {
     "array": true,
@@ -1395,5 +1564,18 @@
     "service": "vpc",
     "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-vpcs-queryinga-vpc-list?lang=zh",
     "version": "2020-04-01"
+  },
+  "vzones": {
+    "array": true,
+    "fields": {},
+    "label": "公网 DNS 域名清单",
+    "operation": "ListZones",
+    "paging": "PageNumber/PageSize",
+    "product": "dns",
+    "provider": "volcengine",
+    "root": "Result.Zones",
+    "service": "dns",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/dns/api_list_zones.go",
+    "version": "2018-08-01"
   }
 }

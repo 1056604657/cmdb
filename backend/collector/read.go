@@ -14,9 +14,9 @@ var files embed.FS
 
 type M = map[string]any
 type Operation struct {
-	Provider, Root, Paging, Service, Operation, Version, Label, URL string
-	Array                                                           bool
-	Fields                                                          map[string]map[string]string
+	Provider, Root, Paging, Service, Operation, Version, Label, URL, Product string
+	Array                                                                    bool
+	Fields                                                                   map[string]map[string]string
 }
 
 var Ops map[string]Operation
@@ -82,7 +82,15 @@ func check(ok bool) {
 		panic(invalid("响应字段、关联标识或分页不完整"))
 	}
 }
-func Collect(provider string, fetch Fetch) (assets map[string]*Asset, counts map[string]M, err error) {
+func Collect(provider string, fetch Fetch) (map[string]*Asset, map[string]M, error) {
+	selected := "rds,redis,dns"
+	if provider == "volcengine" {
+		selected += ",postgres"
+	}
+	return CollectSelected(provider, fetch, selected)
+}
+
+func CollectSelected(provider string, fetch Fetch, selected string) (assets map[string]*Asset, counts map[string]M, err error) {
 	r := reader{provider: provider, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}}
 	defer func() {
 		if x := recover(); x != nil {
@@ -95,7 +103,19 @@ func Collect(provider string, fetch Fetch) (assets map[string]*Asset, counts map
 		}
 	}()
 	check(provider == "baidu" || provider == "volcengine")
+	products := map[string]bool{}
+	for _, v := range strings.Split(selected, ",") {
+		k := strings.TrimSpace(v)
+		if k == "" {
+			continue
+		}
+		if k != "rds" && k != "redis" && k != "dns" && !(k == "postgres" && provider == "volcengine") {
+			panic(invalid("WORKER_PRODUCTS 产品名无效"))
+		}
+		products[k] = true
+	}
 	r.inventory()
+	r.managed(products)
 	return r.items, r.counts, nil
 }
 func obj(v any) M       { m, ok := v.(M); check(ok && m != nil); return m }
@@ -206,8 +226,18 @@ func (r *reader) rows(s string, args ...M) []M {
 				n, num = "totalCount", "pageNo"
 			}
 			info := obj(d[root])
+			if s == "vrds" || s == "vpg" || s == "vzones" {
+				n = "Total"
+			}
+			if s == "vredis" {
+				n = "TotalInstancesNum"
+			}
+			// Database and cache responses include totals without echoing the page number.
+			if info[num] == nil && (s == "vrds" || s == "vpg" || s == "vredis") {
+				num = ""
+			}
 			count, ok := info[n].(float64)
-			check(ok && count == float64(int(count)) && info[num] == float64(page) && int(count) >= len(items) && (total < 0 || total == int(count)))
+			check(ok && count == float64(int(count)) && (num == "" || info[num] == float64(page)) && int(count) >= len(items) && (total < 0 || total == int(count)))
 			total = int(count)
 			if total == len(items) {
 				return items

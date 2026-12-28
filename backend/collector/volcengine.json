@@ -1037,6 +1037,89 @@
       ]
     }
   },
+  "vpg": {
+    "Result": {
+      "Instances": [
+        {
+          "DBEngineVersion": "15",
+          "InstanceId": "db-orders-1",
+          "InstanceName": "cn-orders-postgres",
+          "InstanceStatus": "Running",
+          "NodeNumber": 2,
+          "ProjectName": "data",
+          "StorageSpace": 200,
+          "SubnetId": "subnet-app",
+          "Tags": [
+            {
+              "Key": "service",
+              "Value": "orders"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        }
+      ],
+      "Total": 1
+    }
+  },
+  "vpgdetail": {
+    "Result": {
+      "BasicInfo": {
+        "DBEngineVersion": "15",
+        "InstanceId": "db-orders-1",
+        "InstanceName": "cn-orders-postgres",
+        "InstanceStatus": "Running",
+        "InstanceTag": [
+          {
+            "Key": "service",
+            "Value": "orders"
+          }
+        ],
+        "Memory": 16,
+        "NodeNumber": 2,
+        "ProjectName": "data",
+        "StorageSpace": 200,
+        "SubnetId": "subnet-app",
+        "VCPU": 4,
+        "VpcID": "vpc-core",
+        "ZoneId": "cn-beijing-a"
+      },
+      "ChargeDetail": {
+        "ChargeType": "PrePaid"
+      },
+      "Endpoints": [
+        {
+          "Address": [
+            {
+              "Domain": "orders.postgres.example.net",
+              "IPAddress": "10.20.1.86",
+              "NetworkType": "Private",
+              "Port": "5432",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "EndpointId": "endpoint-01",
+          "EndpointName": "postgres-primary",
+          "EndpointType": "Primary",
+          "ReadWriteMode": "ReadWrite"
+        }
+      ],
+      "Nodes": [
+        {
+          "NodeId": "postgres-node-Primary",
+          "NodeStatus": "Running",
+          "NodeType": "Primary",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "NodeId": "postgres-node-Secondary",
+          "NodeStatus": "Running",
+          "NodeType": "Secondary",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
   "vpool": {
     "Result": {
       "Items": [
@@ -1052,6 +1135,183 @@
       "PageNumber": 1,
       "PageSize": 50,
       "TotalCount": 1
+    }
+  },
+  "vrds": {
+    "Result": {
+      "Instances": [
+        {
+          "DBEngineVersion": "8.0",
+          "InstanceId": "db-orders-1",
+          "InstanceName": "cn-orders-mysql",
+          "InstanceStatus": "Running",
+          "NodeNumber": 2,
+          "ProjectName": "data",
+          "StorageSpace": 200,
+          "SubnetId": "subnet-app",
+          "Tags": [
+            {
+              "Key": "service",
+              "Value": "orders"
+            }
+          ],
+          "VpcId": "vpc-core",
+          "ZoneId": "cn-beijing-a"
+        }
+      ],
+      "Total": 1
+    }
+  },
+  "vrdsdetail": {
+    "Result": {
+      "BasicInfo": {
+        "DBEngineVersion": "8.0",
+        "EngineType": "MySQL",
+        "InstanceId": "db-orders-1",
+        "InstanceName": "cn-orders-mysql",
+        "InstanceStatus": "Running",
+        "Memory": 16,
+        "NodeNumber": 2,
+        "ProjectName": "data",
+        "StorageSpace": 200,
+        "SubnetId": "subnet-app",
+        "Tags": [
+          {
+            "Key": "service",
+            "Value": "orders"
+          }
+        ],
+        "VCPU": 4,
+        "VpcId": "vpc-core",
+        "ZoneId": "cn-beijing-a"
+      },
+      "ChargeDetail": {
+        "ChargeType": "PrePaid"
+      },
+      "Endpoints": [
+        {
+          "Addresses": [
+            {
+              "Domain": "orders.mysql.example.net",
+              "IPAddress": "10.20.1.84",
+              "NetworkType": "Private",
+              "Port": "3306",
+              "SubnetId": "subnet-app"
+            }
+          ],
+          "EndpointId": "endpoint-01",
+          "EndpointName": "mysql-primary",
+          "EndpointType": "Primary",
+          "ReadWriteMode": "ReadWrite"
+        }
+      ],
+      "Nodes": [
+        {
+          "NodeId": "mysql-node-Primary",
+          "NodeStatus": "Running",
+          "NodeType": "Primary",
+          "ZoneId": "cn-beijing-a"
+        },
+        {
+          "NodeId": "mysql-node-Secondary",
+          "NodeStatus": "Running",
+          "NodeType": "Secondary",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vrecords": {
+    "Result": {
+      "PageNumber": 1,
+      "Records": [
+        {
+          "Enable": true,
+          "Host": "api",
+          "RecordID": "r-api",
+          "TTL": 300,
+          "Type": "A",
+          "Value": "198.51.100.20"
+        },
+        {
+          "Enable": true,
+          "Host": "db",
+          "RecordID": "r-db",
+          "TTL": 60,
+          "Type": "CNAME",
+          "Value": "orders.mysql.example.net."
+        },
+        {
+          "Enable": true,
+          "Host": "cache",
+          "RecordID": "r-cache",
+          "TTL": 60,
+          "Type": "CNAME",
+          "Value": "orders.redis.example.net."
+        }
+      ],
+      "TotalCount": 3
+    }
+  },
+  "vredis": {
+    "Result": {
+      "Instances": [
+        {
+          "Capacity": {
+            "Total": 8192,
+            "Used": 1536
+          },
+          "EngineVersion": "7.0",
+          "InstanceId": "cache-orders-1",
+          "InstanceName": "cn-orders-redis",
+          "NodeNumber": 4,
+          "ProjectName": "data",
+          "ShardNumber": 2,
+          "Status": "Running",
+          "SubnetId": "subnet-app",
+          "Tags": [
+            {
+              "Key": "service",
+              "Value": "orders"
+            }
+          ],
+          "VpcId": "vpc-core"
+        }
+      ],
+      "TotalInstancesNum": 1
+    }
+  },
+  "vredisdetail": {
+    "Result": {
+      "Capacity": {
+        "Total": 8192,
+        "Used": 1536
+      },
+      "EngineVersion": "7.0",
+      "InstanceId": "cache-orders-1",
+      "InstanceName": "cn-orders-redis",
+      "MaxConnections": 10000,
+      "MultiAZ": true,
+      "NodeNumber": 4,
+      "ProjectName": "data",
+      "ShardNumber": 2,
+      "Status": "Running",
+      "SubnetId": "subnet-app",
+      "Tags": [
+        {
+          "Key": "service",
+          "Value": "orders"
+        }
+      ],
+      "VisitAddrs": [
+        {
+          "AddrType": "Private",
+          "Address": "orders.redis.example.net",
+          "Port": "6379",
+          "VIP": "10.20.1.85"
+        }
+      ],
+      "VpcId": "vpc-core"
     }
   },
   "vroutes": {
@@ -1205,6 +1465,19 @@
           "IsDefault": false,
           "VpcId": "vpc-core",
           "VpcName": "data-network"
+        }
+      ]
+    }
+  },
+  "vzones": {
+    "Result": {
+      "PageNumber": 1,
+      "Total": 1,
+      "Zones": [
+        {
+          "RecordCount": 3,
+          "ZID": 9001,
+          "ZoneName": "example.org"
         }
       ]
     }

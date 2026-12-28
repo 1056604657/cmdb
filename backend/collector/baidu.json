@@ -939,6 +939,226 @@
       }
     ]
   },
+  "brds": {
+    "instances": [
+      {
+        "allocatedMemoryInGB": 16,
+        "allocatedStorageInGB": 200,
+        "category": "HA",
+        "characterSetName": "utf8mb4",
+        "cpuCount": 4,
+        "engine": "MySQL",
+        "engineVersion": "8.0",
+        "instanceClass": "rds.mysql.example",
+        "instanceCreateTime": "2026-02-12T00:00:00Z",
+        "instanceId": "db-orders-1",
+        "instanceName": "bj-orders-mysql",
+        "instanceStatus": "Running",
+        "paymentTiming": "Prepaid",
+        "subnets": [
+          {
+            "subnetId": "subnet-app"
+          }
+        ],
+        "tags": [
+          {
+            "tagKey": "service",
+            "tagValue": "orders"
+          }
+        ],
+        "vpcId": "vpc-core",
+        "zoneNames": [
+          "cn-bj-a"
+        ]
+      }
+    ],
+    "isTruncated": false
+  },
+  "brdsdetail": {
+    "allocatedMemoryInGB": 16,
+    "allocatedStorageInGB": 200,
+    "backupPolicy": {
+      "backupDays": "1,3,5",
+      "backupTime": "02:00",
+      "expireInDays": 7
+    },
+    "category": "HA",
+    "characterSetName": "utf8mb4",
+    "cpuCount": 4,
+    "endpoint": {
+      "address": "orders.db.example.net",
+      "port": 3306,
+      "vnetIp": "10.20.1.81"
+    },
+    "engine": "MySQL",
+    "engineVersion": "8.0",
+    "instanceClass": "rds.mysql.example",
+    "instanceCreateTime": "2026-02-12T00:00:00Z",
+    "instanceId": "db-orders-1",
+    "instanceName": "bj-orders-mysql",
+    "instanceStatus": "Running",
+    "nodeAmount": 2,
+    "paymentTiming": "Prepaid",
+    "publicAccessStatus": "Disabled",
+    "subnets": [
+      {
+        "subnetId": "subnet-app"
+      }
+    ],
+    "tags": [
+      {
+        "tagKey": "service",
+        "tagValue": "orders"
+      }
+    ],
+    "topology": {
+      "master": [
+        "mysql-01"
+      ],
+      "readReplica": [
+        "mysql-02"
+      ]
+    },
+    "vpcId": "vpc-core",
+    "zoneNames": [
+      "cn-bj-a"
+    ]
+  },
+  "brecords": {
+    "isTruncated": false,
+    "records": [
+      {
+        "id": "r-api",
+        "line": "default",
+        "rr": "api",
+        "status": "RUNNING",
+        "ttl": 300,
+        "type": "A",
+        "value": "192.0.2.20"
+      },
+      {
+        "id": "r-db",
+        "line": "default",
+        "rr": "db",
+        "status": "RUNNING",
+        "ttl": 60,
+        "type": "CNAME",
+        "value": "orders.db.example.net."
+      },
+      {
+        "id": "r-cache",
+        "line": "default",
+        "rr": "cache",
+        "status": "RUNNING",
+        "ttl": 60,
+        "type": "CNAME",
+        "value": "orders.cache.example.net."
+      }
+    ]
+  },
+  "bredis": {
+    "instances": [
+      {
+        "capacity": 8,
+        "clusterType": "cluster",
+        "engine": "Redis",
+        "engineVersion": "7.0",
+        "instanceCreateTime": "2026-02-12T00:00:00Z",
+        "instanceId": "cache-orders-1",
+        "instanceName": "bj-orders-redis",
+        "instanceStatus": "Running",
+        "paymentTiming": "Prepaid",
+        "replicationNum": 2,
+        "shardNum": 2,
+        "subnets": [
+          {
+            "subnetId": "subnet-app"
+          }
+        ],
+        "tags": [
+          {
+            "tagKey": "service",
+            "tagValue": "orders"
+          }
+        ],
+        "vpcId": "vpc-core",
+        "zoneNames": [
+          "cn-bj-a"
+        ]
+      }
+    ],
+    "isTruncated": false
+  },
+  "bredisdetail": {
+    "capacity": 8,
+    "clusterType": "cluster",
+    "domain": "orders.cache.example.net",
+    "engine": "Redis",
+    "engineVersion": "7.0",
+    "instanceCreateTime": "2026-02-12T00:00:00Z",
+    "instanceId": "cache-orders-1",
+    "instanceName": "bj-orders-redis",
+    "instanceStatus": "Running",
+    "paymentTiming": "Prepaid",
+    "port": 6379,
+    "redisList": [
+      {
+        "availabilityZone": "cn-bj-a",
+        "isReadOnly": 0,
+        "nodeShowId": "orders-node-1",
+        "shardId": 0,
+        "status": 1,
+        "subnetId": "subnet-app",
+        "uuid": "n-1"
+      },
+      {
+        "availabilityZone": "cn-bj-a",
+        "isReadOnly": 1,
+        "nodeShowId": "orders-node-2",
+        "shardId": 0,
+        "status": 1,
+        "subnetId": "subnet-app",
+        "uuid": "n-2"
+      },
+      {
+        "availabilityZone": "cn-bj-a",
+        "isReadOnly": 0,
+        "nodeShowId": "orders-node-3",
+        "shardId": 1,
+        "status": 1,
+        "subnetId": "subnet-app",
+        "uuid": "n-3"
+      },
+      {
+        "availabilityZone": "cn-bj-a",
+        "isReadOnly": 1,
+        "nodeShowId": "orders-node-4",
+        "shardId": 1,
+        "status": 1,
+        "subnetId": "subnet-app",
+        "uuid": "n-4"
+      }
+    ],
+    "replicationNum": 2,
+    "shardNum": 2,
+    "subnets": [
+      {
+        "subnetId": "subnet-app"
+      }
+    ],
+    "tags": [
+      {
+        "tagKey": "service",
+        "tagValue": "orders"
+      }
+    ],
+    "usedCapacity": 2.1,
+    "vnetIp": "10.20.1.82",
+    "vpcId": "vpc-core",
+    "zoneNames": [
+      "cn-bj-a"
+    ]
+  },
   "broute": {
     "isTruncated": false,
     "routeRules": [
@@ -1124,6 +1344,16 @@
         "isDefault": false,
         "name": "core-network",
         "vpcId": "vpc-core"
+      }
+    ]
+  },
+  "bzones": {
+    "isTruncated": false,
+    "zones": [
+      {
+        "id": "zone-bj",
+        "name": "example.com",
+        "status": "RUNNING"
       }
     ]
   }
