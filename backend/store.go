@@ -53,21 +53,22 @@ func checkAccount(db *gorm.DB, s Scope, fingerprint string) error {
 }
 
 type Resource struct {
-	ID         string           `json:"id" gorm:"primaryKey"`
-	Scope      uint             `json:"scope" gorm:"uniqueIndex:identity;index"`
-	Key        string           `json:"-" gorm:"uniqueIndex:identity"`
-	Kind       string           `json:"kind" gorm:"index"`
-	Native     string           `json:"native_id"`
-	Name       string           `json:"name"`
-	Product    string           `json:"product"`
-	Missing    int              `json:"missing"`
-	Batch      uint             `json:"batch"`
-	Fields     M                `json:"fields" gorm:"serializer:json;type:jsonb"`
-	Meta       map[string]M     `json:"field_meta,omitempty" gorm:"-"`
-	Sources    map[string]M     `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
-	Unresolved []collector.Link `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
-	Paths      []Path           `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`
-	Summary    []M              `json:"summary,omitempty" gorm:"serializer:json;type:jsonb"`
+	Profiles   map[string]Profile `json:"profiles,omitempty" gorm:"-"`
+	ID         string             `json:"id" gorm:"primaryKey"`
+	Scope      uint               `json:"scope" gorm:"uniqueIndex:identity;index"`
+	Key        string             `json:"-" gorm:"uniqueIndex:identity"`
+	Kind       string             `json:"kind" gorm:"index"`
+	Native     string             `json:"native_id"`
+	Name       string             `json:"name"`
+	Product    string             `json:"product"`
+	Missing    int                `json:"missing"`
+	Batch      uint               `json:"batch"`
+	Fields     M                  `json:"fields" gorm:"serializer:json;type:jsonb"`
+	Meta       map[string]M       `json:"field_meta,omitempty" gorm:"-"`
+	Sources    map[string]M       `json:"sources,omitempty" gorm:"serializer:json;type:jsonb"`
+	Unresolved []collector.Link   `json:"unresolved,omitempty" gorm:"serializer:json;type:jsonb"`
+	Paths      []Path             `json:"paths,omitempty" gorm:"serializer:json;type:jsonb"`
+	Summary    []M                `json:"summary,omitempty" gorm:"serializer:json;type:jsonb"`
 }
 type Edge struct {
 	Scope    uint   `gorm:"index"`

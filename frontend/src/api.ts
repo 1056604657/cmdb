@@ -31,7 +31,13 @@ export interface Node {
   kind: string;
   native_id: string;
 }
+export interface Profile extends Omit<Node, "scope"> {
+  fields: Record<string, unknown>;
+  product: string;
+  units?: Record<string, string>;
+}
 export interface Asset extends Node {
+  profiles?: Record<string, Profile>;
   paths?: Route[];
   summary?: {
     title: string;

@@ -9,17 +9,18 @@ import {
   type Me,
   type Asset,
   type Edge,
+  type Profile,
   type Count,
   type Run,
 } from "./api";
-import { kinds, labels, actionNames } from "./labels";
+import { kinds, actionNames } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
 import SyncPanel from "./SyncPanel.vue";
 import Explorer from "./Explorer.vue";
 const explorer = ref<InstanceType<typeof Explorer>>();
 import Atlas from "./Atlas.vue";
-import Assignment from "./Assignment.vue";
+import AssetDetail from "./AssetDetail.vue";
 import AccountSelect from "./AccountSelect.vue";
 import { accounts, accountKey, accountParams } from "./api";
 import Admin from "./Admin.vue";
@@ -154,9 +155,16 @@ async function list() {
   rows.value = res.items || [];
 }
 async function links(id: string, offset = 0) {
-  const res = await api<{ items: Edge[]; more: boolean }>(
-    "resources/" + id + "/relations?offset=" + offset,
-  );
+  const res = await api<{
+    items: Edge[];
+    more: boolean;
+    profiles?: Record<string, Profile>;
+    batch: number;
+  }>("resources/" + id + "/relations?offset=" + offset);
+  if (asset.value?.id !== id) return;
+  if (res.batch !== asset.value.batch)
+    throw Error("采集批次已变化，请刷新详情");
+  asset.value.profiles = { ...asset.value.profiles, ...res.profiles };
   edges.value = offset
     ? [...edges.value, ...(res.items || [])]
     : res.items || [];
@@ -191,9 +199,7 @@ async function load(section: string, id = "") {
 }
 const category = ref("");
 const atlasKey = ref(0);
-const candidates = computed(
-  () => asset.value?.paths?.filter((p) => p.title.endsWith("NAT 候选")) || [],
-);
+
 const sessionKey = String(Math.random());
 type LocationState = {
   key: string;
@@ -273,6 +279,10 @@ function backTo(i: number) {
   remember();
   window.history.go(i - trail.value.length);
 }
+function moreEdges() {
+  const id = asset.value?.id;
+  if (id) run(() => links(id, edges.value.length));
+}
 function filter(p = 1) {
   page.value = p;
   go("list");
@@ -325,7 +335,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.11</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.12</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -403,8 +413,10 @@ if (mock) go("list");
         <div>
           <h1>{{ title }}</h1>
           <p v-if="asset">
-            {{ vendor(asset.scope) }} / {{ at(asset.scope)?.name }} ·
-            {{ asset.product }} · {{ asset.native_id }}
+            {{ vendor(asset.scope) }} / {{ at(asset.scope)?.name }} ({{
+              at(asset.scope)?.account
+            }}) · {{ at(asset.scope)?.region }} · {{ asset.product }} ·
+            {{ asset.native_id }}
           </p>
         </div>
         <div class="row">
@@ -466,116 +478,21 @@ if (mock) go("list");
               <p v-for="(v, k) in h.Diff">{{ k }} · {{ v }}</p>
             </div>
           </div>
-          <template v-else>
-            <Assignment
-              :key="asset.id"
-              :asset="asset"
-              :write="!!has(asset.scope, 'asset.owner.write')"
-            />
-            <div class="pad">
-              <h2>云标签</h2>
-              <div class="chips">
-                <button
-                  v-for="t in tags(asset)"
-                  :disabled="!!asset.missing"
-                  @click="byTag(t)"
-                >
-                  {{ t }}
-                </button>
-                <small>{{
-                  asset.missing
-                    ? "上次采集 · 待复核"
-                    : !asset.fields.tags
-                      ? "未获取标签信息"
-                      : tags(asset).length
-                        ? "点击筛选相同标签"
-                        : "已返回空标签集"
-                }}</small>
-              </div>
-            </div>
-            <div v-if="candidates.length" class="pad">
-              <h2>NAT 候选路径</h2>
-              <small
-                >同一 VPC
-                内按网卡地址或源网段匹配，需核实路由和安全策略。</small
-              >
-              <div class="trail" v-for="path in candidates">
-                <small>{{ path.title }}</small>
-                <div>
-                  <template v-for="(node, i) in path.steps">
-                    <Icon v-if="i" name="right" /><button
-                      class="link"
-                      :disabled="node.id === asset.id"
-                      @click="go('list', node.id)"
-                    >
-                      {{ kinds[node.kind] }} · {{ node.name }} {{ node.note }}
-                    </button>
-                  </template>
-                </div>
-              </div>
-            </div>
-            <div class="pad" v-if="edges.length">
-              <div class="spread">
-                <h2>关联资源</h2>
-                <button
-                  class="link"
-                  @click="explorer?.preview(asset.id, 'links')"
-                >
-                  快速浏览关联
-                </button>
-              </div>
-              <div class="trail" v-for="path in asset.summary">
-                <small>{{ path.title }}</small>
-                <div>
-                  <template v-for="(node, i) in path.items"
-                    ><Icon v-if="i" name="right" /><a
-                      @click="go('list', node.id)"
-                      ><em>{{ node.product }}</em
-                      >{{ node.name }}</a
-                    ></template
-                  >
-                </div>
-              </div>
-              <div class="chips">
-                <button v-for="x in edges" @click="go('list', x.id)">
-                  <span
-                    >{{ x.out ? "→" : "←" }} {{ x.relation }} ·
-                    {{ x.name }}</span
-                  >
-                </button>
-              </div>
-            </div>
-            <div class="pad">
-              <h2>配置与归属</h2>
-              <dl>
-                <div v-for="(v, k) in asset.fields">
-                  <dt>{{ labels[k] || k }}</dt>
-                  <dd>
-                    {{
-                      k === "tags"
-                        ? tags(asset).join("、") || "空标签集"
-                        : value(v)
-                    }}
-                    {{ asset.field_meta?.[k]?.unit
-                    }}<a
-                      v-if="asset.sources?.[k]"
-                      :href="asset.sources[k].url"
-                      target="_blank"
-                      rel="noreferrer"
-                      >{{ asset.sources[k].path }} ↗
-                    </a>
-                    <small v-if="asset.field_meta?.[k]?.retained"
-                      >上次有效值</small
-                    >
-                  </dd>
-                </div>
-              </dl>
-            </div></template
-          >
+          <AssetDetail
+            v-else
+            :asset="asset"
+            :key="asset.id"
+            :edges="edges"
+            :more="more"
+            :write="!!has(asset.scope, 'asset.owner.write')"
+            :relations="!!has(asset.scope, 'relation.read')"
+            @jump="go('list', $event)"
+            @preview="explorer?.preview(asset.id, 'links')"
+            @tag="byTag"
+            @graph="go('graph', asset.id)"
+          />
           <div class="pad" v-if="more">
-            <button class="btn" @click="links(asset.id, edges.length)">
-              加载更多关联
-            </button>
+            <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
           <div class="pad" v-for="u in asset.unresolved">
             待核实 · {{ u.Relation }} {{ u.Target }}

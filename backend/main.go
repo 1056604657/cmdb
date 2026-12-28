@@ -171,12 +171,17 @@ func detail(c *gin.Context) {
 			Outgoing bool   `json:"out"`
 			Scope    uint   `json:"scope"`
 		}
-		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id LIMIT 101 OFFSET ?`, a.ID, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
+		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
 		if len(rows) == 0 {
 			c.JSON(200, M{"items": []M{}, "more": false, "batch": a.Batch})
 			return
 		}
-		c.JSON(200, M{"items": rows[:min(len(rows), 100)], "more": len(rows) > 100, "batch": a.Batch})
+		page := rows[:min(len(rows), 100)]
+		ids := []string{}
+		for _, v := range page {
+			ids = append(ids, v.ID)
+		}
+		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(db, a, nil, ids)})
 	default:
 		a.Meta = map[string]M{}
 		for k, v := range a.Sources {
@@ -191,6 +196,8 @@ func detail(c *gin.Context) {
 			a.Unresolved = nil
 			a.Summary = nil
 			a.Paths = nil
+		} else {
+			a.Profiles = profiles(db, a, a.Paths, nil)
 		}
 		c.JSON(200, a)
 	}

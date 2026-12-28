@@ -1,0 +1,706 @@
+import { type Asset, type Edge, type Profile, type Route } from "./api";
+import { labels } from "./labels";
+
+export type Cell = { text: string; id?: string; sub?: string };
+export type Section = {
+  title: string;
+  columns: string[];
+  rows: Cell[][];
+  note?: string;
+};
+export const raw = (v: unknown): string =>
+  Array.isArray(v)
+    ? v.map((x) => x ?? "—").join("、")
+    : typeof v === "boolean"
+      ? v
+        ? "是"
+        : "否"
+      : String(v ?? "");
+const clean = (a: Asset, k: string) =>
+  a.field_meta?.[k]?.retained ? "" : raw(a.fields[k]);
+function pick(n: Profile | undefined, ...keys: string[]) {
+  for (const k of keys) {
+    const v = raw(n?.fields[k]);
+    if (v) return v;
+  }
+  return "";
+}
+const terms: Record<string, string> = {
+  running: "运行中",
+  stopped: "已停止",
+  active: "活跃",
+  available: "可用",
+  inuse: "使用中",
+  healthy: "健康",
+  unhealthy: "异常",
+  prepaid: "预付费",
+  postpaid: "后付费",
+  accept: "允许",
+  allow: "允许",
+  deny: "拒绝",
+  drop: "拒绝",
+  forward: "转发",
+  redirect: "重定向",
+  ingress: "入站",
+  egress: "出站",
+};
+export const term = (v: string) =>
+  Object.hasOwn(terms, v.toLowerCase()) ? terms[v.toLowerCase()] : v;
+const keys: Record<string, string[]> = {
+  "compute.instance": [
+    "state",
+    "sku",
+    "vcpus",
+    "memory",
+    "private_ip",
+    "public_ip",
+    "os_name",
+    "hostname",
+    "zone",
+    "expires_at",
+  ],
+  "lb.instance": [
+    "state",
+    "public_ip",
+    "address",
+    "dns",
+    "private_ip",
+    "vpc_ref",
+    "zone",
+    "zones",
+    "billing_method",
+  ],
+  "lb.listener": [
+    "protocol",
+    "port",
+    "backend_port",
+    "scheduler",
+    "check_enabled",
+    "check_port",
+    "certs",
+    "cert_ref",
+    "state",
+  ],
+  "lb.rule": [
+    "action",
+    "domain",
+    "url",
+    "priority",
+    "conditions",
+    "value",
+    "group_ref",
+    "ip_group_ref",
+    "backend_port",
+    "forward_groups",
+    "group_weights",
+  ],
+  "lb.group": [
+    "state",
+    "target_type",
+    "type",
+    "check_enabled",
+    "check_port",
+    "interval",
+  ],
+  "lb.member": [
+    "address",
+    "port",
+    "target_ref",
+    "weight",
+    "health",
+    "listener_port",
+    "policy_id",
+  ],
+  "lb.ip_member": ["address", "port", "weight", "health"],
+  "lb.health": ["state", "address", "port", "member_ref", "group_ref"],
+  "storage.disk": [
+    "state",
+    "size",
+    "class",
+    "system_role",
+    "zone",
+    "instance_ref",
+    "source_snapshot",
+    "expires_at",
+  ],
+  "storage.snapshot": ["state", "size", "volume_ref", "created_at"],
+  "net.nat": ["state", "pool", "vpc_ref", "subnet_ref"],
+  "net.snat": ["source", "pool", "state"],
+  "net.dnat": [
+    "protocol",
+    "public_ip",
+    "public_port",
+    "private_ip",
+    "private_port",
+  ],
+  "net.eip": ["address", "attached_type", "attached_id", "state"],
+  "net.vpc": ["cidr", "ipv6", "default", "project"],
+  "net.subnet": ["cidr", "zone", "free", "vpc_ref", "table_ref", "acl_ref"],
+  "net.route": ["source", "destination", "hop_type", "hop_id", "state"],
+  "net.route_table": ["vpc_ref", "type", "subnet_ids"],
+  "net.eni": [
+    "private_ip",
+    "primary_ip",
+    "mac",
+    "instance_ref",
+    "groups",
+    "vpc_ref",
+    "subnet_ref",
+  ],
+  "k8s.cluster": [
+    "phase",
+    "version",
+    "network_mode",
+    "pod_cidr",
+    "service_cidr",
+    "vpc_ref",
+  ],
+  "k8s.pool": ["desired", "min", "max", "cluster_ref"],
+  "k8s.node": [
+    "phase",
+    "role",
+    "instance_ref",
+    "pool_ref",
+    "cluster_ref",
+    "node_ip",
+    "runtime",
+    "os_name",
+  ],
+  "policy.rule": [
+    "direction",
+    "protocol",
+    "action",
+    "priority",
+    "source_ip",
+    "destination_ip",
+    "destination_group",
+    "group_ref",
+    "cidr",
+    "port_expr",
+    "start",
+    "end",
+    "remark",
+  ],
+  "policy.acl_rule": [
+    "direction",
+    "protocol",
+    "port_expr",
+    "action",
+    "priority",
+    "source_ip",
+    "destination_ip",
+  ],
+  "image.machine": ["state", "os_name", "arch", "type", "created_at"],
+  "spec.instance": [
+    "family",
+    "cpu_model",
+    "cpu_limit",
+    "eni_limit",
+    "bandwidth_limit",
+  ],
+};
+export function ordered(a: Asset) {
+  return [
+    ...new Set([...(keys[a.kind] || []), ...Object.keys(a.fields)]),
+  ].filter((k) => a.fields[k] != null);
+}
+export function details(a: Asset, edges: Edge[], read: boolean) {
+  const profiles = a.profiles || {};
+  const direct = [...new Set(edges.map((e) => e.id))]
+    .map((id) => profiles[id])
+    .filter(Boolean);
+  const related = (...kinds: string[]) =>
+    direct.filter((x) => kinds.includes(x.kind));
+  const routes = (...t: string[]) =>
+    (a.paths || []).filter((p) => t.includes(p.title));
+  const byKind = (p: Route, ...k: string[]) =>
+    p.steps.find((x) => k.includes(x.kind));
+  const current: Profile = {
+    ...a,
+    fields: Object.fromEntries(
+      Object.entries(a.fields).filter(([k]) => !a.field_meta?.[k]?.retained),
+    ),
+  };
+  const get = (p: Route, ...k: string[]) => {
+    const id = byKind(p, ...k)?.id;
+    return id === a.id ? current : id ? profiles[id] : undefined;
+  };
+  const part = (...k: string[]) => pick(current, ...k);
+  const cell = (text: string, sub?: string): Cell => ({
+    text: text || "—",
+    sub,
+  });
+  const link = (x?: Profile, sub?: string, alt?: string): Cell =>
+    x ? { text: alt || x.name, id: x.id, sub } : cell("");
+  const tag = (k: string) =>
+    clean(a, k) + (a.field_meta?.[k]?.unit ? " " + a.field_meta[k].unit : "");
+  const sections: Section[] = [];
+  const add = (
+    title: string,
+    columns: string[],
+    rows: Cell[][],
+    note?: string,
+  ) => {
+    if (rows.length) sections.push({ title, columns, rows, note });
+  };
+  const metrics: Cell[] = [];
+  const metric = (label: string, text: string, hint?: string) =>
+    metrics.push({ text: text || "未获取", sub: label, id: hint });
+  const isHost = a.kind === "compute.instance",
+    lb = a.kind.startsWith("lb."),
+    cluster = a.kind.startsWith("k8s.");
+  const titles = (...kinds: string[]) =>
+    related(...kinds)
+      .map((o) => o.name)
+      .join("、");
+  const focus: { label: string; values: Cell[] }[] = [];
+  const line = (label: string, ...values: Cell[]) => {
+    if (values.some((v) => v.text !== "—"))
+      focus.push({ label, values: values.filter((v) => v.text !== "—") });
+  };
+  const chain = routes("容器归属");
+  if (isHost) {
+    metric(
+      "实例状态",
+      a.missing ? "待复核" : term(part("state")),
+      part("zone"),
+    );
+    metric(
+      "实例规格",
+      part("vcpus") && part("memory")
+        ? part("vcpus") + " 核 · " + tag("memory")
+        : "",
+      part("sku"),
+    );
+    metric("私网地址", part("private_ip"), part("hostname"));
+    metric("操作系统", part("os_name"), part("arch"));
+    line(
+      "网络归属",
+      ...related("net.vpc", "net.subnet")
+        .sort((x, y) => y.kind.localeCompare(x.kind))
+        .map((x) => link(x, pick(x, "cidr"))),
+    );
+    for (const p of chain)
+      line(
+        "集群与节点",
+        ...p.steps.slice(0, -1).map((s) => link(profiles[s.id])),
+      );
+    line(
+      "计费与到期",
+      cell(term(part("billing"))),
+      cell(part("expires_at").replace("T", " ").replace(/Z$/, " UTC")),
+      cell(
+        part("deletion_protection")
+          ? "删除保护 · " + part("deletion_protection")
+          : "",
+      ),
+    );
+    line(
+      "公网地址",
+      ...related("net.eip").map((x) => link(x, undefined, pick(x, "address"))),
+      cell(part("public_ip")),
+    );
+  } else {
+    for (const k of ordered(a)
+      .filter(
+        (k) =>
+          !["native_id", "name", "tags"].includes(k) &&
+          clean(a, k) &&
+          !(k === "address" && clean(a, k) === part("public_ip")),
+      )
+      .slice(0, 4))
+      metric(
+        labels[k] || k,
+        ["state", "phase", "action", "direction", "billing", "health"].includes(
+          k,
+        )
+          ? term(tag(k))
+          : tag(k),
+      );
+    if (
+      read &&
+      !a.missing &&
+      ["policy.group", "policy.enterprise"].includes(a.kind)
+    ) {
+      const rules = related("policy.rule").filter((r) =>
+        edges.some((e) => e.id === r.id && e.relation.startsWith("所属")),
+      );
+      for (const dir of ["ingress", "egress"])
+        metric(
+          "已加载" + term(dir) + "规则",
+          rules.filter((r) => pick(r, "direction").toLowerCase() === dir)
+            .length + " 条",
+        );
+      metric(
+        "已加载绑定对象",
+        related("net.eni", "lb.instance", "compute.instance").length + " 个",
+      );
+    }
+    if (!metrics.length) metric("云资源 ID", a.native_id);
+    if (a.kind === "storage.disk")
+      line(
+        "挂载主机",
+        ...related("compute.instance").map((x) => link(x)),
+        cell(
+          !titles("compute.instance") &&
+            read &&
+            !part("instance_ref") &&
+            a.fields.instance_ref != null &&
+            !a.field_meta?.instance_ref?.retained
+            ? "未挂载"
+            : "",
+        ),
+      );
+    if (lb)
+      line(
+        "绑定安全组",
+        ...related("policy.group", "policy.enterprise").map((x) => link(x)),
+      );
+    if (lb) line("关联负载均衡", ...related("lb.instance").map((x) => link(x)));
+    if (cluster && read && a.kind !== "k8s.node") {
+      const nodes = related("k8s.node");
+      line(
+        "已加载节点",
+        cell(nodes.length + " 个"),
+        ...Object.entries(
+          nodes.reduce<Record<string, number>>((x, n) => {
+            const key = term(pick(n, "phase")) || "未知";
+            x[key] = (x[key] || 0) + 1;
+            return x;
+          }, {}),
+        ).map(([k, v]) => cell(k + " " + v)),
+      );
+    }
+    if (cluster)
+      line("所属集群", ...related("k8s.cluster").map((x) => link(x)));
+  }
+  if (!read || a.missing) return { metrics, focus, sections };
+  const listeners = related("lb.listener");
+  add(
+    "监听器",
+    ["监听器", "前端协议 / 端口", "默认组 / 后端端口", "证书", "调度算法"],
+    listeners.map((l) => [
+      link(l),
+      cell(pick(l, "protocol") + " / " + pick(l, "port")),
+      cell(pick(l, "group_ref", "backend_port")),
+      cell(pick(l, "certs", "cert_ref")),
+      cell(pick(l, "scheduler")),
+    ]),
+  );
+  const forwards = routes("负载转发", "监听规则");
+  const health = routes("后端健康");
+  const targets = forwards.map((p) => {
+    const l = get(p, "lb.listener"),
+      rule = get(p, "lb.rule"),
+      g = get(p, "lb.group", "lb.ip_group"),
+      m = get(p, "lb.member", "lb.ip_member"),
+      host = get(p, "compute.instance");
+    const h = health.find(
+      (h) =>
+        l &&
+        m &&
+        get(h, "lb.listener")?.id === l.id &&
+        get(h, "lb.member")?.id === m.id,
+    );
+    const status = pick(m, "health") || pick(h && get(h, "lb.health"), "state");
+    return [
+      link(get(p, "lb.instance"), pick(get(p, "net.eip"), "address")),
+      link(l, undefined, [pick(l, "protocol"), pick(l, "port")].join(" ")),
+      rule
+        ? link(
+            rule,
+            [
+              pick(rule, "action"),
+              pick(rule, "priority") ? "优先级 " + pick(rule, "priority") : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            [pick(rule, "domain", "value", "conditions"), pick(rule, "url")]
+              .filter(Boolean)
+              .join(" "),
+          )
+        : cell("默认转发"),
+      link(g, p.steps.find((x) => x.id === g?.id)?.via?.split(" · ")[1]),
+      m
+        ? link(
+            m,
+            host?.name,
+            [pick(m, "address", "target_ref") || m.name, pick(m, "port")]
+              .filter(Boolean)
+              .join(":"),
+          )
+        : cell(g ? "端口待核实" : ""),
+      cell(pick(m, "weight")),
+      cell(term(status)),
+    ];
+  });
+  add(
+    "负载均衡与入口",
+    ["入口", "监听", "规则 / 条件", "目标组", "后端 / 端口", "权重", "健康"],
+    targets,
+    "配置记录不代表端到端可达。健康状态按采集粒度展示。",
+  );
+  if (!isHost)
+    add(
+      "健康检查",
+      ["监听 / 服务器组", "成员", "端口", "状态", "后端主机"],
+      health.map((p) => {
+        const m = get(p, "lb.member"),
+          h = get(p, "lb.health");
+        return [
+          link(get(p, "lb.listener", "lb.group")),
+          link(m || h),
+          cell(pick(h, "port") || pick(m, "port")),
+          cell(term(pick(h, "state") || pick(m, "health"))),
+          link(get(p, "compute.instance")),
+        ];
+      }),
+    );
+  if (!isHost)
+    add(
+      "组内成员",
+      ["成员", "后端地址或实例", "端口", "权重", "健康状态"],
+      related("lb.member", "lb.ip_member").map((m) => [
+        link(m),
+        cell(pick(m, "address", "target_ref")),
+        cell(pick(m, "port")),
+        cell(pick(m, "weight")),
+        cell(term(pick(m, "health"))),
+      ]),
+    );
+  const nats = routes("DNAT 候选", "SNAT 候选");
+  const natRules = related("net.dnat", "net.snat");
+  if (a.kind === "net.nat") {
+    add(
+      "DNAT 规则",
+      ["规则", "协议", "公网地址", "转换目标"],
+      natRules
+        .filter((x) => x.kind === "net.dnat")
+        .map((r) => [
+          link(r),
+          cell(pick(r, "protocol")),
+          cell(
+            [pick(r, "public_ip"), pick(r, "public_port")]
+              .filter(Boolean)
+              .join(":"),
+          ),
+          cell(
+            [pick(r, "private_ip"), pick(r, "private_port")]
+              .filter(Boolean)
+              .join(":"),
+          ),
+        ]),
+    );
+    add(
+      "SNAT 规则",
+      ["规则", "源网段", "公网地址池"],
+      natRules
+        .filter((x) => x.kind === "net.snat")
+        .map((r) => [link(r), cell(pick(r, "source")), cell(pick(r, "pool"))]),
+    );
+  }
+  add(
+    "NAT 候选路径",
+    ["类型", "网关", "规则", "转换配置", "主机", "匹配依据"],
+    nats.map((p) => [
+      cell(p.title),
+      link(get(p, "net.nat")),
+      link(get(p, "net.dnat", "net.snat")),
+      cell(byKind(p, "net.snat", "net.dnat")?.note || ""),
+      link(get(p, "compute.instance")),
+      cell(p.title === "DNAT 候选" ? "目标 IP 唯一匹配" : "源网段包含网卡地址"),
+    ]),
+    "仅供核查，仍需确认实际路由、访问控制与主机监听。",
+  );
+  add(
+    "路由与下一跳",
+    ["适用范围", "路由表", "源地址", "目的网段", "下一跳", "依据"],
+    routes("路由配置", "路由候选").map((p) => {
+      const r = get(p, "net.route");
+      return [
+        link(get(p, "compute.instance", "net.subnet", "net.vpc")),
+        link(get(p, "net.route_table")),
+        cell(pick(r, "source")),
+        link(r, undefined, pick(r, "destination")),
+        p.steps.at(-1)?.via === "下一跳"
+          ? link(
+              profiles[p.steps.at(-1)!.id] || current,
+              pick(r, "hop_type"),
+              pick(r, "hop_id") || "未解析",
+            )
+          : cell(pick(r, "hop_id") || "未解析", pick(r, "hop_type")),
+        cell(p.title === "路由候选" ? "源地址匹配" : "路由表配置"),
+      ];
+    }),
+  );
+  const policies = routes("安全策略", "子网策略");
+  const rules = new Map<string, [Profile, Profile | undefined]>();
+  const isGroup = ["policy.group", "policy.enterprise", "policy.acl"].includes(
+    a.kind,
+  );
+  for (const x of related("policy.rule", "policy.acl_rule"))
+    if (edges.some((e) => e.id === x.id && e.relation.startsWith("所属")))
+      rules.set(x.id, [x, current]);
+  for (const p of policies) {
+    const r = get(p, "policy.rule", "policy.acl_rule");
+    if (r)
+      rules.set(r.id, [
+        r,
+        get(p, "policy.group", "policy.enterprise", "policy.acl"),
+      ]);
+  }
+  for (const d of ["ingress", "egress", "unknown"]) {
+    const inb = d === "ingress";
+    const rows = [...rules.values()].filter(([r]) => {
+      const dir = pick(r, "direction").toLowerCase();
+      return d === "unknown" ? !["ingress", "egress"].includes(dir) : dir === d;
+    });
+    add(
+      (inb ? "入站" : d === "egress" ? "出站" : "方向未知") + "规则",
+      [
+        "规则",
+        "所属策略",
+        "优先级",
+        "协议",
+        "端口",
+        inb ? "来源" : "目的",
+        "动作",
+        "备注",
+      ],
+      rows.map(([r, g]) => {
+        const start = pick(r, "start"),
+          end = pick(r, "end");
+        return [
+          link(r),
+          link(g),
+          cell(pick(r, "priority")),
+          cell(pick(r, "protocol").toUpperCase()),
+          cell(
+            pick(r, "port_expr") ||
+              (end && end !== start ? start + "–" + end : start),
+          ),
+          cell(
+            pick(
+              r,
+              inb ? "source_ip" : "destination_ip",
+              "cidr",
+              inb ? "group_ref" : "destination_group",
+              "prefix_list",
+            ),
+          ),
+          cell(term(pick(r, "action")) || "未提供"),
+          cell(pick(r, "remark")),
+        ];
+      }),
+    );
+  }
+  if (isGroup) {
+    add(
+      "绑定对象",
+      ["资源", "类型", "地址"],
+      related("net.eni", "lb.instance", "compute.instance", "net.subnet").map(
+        (x) => [
+          link(x),
+          cell(x.product),
+          cell(pick(x, "private_ip", "address", "cidr")),
+        ],
+      ),
+    );
+    add(
+      "组引用",
+      ["引用规则", "对端组", "方向"],
+      related("policy.rule")
+        .filter((r) => pick(r, "group_ref", "destination_group"))
+        .map((r) => [
+          link(r),
+          cell(pick(r, "destination_group", "group_ref")),
+          cell(term(pick(r, "direction"))),
+        ]),
+    );
+  }
+  const nodes = related("k8s.node");
+  if (cluster || isHost) {
+    add(
+      "节点池",
+      ["节点池", "期望节点数", "最小节点数", "最大节点数"],
+      related("k8s.pool").map((x) => [
+        link(x),
+        cell(pick(x, "desired")),
+        cell(pick(x, "min")),
+        cell(pick(x, "max")),
+      ]),
+    );
+    if (!isHost)
+      add(
+        "集群节点",
+        ["节点", "节点池", "角色", "阶段", "底层主机", "运行时"],
+        nodes.map((n) => {
+          const p = chain.find((p) => get(p, "k8s.node")?.id === n.id);
+          return [
+            link(n),
+            p ? link(get(p, "k8s.pool")) : cell(pick(n, "pool_ref")),
+            cell(pick(n, "role")),
+            cell(term(pick(n, "phase"))),
+            p
+              ? link(get(p, "compute.instance"))
+              : cell(
+                  pick(n, "virtual") === "是"
+                    ? "虚拟节点"
+                    : pick(n, "instance_ref"),
+                ),
+            cell(pick(n, "runtime")),
+          ];
+        }),
+      );
+  }
+  add(
+    "网卡",
+    ["网卡", "私有地址", "MAC", "子网", "安全组"],
+    related("net.eni").map((x) => [
+      link(x),
+      cell(pick(x, "private_ip")),
+      cell(pick(x, "mac")),
+      cell(pick(x, "subnet_ref")),
+      cell(pick(x, "groups")),
+    ]),
+  );
+  add(
+    "云盘与快照",
+    ["磁盘", "类型", "容量", "挂载状态", "快照"],
+    related("storage.disk").map((x) => [
+      link(x),
+      cell(pick(x, "class")),
+      cell([pick(x, "size"), x.units?.size].filter(Boolean).join(" ")),
+      cell(term(pick(x, "state"))),
+      cell(
+        routes("存储依赖")
+          .filter((p) => get(p, "storage.disk")?.id === x.id)
+          .map((p) => get(p, "storage.snapshot")?.name)
+          .filter(Boolean)
+          .join("、"),
+      ),
+    ]),
+  );
+  if (!isHost)
+    add(
+      "子网清单",
+      ["子网", "网段", "可用区", "可用地址"],
+      related("net.subnet").map((x) => [
+        link(x),
+        cell(pick(x, "cidr")),
+        cell(pick(x, "zone")),
+        cell(pick(x, "free")),
+      ]),
+    );
+  add(
+    "云服务器",
+    ["主机", "私网地址", "规格", "状态"],
+    related("compute.instance").map((x) => [
+      link(x),
+      cell(pick(x, "private_ip")),
+      cell(pick(x, "sku")),
+      cell(term(pick(x, "state"))),
+    ]),
+  );
+  return { metrics, focus, sections };
+}

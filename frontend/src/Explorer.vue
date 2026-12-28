@@ -9,6 +9,7 @@ import {
   type Count,
   type Step,
 } from "./api";
+import { ordered } from "./detail";
 import { labels, kinds } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountParams } from "./api";
@@ -373,9 +374,10 @@ defineExpose({ preview, close });
         <template v-else-if="focus">
           <template v-if="mode === 'info'">
             <p v-if="focus.missing">待复核资产，当前显示上次采集信息。</p>
-            <div class="facts" v-for="(v, k) in focus.fields" :key="k">
+            <div class="facts" v-for="k in ordered(focus)" :key="k">
               <span>{{ labels[k] || k }}</span><b
-                >{{ display(k, v) }} {{ focus.field_meta?.[k]?.unit }}
+                >{{ display(k, focus.fields[k]) }}
+                {{ focus.field_meta?.[k]?.unit }}
                 {{ focus.field_meta?.[k]?.retained ? "（上次有效值）" : "" }}</b
               >
             </div>

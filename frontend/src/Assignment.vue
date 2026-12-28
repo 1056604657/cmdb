@@ -94,6 +94,7 @@ onMounted(() => request());
   overflow-wrap: anywhere;
 }
 .fields span {
+  margin-left: 6px;
   color: #177b73;
   font-size: 12px;
 }

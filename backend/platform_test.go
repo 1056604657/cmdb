@@ -167,6 +167,12 @@ func TestPlatform(t *testing.T) {
 	if len(tagged) != 1 || tagged[0].(M)["id"] != hosts[0].ID || tagged[0].(M)["paths"] != nil {
 		t.Fatal("tag scope")
 	}
+	for id, v := range call("GET", own, token, nil, 200)["profiles"].(M) {
+		n := v.(M)
+		if id != n["id"] || n["fields"] == nil || n["sources"] != nil {
+			t.Fatal("profile metadata")
+		}
+	}
 	if call("GET", own, token, nil, 200)["sources"] != nil {
 		t.Fatal("source leak")
 	}

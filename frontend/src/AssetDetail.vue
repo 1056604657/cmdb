@@ -1,0 +1,371 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { type Asset, type Edge, tags } from "./api";
+import { details, ordered, raw } from "./detail";
+import { kinds, labels } from "./labels";
+import Assignment from "./Assignment.vue";
+import Icon from "./Icon.vue";
+const p = defineProps<{
+  asset: Asset;
+  edges: Edge[];
+  write: boolean;
+  relations: boolean;
+  more: boolean;
+}>();
+const emit = defineEmits<{
+  jump: [string];
+  preview: [];
+  graph: [];
+  tag: [string];
+}>();
+const data = computed(() => details(p.asset, p.edges, p.relations));
+const expanded = ref(new Set<string>());
+const groups = computed(() => {
+  const d = new Map<string, Edge[]>();
+  for (const e of p.edges) {
+    const k = (e.out ? "→ " : "← ") + e.relation;
+    if (!d.has(k)) d.set(k, []);
+    d.get(k)!.push(e);
+  }
+  return d;
+});
+const icons = ["box", "stack", "cloud", "server"];
+const fieldSearch = ref("");
+const fields = computed(() =>
+  ordered(p.asset).filter((k) =>
+    [k, labels[k], raw(p.asset.fields[k])]
+      .join(" ")
+      .toLowerCase()
+      .includes(fieldSearch.value.trim().toLowerCase()),
+  ),
+);
+function scroll(i: number) {
+  document.getElementById("section-" + i)?.scrollIntoView({ block: "start" });
+}
+</script>
+<template>
+  <div class="overview">
+    <div v-if="asset.missing" class="note danger">
+      待复核 · 本次清单没有返回此资源，以下为上次采集值。
+    </div>
+    <div
+      v-else-if="Object.values(asset.field_meta || {}).some((v) => v.retained)"
+      class="note"
+    >
+      部分字段仅有上次有效值，已在完整字段中标记。
+    </div>
+    <div class="intro">
+      <div class="spread">
+        <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
+        <div class="tagbox">
+          <button
+            v-for="t in tags(asset)"
+            :disabled="!!asset.missing"
+            @click="emit('tag', t)"
+          >
+            {{ t }}</button
+          ><small v-if="!tags(asset).length">{{
+            asset.fields.tags ? "空标签集" : "未获取云标签"
+          }}</small>
+        </div>
+      </div>
+      <div class="metrics">
+        <div v-for="(x, i) in data.metrics">
+          <small><Icon :name="icons[i]" />{{ x.sub }}</small
+          ><b>{{ x.text }}</b
+          ><span v-if="x.id">{{ x.id }}</span>
+        </div>
+      </div>
+      <div v-for="line in data.focus" class="focusline">
+        <small>{{ line.label }}</small>
+        <template v-for="(x, i) in line.values"
+          ><Icon name="right" v-if="i" />
+          <button v-if="x.id" class="link" @click="emit('jump', x.id)">
+            {{ x.text }} <small>{{ x.sub }}</small></button
+          ><span v-else>{{ x.text }}</span>
+        </template>
+      </div>
+    </div>
+    <Assignment :asset="asset" :write="write" />
+    <div class="bar" v-if="data.sections.length">
+      <button v-for="(s, i) in data.sections" @click="scroll(i)">
+        {{ s.title }} <em>{{ s.rows.length }}</em>
+      </button>
+    </div>
+    <div v-if="more" class="note">当前展示已加载的关联。可在下方继续加载。</div>
+    <div class="block" :id="'section-' + i" v-for="(s, i) in data.sections">
+      <h3>
+        {{ s.title }} <small>{{ s.rows.length }}</small>
+      </h3>
+      <p v-if="s.note">{{ s.note }}</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th v-for="c in s.columns">{{ c }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in s.rows.slice(
+                0,
+                expanded.has(s.title) ? undefined : 5,
+              )"
+            >
+              <td v-for="x in r">
+                <button
+                  v-if="x.id && x.id !== asset.id"
+                  class="link"
+                  @click="emit('jump', x.id)"
+                >
+                  {{ x.text }}</button
+                ><span v-else>{{ x.text }}</span
+                ><small v-if="x.sub">{{ x.sub }}</small>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <button
+        class="link expand"
+        v-if="s.rows.length > 5"
+        @click="
+          expanded.has(s.title)
+            ? expanded.delete(s.title)
+            : expanded.add(s.title)
+        "
+      >
+        {{
+          expanded.has(s.title)
+            ? "收起"
+            : "展开已加载的 " + s.rows.length + " 项"
+        }}
+      </button>
+    </div>
+    <div class="block" v-if="relations">
+      <div class="spread">
+        <h3>直接关联</h3>
+        <div class="row">
+          <button v-if="edges.length" class="link" @click="emit('preview')">
+            快速浏览关联</button
+          ><button class="link" @click="emit('graph')">查看拓扑 →</button>
+        </div>
+      </div>
+      <p v-if="!edges.length">
+        {{ asset.missing ? "待复核，暂不推断关系" : "暂无已确认的直接关联" }}
+      </p>
+      <div class="links" v-for="[name, list] in groups">
+        <small>{{ name }}</small>
+        <div>
+          <button v-for="x in list" @click="emit('jump', x.id)">
+            {{ kinds[x.kind] }} · {{ x.name }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <details class="block technical">
+      <summary>完整字段与来源 · {{ Object.keys(asset.fields).length }}</summary>
+      <input
+        type="search"
+        v-model="fieldSearch"
+        placeholder="筛选名称、原始字段或值"
+      />
+      <dl>
+        <div v-for="k in fields">
+          <dt :title="k">{{ labels[k] || k }}</dt>
+          <dd>
+            {{
+              k === "tags"
+                ? tags(asset).join("、") || "空标签集"
+                : raw(asset.fields[k]) || "—"
+            }}
+            {{ asset.field_meta?.[k]?.unit }}
+            <small v-if="asset.field_meta?.[k]?.retained">上次有效值</small>
+            <a
+              v-if="asset.sources?.[k]"
+              :href="asset.sources[k].url"
+              rel="noreferrer"
+              target="_blank"
+              >{{ asset.sources[k].path }} ↗</a
+            >
+          </dd>
+        </div>
+      </dl>
+    </details>
+  </div>
+</template>
+<style scoped>
+.overview {
+  overflow-wrap: anywhere;
+}
+.intro,
+.block {
+  padding: 20px 22px;
+}
+.spread,
+.row {
+  flex-wrap: wrap;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.metrics > div {
+  padding: 14px;
+  background: #f4f8ff;
+  border-radius: 10px;
+  border: 1px solid #eaf0fa;
+  min-width: 0;
+}
+.metrics small {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: #536989;
+}
+.metrics svg {
+  width: 16px;
+  color: #3166ce;
+}
+.metrics b {
+  display: block;
+  font-size: 18px;
+  margin: 6px 0 2px;
+  line-height: 1.4;
+}
+.metrics span,
+small,
+p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tagbox,
+.bar,
+.links > div,
+.focusline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tagbox button,
+.bar button,
+.links button {
+  border-radius: 6px;
+  background: #edf4ff;
+  color: #2e579a;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.tagbox button {
+  background: #e8f7f5;
+  color: #127368;
+}
+button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.focusline {
+  padding: 6px 0;
+}
+.focusline svg {
+  width: 14px;
+  color: #8b9cb2;
+}
+.focusline > small,
+.links > small {
+  width: 102px;
+}
+.bar,
+.block,
+.overview :deep(.pad) {
+  border-top: 1px solid var(--line);
+}
+.overview :deep(.pad) {
+  padding: 16px 22px;
+}
+.overview :deep(.fields) {
+  margin-top: 8px;
+}
+.bar {
+  padding: 14px 22px;
+}
+em {
+  font-style: normal;
+  margin-left: 6px;
+  color: #587397;
+}
+.block {
+  scroll-margin-top: 80px;
+}
+.block h3,
+.intro h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.block h3 small {
+  margin-left: 5px;
+  font-weight: 400;
+}
+.block p {
+  margin: 7px 0;
+}
+.block .scroll,
+.expand,
+.links {
+  margin-top: 12px;
+}
+.links {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.links > div {
+  flex: 1;
+}
+.technical summary {
+  font-weight: 600;
+}
+.technical input {
+  padding-inline: 12px;
+  max-width: 100%;
+  margin-top: 12px;
+}
+.technical dt {
+  overflow-wrap: anywhere;
+}
+th,
+td {
+  padding: 11px 13px;
+}
+@media (max-width: 700px) {
+  .intro,
+  .block,
+  .bar {
+    padding: 14px;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .metrics > div {
+    padding: 10px;
+  }
+  .metrics b {
+    font-size: 15px;
+  }
+  .links,
+  .focusline {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .focusline svg {
+    display: none;
+  }
+  .overview :deep(.pad) {
+    padding: 14px;
+  }
+}
+</style>
