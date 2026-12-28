@@ -53,6 +53,7 @@ func checkAccount(db *gorm.DB, s Scope, fingerprint string) error {
 }
 
 type Resource struct {
+	Paused       bool               `json:"paused,omitempty"`
 	GraphPending bool               `json:"graph_pending,omitempty" gorm:"-"`
 	PathCounts   map[string]int     `json:"path_counts,omitempty" gorm:"serializer:json;type:jsonb"`
 	Profiles     map[string]Profile `json:"profiles,omitempty" gorm:"-"`
@@ -163,7 +164,14 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 	return execute(db, s, fetch, run)
 }
 func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
-	a, c, e := collector.Collect(s.Provider, fetch)
+	var a map[string]*collector.Asset
+	var c map[string]M
+	var e error
+	if s.Demo {
+		a, c, e = collector.Collect(s.Provider, fetch)
+	} else {
+		a, c, e = collector.CollectSelected(s.Provider, fetch, os.Getenv("WORKER_PRODUCTS"))
+	}
 	now := time.Now()
 	run.Finished = &now
 	run.Counts = c
@@ -224,7 +232,7 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 			record(r.ID, M{"event": "新增"})
 		} else {
 			for f, v := range before.Fields {
-				if _, ok := a.Fields[f]; !ok && f != "tags" {
+				if _, ok := a.Fields[f]; !ok && f != "tags" && a.Kind != "dns.record" {
 					r.Fields[f] = v
 					r.Sources[f] = before.Sources[f]
 					r.Sources[f]["retained"] = true
@@ -257,6 +265,12 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset) error {
 		resources = append(resources, r)
 	}
 	for _, r := range old {
+		if op := collector.InventoryOp(r.Product); op != "" && run.Counts[op] == nil {
+			r.Paused = true
+			r.Unresolved = nil
+			resources = append(resources, r)
+			continue
+		}
 		r.Missing++
 		if r.Missing >= 2 {
 			record(r.ID, M{"event": "归档"})

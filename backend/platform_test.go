@@ -217,7 +217,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
 		t.Fatal("coverage leak")
 	}
-	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 44 {
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 50 {
 		t.Fatal("coverage missing")
 	}
 	assignment := own + "/assignment"
@@ -281,8 +281,30 @@ func TestPlatform(t *testing.T) {
 	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
 		t.Fatal("lost ownership")
 	}
-	if n != 116 {
+	if n != 142 {
 		t.Fatal(n)
+	}
+	// Turning an optional API off cannot archive its inventory.
+	var saved Resource
+	must(db.Where("scope=1 AND kind='data.database'").Take(&saved).Error)
+	live := s
+	live.Demo = false
+	t.Setenv("WORKER_PRODUCTS", "")
+	for i := 0; i < 2; i++ {
+		_, err = syncScope(db, live, collector.Replay("baidu"), "test")
+		must(err)
+	}
+	var paused Resource
+	must(db.Where("id=?", saved.ID).Take(&paused).Error)
+	if !paused.Paused || paused.Missing != 0 || len(paused.Paths) != 0 {
+		t.Fatal("disabled product lost or stale graph")
+	}
+	_, err = syncScope(db, s, collector.Replay("baidu"), "test")
+	must(err)
+	var resumed Resource
+	must(db.Where("id=?", saved.ID).Take(&resumed).Error)
+	if resumed.Paused || resumed.PathCounts["连接端点"] == 0 {
+		t.Fatal("resume failed")
 	}
 	schedule := "scopes/1/schedule"
 	call("PUT", schedule, admin, M{"minutes": 1, "revision": 0}, 400)

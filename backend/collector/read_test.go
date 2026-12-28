@@ -48,7 +48,7 @@ func TestParity(t *testing.T) {
 				}
 			}
 		}
-		if len(c) != 44 || len(a) != map[string]int{"baidu": 53, "volcengine": 63}[p] {
+		if len(c) != map[string]int{"baidu": 50, "volcengine": 52}[p] || len(a) != map[string]int{"baidu": 65, "volcengine": 77}[p] {
 			t.Fatal(p, len(c), len(a))
 		}
 	}
@@ -107,7 +107,7 @@ func TestLinks(t *testing.T) {
 				}
 			}
 		}
-		if count["运行于"] != 3 || count["所属子网"] != map[string]int{"baidu": 12, "volcengine": 13}[p] || count["绑定安全组"] != map[string]int{"baidu": 8, "volcengine": 6}[p] {
+		if count["运行于"] != 3 || count["所属子网"] != map[string]int{"baidu": 18, "volcengine": 18}[p] || count["绑定安全组"] != map[string]int{"baidu": 8, "volcengine": 6}[p] {
 			t.Fatal(p, count)
 		}
 		if p == "baidu" && count["后端主机"] != 3 || p == "volcengine" && count["后端网卡"] != 1 {

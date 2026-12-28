@@ -46,7 +46,10 @@ function scroll(i: number) {
 </script>
 <template>
   <div class="overview">
-    <div v-if="asset.missing" class="note danger">
+    <div v-if="asset.paused" class="note danger">
+      此产品采集已暂停，显示上次采集值。关联须在重新采集后核实。
+    </div>
+    <div v-else-if="asset.missing" class="note danger">
       待复核 · 本次清单没有返回此资源，以下为上次采集值。
     </div>
     <div

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.13.0
+  version: 0.14.0-dev
 servers:
 - url: /api/v1
 security:
@@ -927,6 +927,7 @@ components:
               additionalProperties:
                 type: string
           additionalProperties: true
+        paused: {type: boolean, description: 产品采集暂停，字段为上次采集值}
         missing:
           type: integer
         batch:
@@ -990,6 +991,7 @@ components:
               additionalProperties:
                 type: string
           additionalProperties: true
+        paused: {type: boolean, description: 产品采集暂停，字段为上次采集值}
         missing:
           type: integer
         batch:

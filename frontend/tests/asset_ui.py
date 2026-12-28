@@ -22,7 +22,7 @@ with sync_playwright() as p:
         page.click('.primary')
     else:
         page.context.set_offline(True)
-        page.set_content(Path('docs/demo/cmdb-v0.13.html').read_text())
+        page.set_content(Path(os.environ.get('CMDB_UI_FIXTURE', 'docs/demo/cmdb-v0.13.html')).read_text())
     page.wait_for_selector('tbody tr')
 
     def snap(name):
@@ -51,6 +51,19 @@ with sync_playwright() as p:
         page.locator('.tabs').get_by_text('关系拓扑').click()
         page.wait_for_selector('.map')
         page.wait_for_timeout(250)
+    if live or os.getenv("CMDB_UI_FIXTURE"):
+        for name, port in [('bj-orders-mysql', '3306'), ('cn-orders-postgres', '5432'), ('cn-orders-redis', '6379')]:
+            openname(name)
+            assert port in block('连接端点').inner_text()
+            graph()
+            assert port in page.locator('.map').inner_text()
+        openname('bj-orders-redis')
+        assert 'orders-node-4' in block('服务节点').inner_text()
+        openname('db.example.com')
+        graph()
+        assert 'bj-orders-mysql' in page.locator('.map').inner_text()
+        assert page.locator('.map .inferred').count() > 0
+        print('Managed service views PASS')
     for name in ['cds-data-07', 'ebs-data-07']:
         openname(name)
         assert '未挂载' in page.locator('.intro').inner_text()

@@ -56,6 +56,14 @@ func note(r *Resource) string {
 		return strings.Join(a, " · ")
 	}
 	switch r.Kind {
+	case "data.database", "data.cache":
+		return join("engine", "engine_version", "state")
+	case "data.endpoint":
+		return join("network_type", "domain", "address", "private_ip", "port")
+	case "data.node":
+		return join("role", "zone", "state")
+	case "dns.record":
+		return join("record_type", "target", "line", "ttl")
 	case "lb.rule":
 		return join("action", "domain", "url", "conditions", "condition", "value", "priority", "backend_port")
 	case "lb.listener":
@@ -140,7 +148,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 	}
 	step := func(r *Resource, label string) Step {
 		s := Step{ID: r.ID, Kind: r.Kind, Name: r.Name, Via: label, Note: note(r)}
-		s.Inferred = label == "网段匹配" || label == "地址匹配" || label == "源段匹配"
+		s.Inferred = label == "解析值匹配" || label == "网段匹配" || label == "地址匹配" || label == "源段匹配"
 		if len(r.Unresolved) > 0 {
 			s.Warning = "含未解析引用"
 		}
@@ -151,6 +159,32 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			s.Warning = "下一跳未解析"
 		}
 		return s
+	}
+	// DNS values identify candidates only within one release and scope.
+	type dnsKey struct {
+		scope, batch uint
+		value        string
+	}
+	candidates := map[dnsKey]*Resource{}
+	canonical := func(v string) string { return strings.TrimSuffix(strings.ToLower(v), ".") }
+	for _, asset := range ordered {
+		if asset.Paused || asset.Missing != 0 {
+			continue
+		}
+		field := map[string]string{"data.endpoint": "domain", "lb.instance": "dns", "net.eip": "address"}[asset.Kind]
+		if field == "" {
+			continue
+		}
+		value := canonical(fresh(asset, field))
+		if value == "" {
+			continue
+		}
+		k := dnsKey{asset.Scope, asset.Batch, value}
+		if _, dup := candidates[k]; dup {
+			candidates[k] = nil
+		} else {
+			candidates[k] = asset
+		}
 	}
 	// The DNAT APIs expose a target IP, not a server ID. Resolve only a unique
 	// current NIC in the exact same VPC. Never persist this as a binding.
@@ -230,6 +264,45 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		}
 		start := []Step{step(r, "")}
 		switch r.Kind {
+		case "data.database", "data.cache":
+			for _, sub := range next("所属子网") {
+				walk("网络归属", []Step{step(r, ""), step(sub, "位于")}, hop{"所属网络", "net.vpc", "属于"})
+			}
+			for _, master := range next("源实例") {
+				emit("实例与节点", []Step{step(master, ""), step(r, "源实例派生")})
+			}
+		case "data.endpoint", "data.node":
+			for _, inst := range next("所属实例") {
+				if r.Kind == "data.node" {
+					emit("实例与节点", []Step{step(inst, ""), step(r, "包含节点")})
+				} else {
+					walk("连接端点", []Step{step(inst, ""), step(r, "提供端点")}, hop{"绑定公网 IP", "net.eip", "绑定公网 IP"})
+				}
+			}
+		case "dns.record":
+			for _, zone := range next("所属域名") {
+				p := []Step{step(zone, ""), step(r, "配置记录")}
+				emit("域名记录", p)
+				if r.Paused || r.Missing != 0 {
+					continue
+				}
+				dst := candidates[dnsKey{r.Scope, r.Batch, canonical(fresh(r, "target"))}]
+				if dst == nil {
+					continue
+				}
+				chain := append(p, step(dst, "解析值匹配"))
+				if dst.Kind == "data.endpoint" {
+					for _, inst := range adj[key{dst.ID, "所属实例"}] {
+						emit("解析候选", append(chain[:len(chain):len(chain)], step(inst, "所属实例")))
+					}
+				} else if dst.Kind == "net.eip" && len(adj[key{dst.ID, "绑定对象"}]) > 0 {
+					for _, lb := range adj[key{dst.ID, "绑定对象"}] {
+						emit("解析候选", append(chain[:len(chain):len(chain)], step(lb, "绑定")))
+					}
+				} else {
+					emit("解析候选", chain)
+				}
+			}
 		case "net.eip":
 			for _, target := range next("绑定对象") {
 				path := []Step{step(r, ""), step(target, "绑定")}

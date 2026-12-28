@@ -26,6 +26,7 @@ type Op = {
   product: string;
   operation: string;
   url?: string;
+  optional?: string;
   stats?: { pages: number; records: number };
 };
 type Atlas = {
@@ -436,7 +437,9 @@ const stats = computed(() => [
               <span>{{
                 o.stats
                   ? o.stats.pages + " 页 · " + o.stats.records + " 条"
-                  : "未调用"
+                  : o.optional
+                    ? "未调用 · 可选 " + o.optional
+                    : "未调用"
               }}</span><a
                 v-if="o.url"
                 :href="o.url"

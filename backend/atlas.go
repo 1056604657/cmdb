@@ -89,6 +89,9 @@ var required = map[string][]string{
 
 func gaps(a Resource) []string {
 	out := []string{}
+	if a.Paused {
+		return []string{"产品采集已暂停"}
+	}
 	if a.Missing > 0 {
 		return []string{"清单未返回，待复核"}
 	}
@@ -186,7 +189,7 @@ func atlas(c *gin.Context) {
 				if op.Provider != scope.Provider {
 					continue
 				}
-				info := M{"id": k, "label": op.Label, "product": op.Service, "operation": op.Operation, "stats": success.Counts[k]}
+				info := M{"id": k, "label": op.Label, "product": op.Service, "optional": op.Product, "operation": op.Operation, "stats": success.Counts[k]}
 				if slices.Contains(u.Perm[scope.ID], "asset.evidence.read") {
 					info["url"] = op.URL
 				}

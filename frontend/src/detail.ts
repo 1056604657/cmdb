@@ -47,6 +47,19 @@ const terms: Record<string, string> = {
 export const term = (v: string) =>
   Object.hasOwn(terms, v.toLowerCase()) ? terms[v.toLowerCase()] : v;
 const keys: Record<string, string[]> = {
+  "data.database": [
+    "state",
+    "engine_version",
+    "sku",
+    "node_count",
+    "storage_gb",
+    "storage_space",
+  ],
+  "data.cache": ["state", "engine_version", "shards", "capacity"],
+  "data.node": ["state", "role", "zone", "shard_id"],
+  "data.endpoint": ["domain", "port", "network_type", "address", "private_ip"],
+  "dns.zone": ["state", "record_count", "project", "edition", "expires_at"],
+  "dns.record": ["record_type", "target", "ttl", "line", "state"],
   "compute.instance": [
     "state",
     "sku",
@@ -374,7 +387,89 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     if (cluster)
       line("所属集群", ...related("k8s.cluster").map((x) => link(x)));
   }
-  if (!read || a.missing) return { metrics, focus, sections };
+  if (!read || a.missing || a.paused) return { metrics, focus, sections };
+  if (a.kind.startsWith("data.")) {
+    line(
+      "网络归属",
+      ...related("net.vpc", "net.subnet").map((x) => link(x, pick(x, "cidr"))),
+    );
+    line(
+      "所属实例",
+      ...related("data.database", "data.cache")
+        .filter((x) =>
+          edges.some((e) => e.id === x.id && e.relation === "所属实例"),
+        )
+        .map((x) => link(x)),
+    );
+    line(
+      "备份策略",
+      cell(part("backup_days")),
+      cell(part("backup_time")),
+      cell(part("retention_days") ? part("retention_days") + " 天" : ""),
+    );
+    add(
+      "连接端点",
+      ["端点", "网络", "域名", "IP", "端口", "读写模式"],
+      related("data.endpoint").map((x) => [
+        link(x),
+        cell(pick(x, "network_type")),
+        cell(pick(x, "domain")),
+        cell(
+          [
+            pick(x, "address", "private_ip"),
+            pick(x, "public_ip"),
+            pick(x, "ipv6"),
+          ]
+            .filter(Boolean)
+            .join("、"),
+        ),
+        cell(pick(x, "port")),
+        cell(pick(x, "rw_mode")),
+      ]),
+    );
+    add(
+      "服务节点",
+      ["节点", "角色", "可用区", "分片", "只读", "状态"],
+      related("data.node").map((x) => [
+        link(x),
+        cell(pick(x, "role")),
+        cell(pick(x, "zone")),
+        cell(pick(x, "shard_id")),
+        cell(pick(x, "read_only")),
+        cell(term(pick(x, "state"))),
+      ]),
+    );
+  }
+  if (a.kind === "dns.zone") {
+    add(
+      "解析记录",
+      ["名称", "类型", "目标", "线路", "TTL（秒）", "状态"],
+      related("dns.record").map((x) => [
+        link(x),
+        cell(pick(x, "record_type")),
+        cell(pick(x, "target")),
+        cell(pick(x, "line")),
+        cell(pick(x, "ttl")),
+        cell(pick(x, "state")),
+      ]),
+      "仅保留 A、AAAA 和 CNAME 的有效目标值，其他记录只显示元数据。",
+    );
+  }
+  add(
+    "域名解析候选",
+    ["记录", "类型", "解析值", "匹配资源", "关联对象"],
+    routes("解析候选").map((p) => {
+      const rec = get(p, "dns.record");
+      return [
+        link(rec),
+        cell(pick(rec, "record_type")),
+        cell(pick(rec, "target")),
+        link(get(p, "data.endpoint", "net.eip", "lb.instance")),
+        link(get(p, "data.database", "data.cache", "lb.instance")),
+      ];
+    }),
+    "只按本范围的唯一值匹配，不能证明流量已到达。",
+  );
   const listeners = related("lb.listener");
   add(
     "监听器",

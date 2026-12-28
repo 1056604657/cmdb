@@ -188,3 +188,26 @@ func TestSourceRouteEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedCandidates(t *testing.T) {
+	for _, provider := range []string{"baidu", "volcengine"} {
+		rows, _ := scenario(t, provider, func(string, M) {})
+		records := 0
+		for _, r := range rows {
+			if r.Kind == "dns.record" {
+				records++
+				if r.PathCounts["解析候选"] != 1 {
+					t.Fatal(provider, r.Name, r.Fields, r.PathCounts)
+				}
+				for _, p := range r.Paths {
+					if p.Title == "解析候选" && (!p.Steps[2].Inferred || len(p.Steps) != 4) {
+						t.Fatal(p)
+					}
+				}
+			}
+		}
+		if records != 3 {
+			t.Fatal(records)
+		}
+	}
+}

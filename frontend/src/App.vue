@@ -113,7 +113,11 @@ const value = (v: unknown) =>
         ? "是"
         : String(v ?? "—");
 const state = (r: Asset) =>
-  r.missing ? "待复核" : value(r.fields.state || r.fields.phase);
+  r.paused
+    ? "采集暂停"
+    : r.missing
+      ? "待复核"
+      : value(r.fields.state || r.fields.phase);
 const title = computed(() =>
   asset.value ? asset.value.name : nav[view.value][0],
 );
@@ -365,7 +369,9 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.13.1</small></div>
+      <div class="brand">
+        <Icon name="stack" />CMDB <small>v0.14-dev</small>
+      </div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>

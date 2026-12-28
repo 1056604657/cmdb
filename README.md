@@ -1,5 +1,7 @@
 # 多云 CMDB
 
+本分支为 [v0.14 托管数据库、缓存与公网 DNS 开发版](docs/managed-0.14.md)。下方公司安装包固定使用 [v0.13.1 发布分支](https://github.com/1056604657/cmdb/tree/release/company-0131)，不包含开发中的采集器。
+
 [查看演示截图及离线版下载说明](docs/demo/README.md)
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。

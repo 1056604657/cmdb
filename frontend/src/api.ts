@@ -39,6 +39,7 @@ export interface Profile extends Omit<Node, "scope"> {
 export interface Asset extends Node {
   profiles?: Record<string, Profile>;
   paths?: Route[];
+  paused?: boolean;
   graph_pending?: boolean;
   path_counts?: Record<string, number>;
   summary?: {

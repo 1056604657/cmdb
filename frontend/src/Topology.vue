@@ -24,11 +24,16 @@ const views: Record<string, string[]> = {
   入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
   路由与出口: ["路由配置", "路由候选", "SNAT 候选", "地址转换"],
   安全策略: ["安全策略", "子网策略"],
+  数据服务: ["实例与节点", "连接端点"],
+  域名解析: ["域名记录", "解析候选"],
   存储依赖: ["存储依赖"],
   业务依赖: [],
   直接关系: ["直接关系"],
 };
 const instruction: Record<string, string> = {
+  解析候选:
+    "仅匹配当前范围的唯一地址或端点域名。仍需核实启用状态、线路及 DNS 生效情况。",
+  连接端点: "端点来自实例详情，应用是否使用此地址需单独核实。",
   负载转发: "按监听、规则和端口追踪。权重为 0 的成员仍会列出。",
   监听规则: "未展开到后端的动作和条件。重定向不视为转发。",
   后端健康: "仅代表采集到的健康记录，不推断业务流量。",
@@ -69,16 +74,20 @@ const available = computed(() =>
 const active = computed(() => {
   if (available.value.includes(selected.value)) return selected.value;
   const kind = p.asset.kind;
-  const preferred = kind.startsWith("lb.")
-    ? "入口与转发"
-    : kind.startsWith("policy.")
-      ? "安全策略"
-      : kind.startsWith("net.") &&
-          ["nat", "snat", "route", "route_table"].includes(kind.slice(4))
-        ? "路由与出口"
-        : kind.startsWith("storage.")
-          ? "存储依赖"
-          : "资源归属";
+  const preferred = kind.startsWith("data.")
+    ? "数据服务"
+    : kind.startsWith("dns.")
+      ? "域名解析"
+      : kind.startsWith("lb.")
+        ? "入口与转发"
+        : kind.startsWith("policy.")
+          ? "安全策略"
+          : kind.startsWith("net.") &&
+              ["nat", "snat", "route", "route_table"].includes(kind.slice(4))
+            ? "路由与出口"
+            : kind.startsWith("storage.")
+              ? "存储依赖"
+              : "资源归属";
   return available.value.includes(preferred)
     ? preferred
     : available.value.find((v) => v !== "业务依赖") || "";
