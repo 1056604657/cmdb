@@ -60,6 +60,16 @@ case "$1" in
     docker update --restart unless-stopped "$name"
     sleep 2
     [[ $(docker inspect -f '{{.State.Status}}' "$name") == running ]] || { docker logs --tail 10 "$name"; exit 1; } ;;
+  history)
+    check_images
+    [[ ${2:-} =~ ^[1-9][0-9]{0,4}$ && $2 -le 36500 ]] || { echo "请提供 1 到 36500 的保留天数"; exit 2; }
+    if [[ $# == 2 ]]; then
+      dc run --rm --no-deps init history-maintenance "$2"
+    elif [[ $# == 3 && $3 == --apply ]]; then
+      dc run --rm --no-deps init history-maintenance "$2" --apply
+    else
+      echo "history DAYS [--apply]"; exit 2
+    fi ;;
   backup)
     dc stop frontend api
     [[ ! -e $2 ]]
@@ -74,5 +84,5 @@ case "$1" in
     dc exec -T db pg_restore -U cmdb -d cmdb --single-transaction --no-owner < "$2" ;;
   ps) dc ps -a ;;
   stop) dc stop frontend api ;;
-  *) echo "load | init | worker ID SCOPE | backup FILE | upgrade | restore FILE | ps | stop"; exit 2 ;;
+  *) echo "load | init | worker ID SCOPE | history DAYS [--apply] | backup FILE | upgrade | restore FILE | ps | stop"; exit 2 ;;
 esac

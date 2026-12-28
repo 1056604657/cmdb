@@ -1,32 +1,32 @@
 # 多云 CMDB
 
-[v0.14 双云数据库、Redis 与 DNS](docs/managed-0.14.md) · [上一稳定版本 v0.14.0](https://github.com/1056604657/cmdb/tree/release/company-0140) · [验收记录](deploy/VALIDATION.md)
+[v0.14 双云数据库、Redis 与 DNS](docs/managed-0.14.md) · [上一稳定版本 v0.15.0](https://github.com/1056604657/cmdb/tree/release/company-0150) · [验收记录](deploy/VALIDATION.md)
 [后续开发与验收计划](docs/roadmap-after-0.14.md)
 
 [查看演示截图及离线版下载说明](docs/demo/README.md)
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。
 
-**v0.15 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
+**v0.16 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
 
 [v0.11 至 v0.13 双云关系修复、资源详情与拓扑升级](docs/asset-0.13.md) · [v0.10 云账号筛选与管理员权限](docs/account-iam.md) · [v0.9 账号全景、业务归属与采集核查](docs/release-0.9.md) · [v0.8 全局搜索、侧栏预览与影响分析](docs/asset-explorer.md) · [v0.7 手动采集、定时计划和跨资产返回](docs/asset-sync.md) · [v0.6 资产关系图与标签](docs/asset-paths.md) · [OpenAPI](contracts/openapi.yaml)
 
-公司版从 v0.14 升级时请先备份，按下方「升级与回滚」执行。
+公司版从 v0.15 升级时请先备份，按下方「升级与回滚」执行。
 
 在资产台账的标签框输入 `service=api-gateway` 并回车，打开一台服务器，切换到「关系拓扑」标签。点击负载均衡节点可以切到整个入口，比较不同转发分支。
 
-## 公司版 v0.15.0 · Linux amd64
+## 公司版 v0.16.0 · Linux amd64
 
-应用源码固定在 `4613ac1302de2c334116d4f600e0f79448fda524`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
+应用源码固定在 `660d740139821e6a7cde854a098050ad14cc9995`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
 
 ## 首次安装
 
-先在包和校验文件所在目录执行 `sha256sum -c cmdb-company-0.15.0.sha256`，核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
+先在包和校验文件所在目录执行 `sha256sum -c cmdb-company-0.16.0.sha256`，核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
 
 ```bash
-mkdir cmdb-0150
-tar -xf cmdb-company-0.15.0-linux-amd64.tar -C cmdb-0150
-cd cmdb-0150
+mkdir cmdb-0160
+tar -xf cmdb-company-0.16.0-linux-amd64.tar -C cmdb-0160
+cd cmdb-0160
 bash company.sh load
 bash company.sh init
 bash company.sh ps
@@ -63,9 +63,9 @@ WORKER_PRODUCTS=rds,postgres,redis,dns bash company.sh worker 2 volcengine/prod-
 
 DNS 属于账号级产品，每个账号只在一个指定地域启用。记录会按该地域的权限展示，只在本范围查找解析候选。切勿把 DNS 记录误判为访问路径。停用产品后保留原清单，标记暂停。已启用的接口若权限不足或采集失败，整批不发布，排除问题后再试。首次升级建议先保持核心采集，再逐个启用产品核对。
 
-## v0.15 资产历史与保护
+## 资产历史与保护
 
-在「变更中心」选择账号和地域，按产品、资产、字段、风险或时间查询。点击资源名后选择两个成功批次，进入该资产的「关系拓扑」查看新增、移除、修改和留存，点击节点继续追溯。时间定位取不晚于输入时间的最近一次发布。归档库保留原标识、字段、标签与归属，优先与最后一次观测对比。归属修改立即写日志，批次快照固定在发布时。风险由资源类型、关系与字段关键词提示，须结合规则和路由人工判断。观测时间、发布时间、任务发起人均不能证明云端实际操作时间或操作人。
+在「变更中心」选择账号和地域，按产品、资产、字段、风险或时间查询。点击资源名后选择两个成功批次，进入该资产的「关系拓扑」查看新增、移除、修改和留存，点击节点继续追溯。时间定位取不晚于输入时间的最近一次发布。归档库保留原标识、字段、标签与归属，优先与最后一次观测对比。归属修改立即写日志，批次快照固定在发布时。风险提示依据资源类型、关系、具体配置字段和前后值，须结合规则和路由人工判断。观测时间、发布时间、任务发起人均不能证明云端实际操作时间或操作人。
 
 历史沿用当前账号地域授权。基础权限为 asset.read，历史另需 asset.history.read，拓扑和字段来源分别需要 relation.read、asset.evidence.read。在「采集管理 → 采集质量与脱敏诊断」查看各产品覆盖、暂停、待复核、未解析数量和接口耗时，需要 coverage.read。诊断 JSON 只导出操作代号与数字。
 
@@ -82,7 +82,34 @@ DNS 属于账号级产品，每个账号只在一个指定地域启用。记录�
 
 升级会把各范围现有清单和关系作为基线，保留原始日志，不补造早期拓扑。上线后持续保留版本和归档，目前无自动清理。定期检查 PostgreSQL 容量、备份与恢复耗时。历史表包含资产与业务信息，备份按生产数据保护。
 
+## v0.16 资产数据与接口兼容性
+
+- 升级后，新采集确认父资源重建时，依赖父资源身份的端点、节点或规则改用新 UUID。旧归属留在历史版本。不会追溯修改升级前已经录入的归属或风险结果。建议复核曾经重建过的实例及其子资源。
+- 台账标签候选按已授权账号和地域提供，最多展示 300 个，仍支持手动输入。暂停、缺失或仅保留上次标签的资产不会命中精确标签查询。详情页和历史页会标明沿用字段。
+- 历史批次每次加载 200 项，支持按时间定位。对比时默认突出变化和待核实关系，可勾选显示未变化关系。详情页的四个页签支持 Tab、Enter 和空格。
+- 本次调整了资产历史相关 JSON 字段，前端和 API 应一起升级。自研前端请按 OpenAPI 更新。历史行和节点如 Resource、Native、LastSeen 分别改为 resource、native_id、last_seen。原始变更记录的 Batch、Time、Diff 等改为小写，未解析引用改为 relation 和 target。业务字段名与云标签键保持原样。IAM 接口沿用原格式。
+
+## 历史容量维护
+
+默认永久保留，不会定时删除。以下命令作用于整个部署的全部账号。运维人员可以在维护窗口预估保留最近 365 天时可清理的记录数。天数允许 1 至 36500。
+
+```bash
+bash company.sh history 365
+```
+
+检查 history_bytes（版本、发布和变更表及其索引占用）、expired_batches（可清理发布数）和 expired_versions（可清理版本数）。预估也会短暂锁定相关表，若有写入冲突会直接失败。预估后若已过一段时间，实际范围可能变化。
+
+**以下命令会永久删除部分历史快照。** 仅在确认公司保留要求、停止 Worker、按下方步骤完成备份并验证可恢复后执行。保留数据库和 Redis 运行，执行后用 upgrade 恢复应用，再按原配置启动 Worker。
+
+```bash
+bash company.sh history 365 --apply
+```
+
+保留迁移基线、窗口前最后一批、当前及归档版本的起始批次、归档和待复核资源的最后观测批次及其快照。变更日志与采集任务记录保留，但被清理的发布不能再通过变更中心回看。PostgreSQL 通常会复用清理后的空间，磁盘文件不一定立刻缩小。
+
 ## 升级与回滚
+
+升级前用 `docker system df` 及 `df -h` 核对 Docker 数据目录和备份目录的可用空间。离线包是压缩镜像，升级还要容纳备份、新旧容器的临时层和数据库增长，使用 vfs 的主机尤其要留足空间。若切换容器时遇到磁盘不足，先保持 Worker 停止并确认升级前的备份有效。扩容后优先在新版目录用原项目名和原环境文件重试 `bash company.sh upgrade`。切勿清除数据卷或执行全局 Docker 清理。若数据库状态异常，按下方步骤在独立空库恢复升级前的备份。
 
 仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端及 API，使用此前不存在的绝对路径并妥善保管。
 
@@ -116,17 +143,17 @@ bash company.sh ps
 部署机直接用上方离线包。以下仅供构建机，在包含 deploy 脚本的仓库根目录执行。使用独立工作树固定应用代码，数据库依赖按摘要拉取。构建需要访问公开依赖，企业 CA 可用 Docker build 的 --secret id=build_ca,src=/path/to/ca-bundle.crt 传入。各次编译以包内完整镜像 ID 为准。
 
 ```bash
-rev=4613ac1302de2c334116d4f600e0f79448fda524
-git worktree add --detach ../cmdb-build-0150 "$rev"
+rev=660d740139821e6a7cde854a098050ad14cc9995
+git worktree add --detach ../cmdb-build-0160 "$rev"
 for s in backend frontend; do
-  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.15.0 ../cmdb-build-0150/$s
+  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.16.0 ../cmdb-build-0160/$s
 done
 pg=postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
 rd=redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 docker pull "$pg" && docker tag "$pg" cmdb-postgres:16-f67ed0fd7192
 docker pull "$rd" && docker tag "$rd" cmdb-redis:7-bb8953020f65
-bash deploy/package.sh ../bundle15
-sha256sum ../cmdb-company-0.15.0-linux-amd64.tar
+bash deploy/package.sh ../bundle16
+sha256sum ../cmdb-company-0.16.0-linux-amd64.tar
 ```
 
 ## 本机体验
