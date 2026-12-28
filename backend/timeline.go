@@ -32,14 +32,30 @@ func timeline(c *gin.Context) {
 		fail(c, 400)
 		return
 	}
+	if in.From != nil && in.To != nil && in.From.After(*in.To) {
+		fail(c, 400)
+		return
+	}
 	if quality {
-		var runs []Run
+		var runs = []Run{}
 		q := db.Where("scope=?", scope)
 		if in.Batch != 0 {
 			q = q.Where("id=?", in.Batch)
 		}
 		must(q.Order("id desc").Limit(30).Find(&runs).Error)
-		var result []M
+		var result = []M{}
+		revisions := map[uint]Release{}
+		if mode != "export" {
+			var releaseRows []Release
+			ids := []uint{}
+			for _, r := range runs {
+				ids = append(ids, r.ID)
+			}
+			must(db.Where("scope=? and batch in ?", scope, ids).Find(&releaseRows).Error)
+			for _, r := range releaseRows {
+				revisions[r.Batch] = r
+			}
+		}
 		for _, r := range runs {
 			counts := map[string]M{}
 			for k, x := range r.Counts {
@@ -62,8 +78,7 @@ func timeline(c *gin.Context) {
 				result = append(result, M{"counts": counts})
 				continue
 			}
-			var rel Release
-			must(db.Where("scope=? and batch=?", scope, r.ID).Find(&rel).Error)
+			rel := revisions[r.ID]
 			result = append(result, M{"batch": r.ID, "status": r.Status, "started": r.Started, "error": r.Error, "counts": counts, "release": rel})
 		}
 		c.JSON(200, M{"items": result})
@@ -74,7 +89,10 @@ func timeline(c *gin.Context) {
 		releases = releases.Where("published<=?", *in.At)
 	}
 	if mode == "batches" {
-		var rows []Release
+		var rows = []Release{}
+		if in.Batch > 0 {
+			releases = releases.Where("batch<=?", in.Batch)
+		}
 		if in.Before > 0 {
 			releases = releases.Where("batch<?", in.Before)
 		}
@@ -105,6 +123,7 @@ func timeline(c *gin.Context) {
 		}
 		r := v.Data
 		r.Batch = in.Batch
+		markFields(&r)
 		if !has("asset.evidence.read") {
 			r.Sources = nil
 		}
@@ -123,10 +142,13 @@ func timeline(c *gin.Context) {
 				ids = append(ids, d.ID)
 			}
 			type node struct {
-				Resource, Name, Product, Kind string
-				Fields                        M `gorm:"serializer:json;type:jsonb"`
+				Resource string `json:"resource"`
+				Name     string `json:"name"`
+				Product  string `json:"product"`
+				Kind     string `json:"kind"`
+				Fields   M      `json:"fields" gorm:"serializer:json;type:jsonb"`
 			}
-			var nodes []node
+			var nodes = []node{}
 			if len(ids) > 0 {
 				must(active().Select("resource,data->>'name' as name,data->>'kind' as kind,data->>'product' as product,data->'fields' as fields").Where("resource in ?", ids).Find(&nodes).Error)
 			}
@@ -159,7 +181,7 @@ func timeline(c *gin.Context) {
 		if k := c.Query("field"); k != "" {
 			q = q.Where("jsonb_exists(c.diff->'fields',?) or jsonb_exists(c.diff->'metrics',?)", k, k)
 		}
-		fields += ",c.batch,c.risk,c.time,c.diff,b.published"
+
 		q = q.Order("c.time desc,c.id desc")
 	case "archive", "assets":
 		if in.Batch == 0 {
@@ -168,7 +190,7 @@ func timeline(c *gin.Context) {
 			q = q.Where("e.first<=? and (e.until=0 or e.until>?)", in.Batch, in.Batch)
 		}
 		q = q.Where("e.archived=?", mode == "archive").Order("e.first desc,e.id desc")
-		fields += ",e.first as batch,e.owner,e.data->'fields'->'tags' as tags,e.data->>'hold' as hold"
+		fields += ",e.first as batch,e.owner,coalesce(e.data->'sources'->'tags'->>'retained','false')='true' or e.archived or coalesce(e.data->>'paused','false')='true' or e.data->>'missing'<>'0' as retained,e.data->'fields'->'tags' as tags,e.data->>'hold' as hold"
 	default:
 		fail(c, 400)
 		return
@@ -182,15 +204,31 @@ func timeline(c *gin.Context) {
 	if k := c.Query("q"); k != "" {
 		q = q.Where("strpos(lower(concat_ws(' ',e.resource,e.data->>'name',e.data->>'native_id',e.data->>'product',e.owner::text)),lower(?))>0", k)
 	}
-	var rows []struct {
-		Resource, Name, Native, Product, Kind, Risk, Hold string
-		Batch, LastSeen                                   uint
-		Archived                                          bool
-		Time, Published                                   *time.Time
-		Diff                                              M          `gorm:"serializer:json;type:jsonb"`
-		Tags                                              M          `gorm:"serializer:json;type:jsonb"`
-		Owner                                             Assignment `gorm:"serializer:json;type:jsonb"`
+	type record struct {
+		Resource  string     `json:"resource"`
+		Name      string     `json:"name"`
+		Native    string     `json:"native_id"`
+		Product   string     `json:"product"`
+		Kind      string     `json:"kind"`
+		Risk      string     `json:"risk,omitempty"`
+		Hold      string     `json:"hold,omitempty"`
+		Batch     uint       `json:"batch"`
+		LastSeen  uint       `json:"last_seen,omitempty"`
+		Archived  bool       `json:"archived"`
+		Retained  bool       `json:"retained,omitempty"`
+		Time      *time.Time `json:"time,omitempty"`
+		Published *time.Time `json:"published,omitempty"`
+		Diff      M          `json:"diff,omitempty" gorm:"serializer:json;type:jsonb"`
+		Tags      M          `json:"tags,omitempty" gorm:"serializer:json;type:jsonb"`
+		Owner     Assignment `json:"owner" gorm:"serializer:json;type:jsonb"`
 	}
-	must(q.Select(fields).Offset(in.Page * 40).Limit(41).Scan(&rows).Error)
+	rows := []record{}
+	// Decompress only the JSON documents on this page.
+	if mode == "events" {
+		window := q.Select("e.id as edition_id,c.id,c.batch,c.risk,c.time,c.diff,b.published").Offset(in.Page * 40).Limit(41)
+		must(db.Table("(?) as page", window).Joins("join editions e on e.id=page.edition_id").Select(fields + ",page.batch,page.risk,page.time,page.diff,page.published").Order("page.time desc,page.id desc").Scan(&rows).Error)
+	} else {
+		must(q.Select(fields).Offset(in.Page * 40).Limit(41).Scan(&rows).Error)
+	}
 	c.JSON(200, M{"items": rows[:min(len(rows), 40)], "more": len(rows) > 40})
 }

@@ -80,12 +80,30 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	var staleTag Resource
+	must(db.Where("scope=1 AND native='i-demo-01'").Take(&staleTag).Error)
+	must(db.Exec("update resources set sources=jsonb_set(sources,'{tags,retained}','true') where id=?", staleTag.ID).Error)
+	options := call("GET", "resources?options=1&scope=1", admin, nil, 200)
+	if strings.Contains(encoded(options), "service=api-gateway") || !strings.Contains(encoded(options), "BCC") {
+		t.Fatal("options", options)
+	}
+	tagsResult := call("GET", "resources?scope=1&tag=service%3Dapi-gateway", admin, nil, 200)
+	if len(tagsResult["items"].([]any)) != 0 {
+		t.Error("retained tag matched")
+	}
+	must(db.Model(&staleTag).Update("sources", gorm.Expr("sources #- '{tags,retained}'")).Error)
+
 	historyAPI := func(route string) M { return call("GET", "scopes/1/history?"+route, admin, nil, 200) }
 	if len(historyAPI("mode=events")["items"].([]any)) == 0 {
 		t.Fatal("no events")
 	}
 	historyAPI("mode=archive")
-	historyAPI("mode=assets")
+	assets := historyAPI("mode=assets")["items"].([]any)
+	if len(assets) == 0 || assets[0].(M)["resource"] == nil {
+		t.Fatal("asset contract")
+	}
+	historyAPI("mode=batches&at=2099-01-01T00:00:00Z")
+	historyAPI("mode=events&field=port")
 	historyAPI("mode=quality")
 	historyAPI("mode=batches")
 	historyAPI("mode=export")
@@ -117,6 +135,9 @@ func TestPlatform(t *testing.T) {
 		policy["Groups"] = M{"研发组": []string{"viewer"}}
 		policy["Grants"] = append(policy["Grants"].([]any), Grant{Group: "研发组", Role: "观察者", Scope: 1})
 		snap := M{"iam": iam, "me/permissions": me, "runs": get("runs"), "rows": rows}
+		for _, mode := range []string{"mode=events", "mode=assets", "mode=archive", "mode=quality", "mode=batches", "mode=export", "mode=snapshot&id=" + initial.ID + "&batch=" + txt(initial.Batch)} {
+			snap["scopes/1/history?"+mode] = historyAPI(mode)
+		}
 		for _, id := range []string{"1", "2"} {
 			path := "scopes/" + id + "/atlas"
 			snap[path] = get(path)

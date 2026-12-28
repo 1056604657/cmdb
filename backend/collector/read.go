@@ -56,7 +56,10 @@ type Asset struct {
 	Sources map[string]M `json:"sources"`
 	Links   []Link       `json:"links"`
 }
-type Link struct{ Relation, Target string }
+type Link struct {
+	Relation string `json:"relation"`
+	Target   string `json:"target"`
+}
 
 func (a *Asset) ID() string      { return str(a.Fields["native_id"]) }
 func (a *Asset) Key() string     { return key(a.Kind, a.Parent, a.ID()) }

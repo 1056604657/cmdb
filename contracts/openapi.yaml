@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.15.0
+  version: 0.16.0
 servers:
 - url: /api/v1
 security:
@@ -106,6 +106,8 @@ paths:
               schema:
                 type: object
                 properties:
+                  products: {type: array, items: {type: string}}
+                  tags: {type: array, items: {type: string}}
                   items:
                     type: array
                     items:
@@ -133,6 +135,8 @@ paths:
                   error:
                     type: string
       parameters:
+      - {in: query, name: options, description: 传 1 仅返回授权范围内的产品及最多 300 个当前有效标签候选, schema: {type: integer, enum: [1]}}
+      - {in: query, name: product, schema: {type: string}}
       - in: query
         name: tag
         description: 精确筛选当前已确认的云标签，按第一个等号拆分，区分大小写，排除待复核资产
@@ -262,7 +266,7 @@ paths:
         除 quality、export 需要 coverage.read 外，均需 asset.history.read 和 asset.read。
         snapshot 传资源 UUID 与 batch 或 at。无该资源返回 absent。
         关系及证据分别校验 relation.read 和 asset.evidence.read。
-        events、assets、archive 每页 40 项。batches 倒序每页 200 项，以末项 batch 作为 before。
+        events、assets、archive 每页 40 项。batches 支持 at 定位与 batch 上界，倒序每页 200 项，以末项 batch 作为 before。
         时间为 RFC3339。export 仅含操作代号和计数。
       parameters:
         - {in: path, name: id, required: true, schema: {type: integer}}
@@ -286,17 +290,43 @@ paths:
               schema:
                 type: object
                 properties:
-                  items: {type: array, nullable: true, items: {type: object}}
+                  items:
+                    type: array
+                    items:
+                      oneOf:
+                        - {$ref: '#/components/schemas/HistoryRecord'}
+                        - {$ref: '#/components/schemas/Publication'}
+                        - {$ref: '#/components/schemas/QualityReport'}
                   more: {type: boolean}
                   absent: {type: boolean}
-                  asset: {type: object}
-                  owner: {type: object}
+                  asset: {$ref: '#/components/schemas/Detail'}
+                  owner: {$ref: '#/components/schemas/Assignment'}
                   archived: {type: boolean}
                   first: {type: integer}
                   last_seen: {type: integer}
                   batch: {type: integer}
-                  nodes: {type: array, nullable: true, items: {type: object}}
-                  links: {type: array, nullable: true, items: {type: object}}
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      required: [resource, name, kind, product, fields]
+                      properties:
+                        resource: {type: string}
+                        name: {type: string}
+                        product: {type: string}
+                        kind: {type: string}
+                        fields: {type: object, nullable: true}
+                  links:
+                    type: array
+                    nullable: true
+                    items:
+                      type: object
+                      required: [id, relation, out]
+                      properties:
+                        id: {type: string}
+                        relation: {type: string}
+                        out: {type: boolean}
+                        retained: {type: boolean}
         default: {description: 请求参数错误或无权访问}
   /scopes/{id}/atlas:
     get:
@@ -469,17 +499,12 @@ paths:
                     items:
                       type: object
                       properties:
-                        ID:
-                          type: integer
-                        Resource:
-                          type: string
-                        Batch:
-                          type: integer
-                        Time:
-                          type: string
-                        Diff:
-                          type: object
-                          additionalProperties: true
+                        id: {type: integer}
+                        resource: {type: string}
+                        batch: {type: integer}
+                        time: {type: string, format: date-time}
+                        risk: {type: string}
+                        diff: {$ref: '#/components/schemas/ChangeDiff'}
         default:
           description: 400 参数 / 401 登录 / 403 权限 / 404 对象不可见 / 409 并发或写冲突 / 429 限速
             / 500 服务异常
@@ -835,6 +860,78 @@ components:
       type: http
       scheme: bearer
   schemas:
+    ChangeDiff:
+      type: object
+      properties:
+        event: {type: string}
+        reason: {type: string}
+        added: {type: string}
+        removed: {type: string}
+        target: {type: string}
+        fields:
+          type: object
+          additionalProperties: {type: array, minItems: 2, maxItems: 2, items: {}}
+        metrics:
+          type: object
+          additionalProperties: {type: array, minItems: 2, maxItems: 2, items: {}}
+        归属调整:
+          type: array
+          items: {$ref: '#/components/schemas/Assignment'}
+    HistoryRecord:
+      type: object
+      required: [resource, native_id, name, product, kind, batch, archived]
+      properties:
+        resource: {type: string}
+        native_id: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        product: {type: string}
+        risk: {type: string}
+        hold: {type: string}
+        batch: {type: integer}
+        last_seen: {type: integer}
+        archived: {type: boolean}
+        retained: {type: boolean}
+        time: {type: string, format: date-time}
+        published: {type: string, format: date-time}
+        diff: {$ref: '#/components/schemas/ChangeDiff'}
+        tags: {type: object, additionalProperties: {type: string}}
+        owner: {$ref: '#/components/schemas/Assignment'}
+    Publication:
+      type: object
+      required: [batch, scope, published, baseline]
+      properties:
+        batch: {type: integer}
+        scope: {type: integer}
+        published: {type: string, format: date-time}
+        baseline: {type: boolean}
+        versions: {type: integer}
+        protected: {type: integer}
+        products:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {type: integer}
+    QualityReport:
+      type: object
+      required: [counts]
+      properties:
+        batch: {type: integer}
+        status: {type: string}
+        started: {type: string, format: date-time}
+        error: {type: string}
+        release: {$ref: '#/components/schemas/Publication'}
+        counts:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              label: {type: string}
+              status: {type: string, nullable: true}
+              pages: {type: integer}
+              records: {type: integer}
+              calls: {type: integer}
+              duration_ms: {type: integer}
     Assignment:
       type: object
       required: [version]
@@ -949,6 +1046,16 @@ components:
     Asset:
       type: object
       properties:
+        generation: {type: integer}
+        missing_since: {type: string, format: date-time}
+        hold: {type: string}
+        field_meta:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              unit: {type: string, nullable: true}
+              retained: {type: boolean}
         id:
           type: string
         scope:
@@ -1013,6 +1120,9 @@ components:
     Detail:
       type: object
       properties:
+        generation: {type: integer}
+        missing_since: {type: string, format: date-time}
+        hold: {type: string}
         id:
           type: string
         scope:
@@ -1101,7 +1211,7 @@ components:
           items:
             type: object
             properties:
-              Relation:
+              relation:
                 type: string
-              Target:
+              target:
                 type: string

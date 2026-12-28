@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { type Asset, type Edge, tags, remaining, loaded } from "./api";
+import {
+  type Asset,
+  type Edge,
+  tags,
+  staleTags,
+  remaining,
+  loaded,
+} from "./api";
 import { details, ordered, raw } from "./detail";
 import { kinds, labels } from "./labels";
 import Assignment from "./Assignment.vue";
@@ -50,21 +57,30 @@ function scroll(i: number) {
       此产品采集已暂停，显示上次采集值。关联须在重新采集后核实。
     </div>
     <div v-else-if="asset.missing" class="note danger">
-      待复核 · 本次清单没有返回此资源，以下为上次采集值。
+      待复核 · {{ asset.hold || "本次清单没有返回此资源" }}，以下为上次采集值。
     </div>
     <div
       v-else-if="Object.values(asset.field_meta || {}).some((v) => v.retained)"
       class="note"
     >
-      部分字段仅有上次有效值，已在完整字段中标记。
+      仅有上次有效值的字段 ·
+      {{
+        Object.keys(asset.field_meta || {})
+          .filter((k) => asset.field_meta?.[k].retained)
+          .map((k) => labels[k] || k)
+          .join("、")
+      }}
     </div>
     <div class="intro">
       <div class="spread">
         <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
         <div class="tagbox">
+          <strong v-if="staleTags(asset) && asset.fields.tags"
+            >上次有效值</strong
+          >
           <button
             v-for="t in tags(asset)"
-            :disabled="!!asset.missing"
+            :disabled="staleTags(asset)"
             @click="emit('tag', t)"
           >
             {{ t }}</button><small v-if="!tags(asset).length">{{

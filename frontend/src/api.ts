@@ -46,6 +46,9 @@ export interface Asset extends Node {
     title: string;
     items: { id: string; product: string; name: string }[];
   }[];
+  hold?: string;
+  missing_since?: string;
+  generation?: number;
   missing: number;
   product: string;
   batch: number;
@@ -55,7 +58,7 @@ export interface Asset extends Node {
     string,
     { url: string; unit?: string; path: string; retained?: boolean }
   >;
-  unresolved?: { Relation: string; Target: string }[];
+  unresolved?: { relation: string; target: string }[];
 }
 export interface Edge extends Node {
   relation: string;
@@ -117,7 +120,7 @@ function fixture(path: string) {
       permitted.some((s) => s.id === r.scope) &&
       (!scope || scope === r.scope) &&
       (!params.get("tag") ||
-        (!r.missing && tags(r).includes(params.get("tag")!))) &&
+        (!staleTags(r) && tags(r).includes(params.get("tag")!))) &&
       JSON.stringify([r.id, r.name, r.native_id, r.fields, r.product])
         .toLowerCase()
         .includes(q),
@@ -179,6 +182,8 @@ export interface Route {
   title: string;
   steps: Step[];
 }
+export const staleTags = (r: Asset) =>
+  Boolean(r.missing || r.paused || r.field_meta?.tags?.retained);
 export const tags = (r: Asset) =>
   Object.entries((r.fields.tags ?? {}) as Record<string, string>).map(
     ([k, v]) => k + "=" + v,

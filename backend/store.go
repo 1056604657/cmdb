@@ -95,12 +95,12 @@ type Run struct {
 	Error    string       `json:"error"`
 }
 type Change struct {
-	Risk     string
-	ID       uint
-	Resource string `gorm:"index"`
-	Batch    uint
-	Time     time.Time
-	Diff     M `gorm:"serializer:json;type:jsonb"`
+	Risk     string    `json:"risk"`
+	ID       uint      `json:"id"`
+	Resource string    `json:"resource" gorm:"index"`
+	Batch    uint      `json:"batch"`
+	Time     time.Time `json:"time"`
+	Diff     M         `json:"diff" gorm:"serializer:json;type:jsonb"`
 }
 
 func txt(v any) string {
@@ -112,6 +112,18 @@ func txt(v any) string {
 func bootstrap(db *gorm.DB) error {
 	if err := db.AutoMigrate(&DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
+	}
+	for _, ddl := range []string{
+		"CREATE INDEX IF NOT EXISTS history_range ON editions(scope,resource,first,until)",
+		"CREATE INDEX IF NOT EXISTS release_order ON releases(scope,batch DESC)",
+		"CREATE INDEX IF NOT EXISTS release_time ON releases(scope,published DESC)",
+		"CREATE INDEX IF NOT EXISTS event_lookup ON changes(resource,batch)",
+		"CREATE INDEX IF NOT EXISTS event_order ON changes(time DESC,id DESC)",
+		"CREATE INDEX IF NOT EXISTS run_order ON runs(scope,id DESC)",
+	} {
+		if err := db.Exec(ddl).Error; err != nil {
+			return err
+		}
 	}
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS edition_current ON editions(resource) WHERE until=0").Error; err != nil {
 		return err
@@ -298,13 +310,16 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 			generation[k] = max(1, r.Generation)
 		}
 	}
+	if e := splitChildren(tx, items, previousRows, old, ids, generation, &archived); e != nil {
+		return e
+	}
 	var resources []Resource
 	var events []Change
 	record := func(id string, d M) {
 		events = append(events, Change{Resource: id, Batch: run.ID, Time: *run.Finished, Diff: d})
 	}
 	for _, r := range archived {
-		record(r.ID, M{"event": "归档", "reason": "创建时间改变"})
+		record(r.ID, M{"event": "归档", "reason": "资源或所属父资源已重建"})
 	}
 	edges := map[Edge]bool{}
 	for k, a := range items {

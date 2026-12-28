@@ -107,7 +107,7 @@ func gaps(a Resource) []string {
 		}
 	}
 	if a.Kind == "compute.instance" {
-		if a.Fields["tags"] == nil {
+		if a.Sources["tags"]["retained"] == true || a.Fields["tags"] == nil {
 			out = append(out, "标签未知")
 		} else if tags, ok := a.Fields["tags"].(M); ok && len(tags) == 0 {
 			out = append(out, "未打标签")
@@ -165,6 +165,9 @@ func atlas(c *gin.Context) {
 		nodes := []M{}
 		for _, r := range rows {
 			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
+			if r.Missing > 0 || r.Paused || r.Sources["tags"]["retained"] == true {
+				delete(n, "tags")
+			}
 			if v, ok := assigned[r.ID]; ok {
 				n["assignment"] = v
 			}

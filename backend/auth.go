@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -122,6 +123,37 @@ func newUser(name, pw string) (User, error) {
 	h, e := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
 	return User{Name: name, Hash: string(h)}, e
 }
+
+// The session, disabled flag and policy are still read on every request.
+// Cache only immutable Casbin results derived from the exact policy contents.
+// Expiring grants (including denies) always require a fresh time check.
+var decisions = struct {
+	sync.RWMutex
+	entries map[string]map[uint][]string
+}{entries: make(map[string]map[uint][]string)}
+
+func permissionsFor(name string, p Policy) map[uint][]string {
+	for _, g := range p.Grants {
+		if g.Expires != nil {
+			return effective(name, p)
+		}
+	}
+	key := digest(encoded([]any{name, p}))
+	decisions.RLock()
+	grants, ok := decisions.entries[key]
+	decisions.RUnlock()
+	if ok {
+		return grants
+	}
+	grants = effective(name, p)
+	decisions.Lock()
+	if len(decisions.entries) >= 512 {
+		clear(decisions.entries)
+	}
+	decisions.entries[key] = grants
+	decisions.Unlock()
+	return grants
+}
 func auth(c *gin.Context) {
 	raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
 	var user User
@@ -131,7 +163,7 @@ func auth(c *gin.Context) {
 	}
 	var p Policy
 	must(db.First(&p).Error)
-	c.Set("user", principal{user, effective(user.Name, p)})
+	c.Set("user", principal{user, permissionsFor(user.Name, p)})
 	c.Next()
 }
 

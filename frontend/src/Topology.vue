@@ -5,6 +5,7 @@ import ServiceImpact from "./ServiceImpact.vue";
 import {
   api,
   tags,
+  staleTags,
   type Asset,
   type Business,
   type Edge,
@@ -142,7 +143,9 @@ function jump(id: string) {
   <div class="map">
     <div class="maphead">
       <b>{{ kinds[asset.kind] }} · {{ asset.name }}</b
-      ><span class="tag" v-for="t in tags(asset)">{{ t }}</span
+      ><span class="tag" v-for="t in staleTags(asset) ? [] : tags(asset)">{{
+        t
+      }}</span
       ><small>批次 #{{ asset.batch }} · 配置关系不代表实际可达</small>
     </div>
     <div class="switches">

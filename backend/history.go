@@ -55,7 +55,7 @@ func norm(k string, v any) string {
 	case "groups", "zones", "attached_nics", "security_groups", "private_ips", "ipv6_addresses", "subnet_ids", "vpc_ids", "tags", "security_group_ids":
 		var list []any
 		if json.Unmarshal([]byte(encoded(v)), &list) == nil && list != nil {
-			sort.Slice(list, func(i, j int) bool { return encoded(list[i]) < encoded(list[j]) })
+			canonicalOrder(list)
 			return encoded(list)
 		}
 	}
@@ -81,9 +81,28 @@ func slot(key string, f M) string {
 	}
 	return encoded([]any{parts[0], parts[1], f["endpoint_id"], f["network_type"], f["ip_protocol"]})
 }
+
+// Encode each comparison key once, even for large shared groups.
+func canonicalOrder[T any](items []T) {
+	if len(items) < 2 {
+		return
+	}
+	type entry struct {
+		key   string
+		value T
+	}
+	entries := make([]entry, len(items))
+	for i, x := range items {
+		entries[i] = entry{encoded(x), x}
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+	for i, x := range entries {
+		items[i] = x.value
+	}
+}
 func previous(tx *gorm.DB, scope uint) (map[string]Edition, error) {
 	var rows []Edition
-	if e := tx.Where("scope=? AND until=0", scope).Find(&rows).Error; e != nil {
+	if e := tx.Select("id,resource,identity,archived,signature,links,last_seen,case when archived then data else jsonb_build_object('kind',data->'kind','missing',data->'missing') end as data").Where("scope=? AND until=0", scope).Find(&rows).Error; e != nil {
 		return nil, e
 	}
 	m := map[string]Edition{}
@@ -135,7 +154,7 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 		}
 	}
 	var owners []Assignment
-	if e := tx.Where("resource in (select id from resources where scope=? union select resource from editions where scope=? and until=0)", run.Scope, run.Scope).Find(&owners).Error; e != nil {
+	if e := tx.Where("resource in (select id from resources where scope=? union select resource from editions where scope=? and until=0 and not archived)", run.Scope, run.Scope).Find(&owners).Error; e != nil {
 		return e
 	}
 	own := map[string]Assignment{}
@@ -208,6 +227,11 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 					pending = true
 				}
 			}
+			if live[id].ID != "" && live[l.ID].ID == "" && ownedBy(live[id].Kind, l.Relation) {
+				// Keep the parent UUID as unconfirmed lineage until the child reappears.
+				links[id] = append(links[id], Dependency{l.ID, l.Relation, true, true})
+				continue
+			}
 			if pending || uncertain[id] || uncertain[l.ID] {
 				if live[id].ID != "" && live[l.ID].ID != "" {
 					connect(e, true)
@@ -236,10 +260,10 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 		r.Batch = 0
 		r.Summary = nil
 		r.Paths = append(r.Paths, extra[r.ID]...)
-		sort.Slice(r.Paths, func(i, j int) bool { return encoded(r.Paths[i]) < encoded(r.Paths[j]) })
-		sort.Slice(r.Unresolved, func(i, j int) bool { return encoded(r.Unresolved[i]) < encoded(r.Unresolved[j]) })
+		canonicalOrder(r.Paths)
+		canonicalOrder(r.Unresolved)
 		refs := links[r.ID]
-		sort.Slice(refs, func(i, j int) bool { return encoded(refs[i]) < encoded(refs[j]) })
+		canonicalOrder(refs)
 		if gone {
 			refs = old.Links
 		}
@@ -277,20 +301,7 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 		if r.ID == "" {
 			r = prev[ev.Resource].Data
 		}
-		ev.Risk = "普通"
-		if ev.Diff["metrics"] != nil {
-			ev.Risk = "运行状态"
-		} else if ev.Diff["event"] == "待复核" || ev.Diff["event"] == "暂停采集" {
-			ev.Risk = "采集"
-		} else {
-			key := strings.ToLower(r.Kind + " " + encoded(ev.Diff))
-			for _, k := range []string{"security", "policy.", "eip", "route", "public", "0.0.0.0/0", "::/0", "dnat", "snat", "listener", "port"} {
-				if strings.Contains(key, k) {
-					ev.Risk = "高风险"
-					break
-				}
-			}
-		}
+		ev.Risk = classify(r, ev.Diff)
 	}
 	if len(events) > 0 {
 		if e := tx.CreateInBatches(events, 300).Error; e != nil {

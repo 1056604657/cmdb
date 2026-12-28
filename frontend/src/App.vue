@@ -4,6 +4,7 @@ import {
   api,
   statusText,
   tags,
+  staleTags,
   mock,
   setToken,
   type Me,
@@ -47,6 +48,10 @@ const nav: Record<string, string[]> = {
 const view = ref("list"),
   q = ref(""),
   tag = ref(""),
+  options = ref<{ products: string[]; tags: string[] }>({
+    products: [],
+    tags: [],
+  }),
   kind = ref(""),
   account = ref(""),
   scope = ref(0),
@@ -58,7 +63,7 @@ const counts = ref<Count[]>([]),
   more = ref(false),
   runs = ref<Run[]>([]),
   history = ref<
-    { Batch: number; Time: string; Diff: Record<string, unknown> }[]
+    { batch: number; time: string; diff: Record<string, unknown> }[]
   >([]);
 const total = computed(() =>
   counts.value
@@ -152,7 +157,26 @@ function refreshPermissions() {
     me.value = await api<Me>("me/permissions");
   });
 }
+let optRequest = 0;
+async function updateOptions() {
+  const request = ++optRequest;
+  options.value = { products: [], tags: [] };
+  if (mock) return;
+  const query = new URLSearchParams({
+    ...accountParams(account.value),
+    scope: String(scope.value),
+    options: "1",
+  });
+  try {
+    const data = await api<typeof options.value>("resources?" + query);
+    if (request === optRequest) options.value = data;
+  } catch {
+    if (request === optRequest) error.value = "候选值暂不可用，可手动输入。";
+  }
+}
 async function list() {
+  options.value = { products: [], tags: [] };
+  optRequest++;
   const query = new URLSearchParams({
     q: q.value,
     tag: tag.value,
@@ -371,7 +395,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.15.0</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.16.0</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -479,25 +503,36 @@ if (mock) go("list");
       <template v-if="asset">
         <section class="panel">
           <div class="tabs">
-            <a
+            <button
+              type="button"
+              :aria-pressed="view === 'list'"
               :class="{ active: view === 'list' }"
               @click="go('list', asset.id)"
-              >资源详情</a
-            ><a
+            >
+              资源详情</button
+            ><button
+              type="button"
               v-if="has(asset.scope, 'relation.read')"
+              :aria-pressed="view === 'graph'"
               :class="{ active: view === 'graph' }"
               @click="go('graph', asset.id)"
-              >关系拓扑</a
-            ><a
+            >
+              关系拓扑</button
+            ><button
+              type="button"
               v-if="has(asset.scope, 'relation.read')"
               @click="explorer?.preview(asset.id, 'impact')"
-              >影响分析</a
-            ><a
+            >
+              影响分析</button
+            ><button
+              type="button"
               v-if="has(asset.scope, 'asset.history.read')"
+              :aria-pressed="view === 'history'"
               :class="{ active: view === 'history' }"
               @click="go('history', asset.id)"
-              >变更记录</a
             >
+              变更记录
+            </button>
           </div>
           <p v-if="asset.graph_pending" class="pad">
             本批次使用旧版关联规则，已隐藏旧路径。请在采集管理重新采集本账号和地域，核对更新后的关系。
@@ -520,10 +555,10 @@ if (mock) go("list");
               <summary>原始变更记录（含升级前）</summary>
               <div v-for="h in history" class="pad">
                 <b
-                  >批次 #{{ h.Batch }} ·
-                  {{ new Date(h.Time).toLocaleString() }}</b
+                  >批次 #{{ h.batch }} ·
+                  {{ new Date(h.time).toLocaleString() }}</b
                 >
-                <p v-for="(v, k) in h.Diff">{{ k }} · {{ v }}</p>
+                <p v-for="(v, k) in h.diff">{{ k }} · {{ v }}</p>
               </div>
             </details>
           </div>
@@ -545,7 +580,7 @@ if (mock) go("list");
             <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
           <div class="pad" v-for="u in asset.unresolved">
-            待核实 · {{ u.Relation }} {{ u.Target }}
+            待核实 · {{ u.relation }} {{ u.target }}
           </div>
         </section></template
       >
@@ -571,13 +606,17 @@ if (mock) go("list");
                 placeholder="名称、ID、IP 或属性"
             /></label>
             <input
+              list="live-tags"
+              @focus="updateOptions()"
               aria-label="精确标签"
               v-model="tag"
               @change="filter()"
               placeholder="标签键=值"
               style="width: 125px; max-width: 100%"
             />
-            <AccountSelect
+            <datalist id="live-tags">
+              <option v-for="v in options.tags" :value="v" /></datalist
+            ><AccountSelect
               :scopes="me.scopes"
               v-model="account"
               @update:model-value="
@@ -591,7 +630,7 @@ if (mock) go("list");
                 {{ account ? s.region : s.name + " / " + s.region }}
               </option>
             </select>
-            <select v-model="kind" @change="filter()">
+            <select aria-label="资源类型" v-model="kind" @change="filter()">
               <option value="">全部资源类型</option>
               <option v-for="(v, k) in kinds" :value="k">
                 {{ v }}
@@ -643,8 +682,9 @@ if (mock) go("list");
                         overflow-wrap: anywhere;
                       "
                       >{{
-                        tags(r).join(" · ") ||
-                        (r.fields.tags ? "空标签集" : "标签未知")
+                        (staleTags(r) && r.fields.tags ? "上次有效值 · " : "") +
+                        (tags(r).join(" · ") ||
+                          (r.fields.tags ? "空标签集" : "标签未知"))
                       }}</small
                     >
                   </td>

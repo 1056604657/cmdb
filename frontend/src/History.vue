@@ -43,8 +43,27 @@ const left = ref<Row>(),
   right = ref<Row>();
 const current = computed(() => trail.value.at(-1) || "");
 const time = (s: string) => new Date(s).toLocaleString();
-const fmt = (x: any): string =>
-  x == null ? "—" : typeof x === "object" ? JSON.stringify(x) : String(x);
+const fmt = (x: unknown): string => {
+  if (x == null || x === "") return "—";
+  if (Array.isArray(x)) return x.map(fmt).join("、") || "空集合";
+  if (typeof x === "boolean") return x ? "是" : "否";
+  if (typeof x === "object")
+    return (
+      Object.entries(x)
+        .map(([key, v]) => key + "=" + fmt(v))
+        .join(" · ") || "空集合"
+    );
+  return String(x);
+};
+const show = (key: string, x: any) =>
+  key === "归属"
+    ? [x?.service, x?.team, x?.owner].filter(Boolean).join(" / ") || "未分配"
+    : fmt(x);
+const productOptions = ref<string[]>([]),
+  showAll = ref(false),
+  pathLimit = ref(30),
+  cursor = ref(0);
+
 const get = (params: Row) =>
   api<Row>("scopes/" + scope.value + "/history?" + new URLSearchParams(params));
 let ticket = 0;
@@ -80,8 +99,13 @@ function search(n = 0) {
     if (mode.value === "events") {
       params.field = field.value.trim();
       params.risk = risk.value;
+      if (from.value && to.value && from.value > to.value)
+        throw Error("起始时间不能晚于结束时间");
       if (from.value) params.from = new Date(from.value).toISOString();
-      if (to.value) params.to = new Date(to.value).toISOString();
+      if (to.value)
+        params.to = new Date(
+          new Date(to.value).getTime() + 59999,
+        ).toISOString();
     }
     const res = await get(params);
     if (i !== ticket) return;
@@ -89,49 +113,93 @@ function search(n = 0) {
     more.value = res.more;
   });
 }
-async function batches() {
+let batchTicket = 0;
+async function batches(params: Row = {}, append = false) {
+  const request = ++batchTicket;
   const id = scope.value;
-  runs.value = [];
   if (!id || props.coverage) return;
-  let cursor = 0;
-  while (id === scope.value) {
-    const rows: Batch[] =
-      (await get({ mode: "batches", before: cursor })).items || [];
-    if (id !== scope.value) return;
-    runs.value.push(...rows);
-    if (rows.length < 200) break;
-    cursor = rows.at(-1)!.batch;
-  }
+  const rows: Batch[] = (await get({ mode: "batches", ...params })).items || [];
+  if (request !== batchTicket || id !== scope.value) return;
+  const keep = runs.value.filter((r) =>
+    [selected.value, after.value, before.value].includes(r.batch),
+  );
+  const all = [...(append ? runs.value : keep), ...rows];
+  runs.value = Array.from(new Map(all.map((r) => [r.batch, r])).values()).sort(
+    (a, b) => b.batch - a.batch,
+  );
+  cursor.value = rows.length === 200 ? rows.at(-1)!.batch : 0;
+  return rows;
 }
+const older = () =>
+  batches({ before: cursor.value }, true).catch(
+    (e) => (error.value = String(e)),
+  );
 watch(
   scope,
   () => {
     trail.value = [];
     selected.value = 0;
+    runs.value = [];
+    cursor.value = 0;
+    before.value = after.value = 0;
+    product.value = "";
+    productOptions.value = [];
+    at.value = "";
+    const id = scope.value;
+    if (!props.coverage && id)
+      api<Row>("resources?options=1&scope=" + id)
+        .then((r) => {
+          if (scope.value === id) productOptions.value = r.products || [];
+        })
+        .catch(() => {});
     search();
     batches().catch((e) => (error.value = String(e)));
   },
   { immediate: true },
 );
-function open(x: Row) {
-  const target =
-    mode.value === "events"
-      ? x.Batch
-      : selected.value ||
-        (mode.value === "archive" ? x.Batch : runs.value[0]?.batch) ||
-        x.Batch;
-  after.value = target;
-  before.value =
-    x.Archived &&
-    runs.value.some((r) => r.batch === x.LastSeen) &&
-    x.LastSeen !== target
-      ? x.LastSeen
-      : runs.value.find((r) => r.batch < target)?.batch || 0;
-  graph.value = false;
-  trail.value = [x.Resource];
-  compare();
+async function open(x: Row) {
+  try {
+    const id = scope.value;
+    if (!runs.value.length || (!selected.value && mode.value === "assets"))
+      await batches();
+    if (id !== scope.value) return;
+    const target =
+      mode.value === "events"
+        ? x.batch
+        : selected.value ||
+          (mode.value === "archive" ? x.batch : runs.value[0]?.batch) ||
+          x.batch;
+    if (
+      !runs.value.some((r) => r.batch === target) ||
+      !runs.value.some((r) => r.batch < target) ||
+      mode.value === "events"
+    )
+      await batches({ batch: target });
+    if (id !== scope.value) return;
+    after.value = target;
+    if (
+      x.archived &&
+      x.last_seen &&
+      !runs.value.some((r) => r.batch === x.last_seen)
+    )
+      await batches({ batch: x.last_seen }, true);
+    if (id !== scope.value) return;
+    before.value =
+      x.archived &&
+      runs.value.some((r) => r.batch === x.last_seen) &&
+      x.last_seen !== target
+        ? x.last_seen
+        : runs.value.find((r) => r.batch < target)?.batch || 0;
+    graph.value = false;
+    trail.value = [x.resource];
+    compare();
+  } catch (e) {
+    error.value = String(e);
+  }
 }
 function compare() {
+  pathLimit.value = 30;
+  showAll.value = false;
   left.value = right.value = undefined;
   run(async (i) => {
     const snapshot = (batch: number) =>
@@ -162,21 +230,24 @@ function jump(id: string) {
     compare();
   }
 }
-function asOf() {
+async function asOf() {
   if (!at.value) return;
-  const found = runs.value.find(
-    (r) => Date.parse(r.published) <= Date.parse(at.value),
-  );
-  if (!found) {
-    error.value = "该时间还没有可用发布";
-    return;
-  }
-  if (current.value) {
-    after.value = found.batch;
-    compare();
-  } else {
-    selected.value = found.batch;
-    search();
+  try {
+    const rows = await batches({ at: new Date(at.value).toISOString() });
+    if (!rows) return;
+    if (!rows.length) {
+      error.value = "该时间还没有可用发布";
+      return;
+    }
+    if (current.value) {
+      after.value = rows[0].batch;
+      compare();
+    } else {
+      selected.value = rows[0].batch;
+      search();
+    }
+  } catch (e) {
+    error.value = String(e);
   }
 }
 const attributes = computed(() => {
@@ -199,10 +270,13 @@ function routes(s?: Row) {
     { route: Route; signature: string; held: boolean }
   >();
   const nodes = new Map<string, Row>(
-    (s?.nodes || []).map((n: Row) => [n.Resource, n]),
+    (s?.nodes || []).map((n: Row) => [n.resource, n]),
   );
   for (const route of (s?.asset?.paths || []) as Route[]) {
-    const key = fmt([route.title, route.steps.map((x) => [x.id, x.via])]);
+    const key = JSON.stringify([
+      route.title,
+      route.steps.map((x) => [x.id, x.via]),
+    ]);
     out.set(key, { route, signature: fmt(route.steps), held: false });
   }
   for (const l of s?.links || []) {
@@ -214,18 +288,18 @@ function routes(s?: Row) {
         { id: s!.asset.id, name: s!.asset.name, kind: s!.asset.kind },
         {
           id: l.id,
-          name: n.Name,
-          kind: n.Kind,
+          name: n.name,
+          kind: n.kind,
           via: (l.out ? "→ " : "← ") + l.relation,
-          note: n.Fields?.port ? "端口 " + n.Fields.port : undefined,
+          note: n.fields?.port ? "端口 " + n.fields.port : undefined,
         },
       ],
     };
-    out.set(fmt([l.id, l.relation, l.out]), {
+    out.set(JSON.stringify([l.id, l.relation, l.out]), {
       route,
       signature: fmt([
-        n.Name,
-        Object.entries(n.Fields || {}).filter(
+        n.name,
+        Object.entries(n.fields || {}).filter(
           ([k]) =>
             ![
               "state",
@@ -279,6 +353,12 @@ const delta = computed(() => {
     })
     .sort((x, y) => Number(x.status === "不变") - Number(y.status === "不变"));
 });
+const differences = computed(() =>
+  delta.value.filter((d) => d.status !== "不变"),
+);
+const visible = computed(() =>
+  showAll.value ? delta.value : differences.value,
+);
 const event = (d: Row) =>
   d.event ||
   (d.added
@@ -420,6 +500,16 @@ async function download(batch: number) {
             {{ b.baseline ? "迁移基线" : "" }}
           </option>
         </select>
+        <button v-if="cursor" @click="older">加载更早批次</button>
+        <button
+          v-if="at"
+          @click="
+            at = '';
+            batches().catch((e) => (error = String(e)));
+          "
+        >
+          加载最新批次
+        </button>
         <input
           v-model="at"
           type="datetime-local"
@@ -430,10 +520,13 @@ async function download(batch: number) {
       <template v-if="!current">
         <form class="bar" @submit.prevent="search()">
           <input v-if="!seed" placeholder="名称、ID、归属" v-model="q" /><input
+            list="history-products"
             placeholder="产品，如 BCC"
             v-model="product"
           />
-          <template v-if="mode === 'events'">
+          <datalist id="history-products">
+            <option v-for="v in productOptions" :value="v" /></datalist
+          ><template v-if="mode === 'events'">
             <input placeholder="字段，如 port" v-model="field" />
             <select v-model="risk" aria-label="风险">
               <option value="">所有类型</option>
@@ -448,30 +541,35 @@ async function download(batch: number) {
           ><button class="primary">查询</button>
         </form>
         <small
-          >按 CMDB
-          观测时间记录。云端实际变更时间和操作人未知。历史归属取发布时的值。</small
+          >按浏览器本地时间显示 CMDB
+          观测和发布时间。云端实际变更时间和操作人未知。历史归属取发布时的值。</small
         >
         <article v-for="x in list">
           <div class="bar">
-            <button class="link" @click="open(x)">{{ x.Name }}</button><span
-              >{{ x.Product }} · {{ kinds[x.Kind] || x.Kind }} ·
-              {{ x.Native }}</span
+            <button class="link" @click="open(x)">{{ x.name }}</button><span
+              >{{ x.product }} · {{ kinds[x.kind] || x.kind }} ·
+              {{ x.native_id }}</span
             >
-            <b v-if="x.Diff" :class="{ red: x.Risk === '高风险' }"
-              >{{ x.Risk }} · {{ event(x.Diff) }}</b
+            <b v-if="x.diff" :class="{ red: x.risk === '高风险' }"
+              >{{ x.risk }} · {{ event(x.diff) }}</b
             >
             <span v-else
-              >{{ x.Owner?.service }} {{ x.Owner?.team }} {{ x.Owner?.owner }}
-              {{ x.Hold }} {{ x.Tags ? fmt(x.Tags) : "" }}</span
+              >{{ x.owner?.service }} {{ x.owner?.team }} {{ x.owner?.owner }}
+              {{ x.hold }} {{ x.retained && x.tags ? "上次有效标签 · " : "" }}
+              {{ x.tags ? fmt(x.tags) : "" }}</span
             >
           </div>
           <small
-            >#{{ x.Batch }} {{ x.Time ? "· 观测 " + time(x.Time) : "" }}
-            {{ x.Published ? "· 发布 " + time(x.Published) : "" }}</small
+            >#{{ x.batch }} {{ x.time ? "· 观测 " + time(x.time) : "" }}
+            {{ x.published ? "· 发布 " + time(x.published) : "" }}</small
           >
+          <p v-if="x.diff?.['归属调整']">
+            归属 · {{ show("归属", x.diff["归属调整"][0]) }} →
+            {{ show("归属", x.diff["归属调整"][1]) }}
+          </p>
           <p
-            v-if="x.Diff"
-            v-for="(pair, k) in x.Diff?.fields || x.Diff?.metrics || {}"
+            v-if="x.diff"
+            v-for="(pair, k) in x.diff?.fields || x.diff?.metrics || {}"
           >
             {{ labels[k] || k }}　{{ fmt(pair[0]) }} → {{ fmt(pair[1]) }}
           </p>
@@ -512,12 +610,19 @@ async function download(batch: number) {
           </button>
         </div>
         <template v-if="graph">
+          <div v-if="before" class="bar">
+            变更或待核实 {{ differences.length }} 条 · 未变化
+            {{ delta.length - differences.length }} 条
+            <label v-if="delta.length > differences.length"
+              ><input type="checkbox" v-model="showAll" /> 显示未变化关系</label
+            >
+          </div>
           <p>
             箭头表示关系方向。留存关系未经本次采集确认。点击节点可沿用当前批次查看。
           </p>
           <div
             class="scroll"
-            v-for="d in delta"
+            v-for="d in visible.slice(0, pathLimit)"
             :class="{
               red: d.status === '移除',
               green: d.status === '新增',
@@ -533,6 +638,12 @@ async function download(batch: number) {
             />
             <Branch :routes="[d.route.steps]" :focus="current" @jump="jump" />
           </div>
+          <button v-if="visible.length > pathLimit" @click="pathLimit += 30">
+            查看更多关系（剩余 {{ visible.length - pathLimit }} 条）
+          </button>
+          <p v-if="delta.length && !visible.length">
+            两个批次的关系相同，可勾选显示未变化关系。
+          </p>
           <p v-if="!delta.length">没有可展示的关系</p>
         </template>
         <div class="scroll" v-else>
@@ -547,8 +658,18 @@ async function download(batch: number) {
             <tbody>
               <tr v-for="f in attributes" :class="{ orange: f.changed }">
                 <td>{{ labels[f.k] || f.k }}</td>
-                <td v-if="before">{{ fmt(f.a) }}</td>
-                <td>{{ fmt(f.b) }}</td>
+                <td v-if="before">
+                  {{ show(f.k, f.a) }}
+                  <small v-if="left?.asset?.field_meta?.[f.k]?.retained"
+                    >上次有效值</small
+                  >
+                </td>
+                <td>
+                  {{ show(f.k, f.b) }}
+                  <small v-if="right?.asset?.field_meta?.[f.k]?.retained"
+                    >上次有效值</small
+                  >
+                </td>
               </tr>
             </tbody>
           </table>

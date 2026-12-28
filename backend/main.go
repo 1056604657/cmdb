@@ -112,11 +112,22 @@ func list(c *gin.Context) {
 	if scope != 0 {
 		q = q.Where("scope=?", scope)
 	}
+	if c.Query("options") == "1" {
+		var products, tags []string
+		must(q.Session(&gorm.Session{}).Distinct("product").Order("product").Pluck("product", &products).Error)
+		sub := q.Session(&gorm.Session{}).Select("fields").Where(freshTags + " and jsonb_typeof(fields->'tags')='object'")
+		must(db.Raw("select distinct t.key||'='||t.value as tag from (?) r cross join lateral jsonb_each_text(r.fields->'tags') t order by tag limit 300", sub).Scan(&tags).Error)
+		c.JSON(200, M{"products": products, "tags": tags})
+		return
+	}
+	if product := c.Query("product"); product != "" {
+		q = q.Where("product=?", product)
+	}
 	if t := strings.TrimSpace(c.Query("q")); t != "" {
-		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || coalesce(fields::text,'')),lower(?))>0 OR id IN (SELECT resource FROM assignments WHERE strpos(lower(service || ' ' || team || ' ' || owner),lower(?))>0)", t, t)
+		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || coalesce((case when "+freshTags+" then fields else fields-'tags' end)::text,'')),lower(?))>0 OR id IN (SELECT resource FROM assignments WHERE strpos(lower(service || ' ' || team || ' ' || owner),lower(?))>0)", t, t)
 	}
 	if k, v, ok := strings.Cut(c.Query("tag"), "="); ok && k != "" {
-		q = q.Where("missing=0 AND jsonb_extract_path_text(fields,'tags',?)=?", k, v)
+		q = q.Where(freshTags+" AND jsonb_extract_path_text(fields,'tags',?)=?", k, v)
 	} else if c.Query("tag") != "" {
 		fail(c, 400)
 		return
@@ -131,7 +142,11 @@ func list(c *gin.Context) {
 		q = q.Where("kind=?", k)
 	}
 	rows := []Resource{}
-	must(q.Omit("Sources", "Unresolved", "Summary", "Paths", "PathCounts").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	must(q.Omit("Unresolved", "Summary", "Paths", "PathCounts").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	for i := range rows {
+		markFields(&rows[i])
+		rows[i].Sources = nil
+	}
 	c.JSON(200, M{"items": rows, "counts": counts})
 }
 func detail(c *gin.Context) {
@@ -185,12 +200,7 @@ func detail(c *gin.Context) {
 		}
 		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(db, a, nil, ids)})
 	default:
-		a.Meta = map[string]M{}
-		for k, v := range a.Sources {
-			if v["unit"] != nil || v["retained"] == true {
-				a.Meta[k] = M{"unit": v["unit"], "retained": v["retained"] == true}
-			}
-		}
+		markFields(&a)
 		if !slices.Contains(grants, "asset.evidence.read") {
 			a.Sources = nil
 		}
@@ -225,6 +235,15 @@ func main() {
 	sql.SetMaxIdleConns(10)
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "history-maintenance":
+			if len(os.Args) < 3 || len(os.Args) > 4 || len(os.Args) == 4 && os.Args[3] != "--apply" {
+				log.Fatal("history-maintenance DAYS [--apply]")
+			}
+			days, err := strconv.Atoi(os.Args[2])
+			must(err)
+			result, err := maintainHistory(db, days, len(os.Args) == 4)
+			must(err)
+			log.Print(encoded(result))
 		case "init":
 			must(bootstrap(db))
 		case "collect", "worker", "rotate-key":

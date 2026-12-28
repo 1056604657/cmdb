@@ -3,6 +3,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from "vue";
 import {
   api,
   tags,
+  staleTags,
   type Me,
   type Asset,
   type Edge,
@@ -255,7 +256,11 @@ function full(view: string) {
   emit("navigate", view, id);
 }
 function display(k: string, v: unknown) {
-  if (k === "tags") return tags(focus.value!).join(" · ") || "空标签集";
+  if (k === "tags")
+    return (
+      (staleTags(focus.value!) ? "上次有效值 · " : "") +
+      (tags(focus.value!).join(" · ") || "空标签集")
+    );
   return Array.isArray(v)
     ? v.join("、")
     : typeof v === "boolean"
@@ -365,7 +370,11 @@ defineExpose({ preview, close });
                   {{ scope(r.scope)?.region }}</small
                 >
                 <small>{{
-                  [r.fields.private_ip, r.fields.address, ...tags(r)]
+                  [
+                    r.fields.private_ip,
+                    r.fields.address,
+                    ...(staleTags(r) ? [] : tags(r)),
+                  ]
                     .filter(Boolean)
                     .join(" · ")
                 }}</small></span
