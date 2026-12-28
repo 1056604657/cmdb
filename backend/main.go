@@ -35,7 +35,7 @@ func routes() *gin.Engine {
 		c.Next()
 	})
 	v := r.Group("/api/v1")
-	v.POST("/auth/login", login)
+	v.POST("/auth/login", new(loginLimiter).login)
 	v.Use(auth)
 	v.POST("/auth/logout", func(c *gin.Context) {
 		must(db.Delete(&Session{}, "id=?", digest(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))).Error)

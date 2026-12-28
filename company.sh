@@ -17,7 +17,7 @@ build() (
   docker compose version
   [[ $(docker info --format '{{.OSType}}/{{.Architecture}}') =~ ^linux/(amd64|x86_64)$ ]] ||
     { echo '需要 Linux amd64 Docker Engine'; exit 1; }
-  local tmp name tag ref
+  local tmp name tag
   tmp=$(mktemp -d .local/build.XXXXXXXX)
   trap 'rm -rf -- "$tmp"' EXIT
   # Always build the committed tree, never local secrets or untracked files.
@@ -33,13 +33,6 @@ build() (
     DOCKER_BUILDKIT=1 docker build "${opts[@]}" -t "$tag" "$tmp/$name"
     images+=("$tag")
   done
-  while read -r ref tag; do
-    docker image inspect "$ref" >/dev/null 2>&1 || docker pull "$ref"
-    docker tag "$ref" "$tag"
-    images+=("$tag")
-  done <<'IMAGES'
-redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe cmdb-redis:7-bb8953020f65
-IMAGES
   mkdir "$tmp/runtime"
   cp "$tmp/deploy/company.sh" "$tmp/runtime/"
   sed -E "s/cmdb-(backend|frontend):v[0-9.]+/cmdb-\\1:git-$rev/g" "$tmp/compose.company.yaml" >"$tmp/runtime/compose.company.yaml"

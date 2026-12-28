@@ -2,7 +2,7 @@
 
 ## 公司服务器首次部署 · 从 main 构建
 
-公司版使用外部 PostgreSQL（百度云 RDS 或自建 PG）和内置 Redis。Compose 不创建数据库服务、PG 数据卷或数据库实例。Linux amd64 主机安装 Git、Docker Engine（启用 BuildKit）、Docker Compose v2.24+、Bash、OpenSSL 和 tar，部署用户须能操作 Docker。初始化无需在宿主机安装 Go、Node 或 PostgreSQL。只在使用脚本逻辑备份、恢复时需要 PostgreSQL 客户端。
+公司版连接外部 PostgreSQL（百度云 RDS 或自建 PG），默认常驻前端、API 和托管 Worker 三个容器。Compose 不创建数据库服务、PG 数据卷或数据库实例。Linux amd64 主机安装 Git、Docker Engine（启用 BuildKit）、Docker Compose v2.24+、Bash、OpenSSL 和 tar，部署用户须能操作 Docker。初始化无需在宿主机安装 Go、Node 或 PostgreSQL。只在使用脚本逻辑备份、恢复时需要 PostgreSQL 客户端。
 
 ### 1. 准备外部数据库
 
@@ -39,7 +39,9 @@ bash company.sh init
 bash company.sh ps
 ```
 
-首次 init 构建当前 Git 提交的前后端镜像，按摘要取得 Redis 7，核对镜像 ID，提示设置 ops 密码（12 到 72 字节），在外部数据库中迁移表并启动服务。公司版强制关闭 DEMO。访问 http://127.0.0.1:9361/ 。远程电脑可执行 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 后在本地浏览器打开该地址。数据库连接失败先核对地址、白名单、端口、证书、密码和权限，不会回退到本地数据库。
+首次 init 构建当前 Git 提交的前后端镜像，核对镜像 ID，提示设置 ops 密码（12 到 72 字节），在外部数据库中迁移表并启动服务。公司版强制关闭 DEMO。访问 http://127.0.0.1:9361/ 。远程电脑可执行 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 后在本地浏览器打开该地址。数据库连接失败先核对地址、白名单、端口、证书、密码和权限，不会回退到本地数据库。
+
+**登录保护**　登录限流由单个 API 进程在内存中完成。每分钟同一本地账号最多 30 次失败或正在验证的请求，所有账号和 OIDC 校验合计最多 300 次。成功验证立即释放对应名额。共用出口 IP 的用户分别计数，重启 API 会清空计数。会话仍存储在 PostgreSQL。多实例部署时应在网关补充统一限流。
 
 **网络要求**　git clone 取得完整源码。首次构建还需要 Docker Hub、Go 模块代理及校验服务、npm 仓库或可用的公司镜像代理。如果网络只放行 GitHub，需先在公司配置依赖访问。若构建容器需要公司 CA，运行 init 前设置 `export CMDB_BUILD_CA=/绝对路径/ca-bundle.crt` 指向可信 CA 证书集合。Docker 拉取基础镜像的信任配置由 Docker Engine 管理。构建前请检查磁盘余量。
 
@@ -74,7 +76,7 @@ bash company.sh ps
 
 ## 可选离线部署
 
-公司只允许 git clone 时按本文开头部署。需要生成离线包时，在构建机执行 `bash company.sh build` 和 `bash deploy/package.sh /绝对路径/新建的空目录`，交付包位于该目录的上级，文件名含源提交号。仅打包 API、前端和 Redis 三个镜像。详见 [离线部署](deploy/README.md)。旧版内置 PostgreSQL 的包不适用于本流程。
+公司只允许 git clone 时按本文开头部署。需要生成离线包时，在构建机执行 `bash company.sh build` 和 `bash deploy/package.sh /绝对路径/新建的空目录`，交付包位于该目录的上级，文件名含源提交号。仅打包后端与前端两个镜像，Worker 复用后端镜像。详见 [离线部署](deploy/README.md)。旧版内置 PostgreSQL 的包不适用于本流程。
 
 ## 授权与 Worker
 
@@ -141,7 +143,7 @@ bash company.sh history 365
 
 检查 history_bytes（版本、发布和变更表及其索引占用）、expired_batches（可清理发布数）和 expired_versions（可清理版本数）。预估也会短暂锁定相关表，若有写入冲突会直接失败。预估后若已过一段时间，实际范围可能变化。
 
-**以下命令会永久删除部分历史快照。** 仅在确认公司保留要求、停止 Worker、按下方步骤完成备份并验证可恢复后执行。保留数据库和 Redis 运行，执行后用 upgrade 恢复应用，再按原配置启动 Worker。
+**以下命令会永久删除部分历史快照。** 仅在确认公司保留要求、停止 Worker、按下方步骤完成备份并验证可恢复后执行。保持外部数据库可用，执行后用 upgrade 恢复应用，再按原配置启动 Worker。
 
 ```bash
 bash company.sh history 365 --apply
@@ -181,6 +183,8 @@ bash company.sh restore "$PWD/before.dump"
 bash company.sh upgrade
 bash company.sh ps
 ```
+
+旧版升级后如仍有原项目的 Redis 容器，确认项目名和用途后可单独停止移除，例如默认项目执行 `docker stop cmdb-company-redis-1` 和 `docker rm cmdb-company-redis-1`。云账号中可选的 Redis 采集项仅用于登记云资产。
 
 **从旧内置库迁移**　如已有旧版数据，在切换代码前使用旧脚本备份并停止旧服务，保留原卷和凭据主密钥。更新代码并构建后，将备份恢复到独立 RDS 空库，再执行 upgrade。切勿将旧内置版 Compose 当作外部数据库版本回退。
 

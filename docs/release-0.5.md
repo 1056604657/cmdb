@@ -4,7 +4,7 @@
 
 ## 架构和边界
 
-- [backend](../backend) 仅依赖 Go 模块。Gin 路由不提供 HTML、静态文件或登录跳转。GORM 读写 PostgreSQL，Casbin 每次请求按当前绑定计算动作与范围，Redis 可选用于登录限流。二进制有初始化、HTTP 服务和只读采集三种启动模式。未在 API 中开放真实云采集或上传凭据。
+- [backend](../backend) 仅依赖 Go 模块。Gin 路由不提供 HTML、静态文件或登录跳转。GORM 读写 PostgreSQL，Casbin 每次请求按当前绑定计算动作与范围，当前版本登录限流使用 API 进程内存。二进制有初始化、HTTP 服务和只读采集三种启动模式。未在 API 中开放真实云采集或上传凭据。
 - [frontend](../frontend) 是独立 Vue 3、TypeScript、Vite 项目。构建后只有静态文件。开发环境用 Vite 代理，演示部署用 Nginx 将同源 /api/ 转发给 Go，前端和 API 可部署在不同机器。不开放任意来源跨域。
 - [collector](../backend/collector) 与后端一起编译，可由专用机器单独启动。两家使用公开 SDK 签名。所有演示入口只读取合成响应。Python 不参与平台运行，原 Ansible 实验继续独立保留。
 - [v0.4 代码](https://github.com/1056604657/cmdb/tree/842548d6c7f82b556376c4bb854746fbbc252ce7) 可用于历史回溯。本版使用新表、新会话和新资源 UUID，需独立空库。未编写 Django 账号、密码、授权或历史数据的自动迁移工具。保留旧数据库备份，不要覆盖原库。
@@ -43,7 +43,7 @@ npm run build
 2. 通过 GET /api/v1/me/permissions 取可见范围和权限。范围是云厂商、所有者账号、地域的组合。admin 标识控制平台管理入口。角色、用户组、用户、范围、显式拒绝和有效期由服务端计算。动作限于 asset.read、asset.evidence.read、asset.history.read、relation.read、coverage.read、cloud.sync.run。范围内需有 asset.read。越界单对象统一返回 404。基本配置含厂商的原生引用 ID。
 3. 资产分页使用 page、limit、q、kind、scope。counts 是当前范围与检索条件下按类型及范围分组的数量，选择 kind 后由前端汇总对应计数。资源导航只传内部 UUID。详情的 sources、summary、unresolved 受权控制。摘要最多 60 条路径，relations 按 offset 取 100 条，more 标记是否还有下一页。只用服务端关系，不按照 IP 推断主机。每个范围成功发布后，一次事务更新资产、双向可查的边和变更记录。缺少可选值保留上一有效值，来源标记 retained。首轮缺席待复核，连续两轮完整清单均缺席后移出当前表。尚不支持归档资产查询与历史拓扑重建。
 4. 管理入口 GET /api/v1/iam。普通用户无管理权限。POST /iam/users 创建本地用户或绑定 OIDC 主体，PATCH /iam/users/{id} 控制普通用户启停。PUT /iam/policy 发送完整 Roles、Groups、Grants 及当前 Version，冲突返回 409。每条绑定只能指定 User 或 Group 中的一项，Expires 用 RFC3339 或 null。界面提供常用授权操作，用户组、授权期限和账号范围登记可通过 API 配置。可信管理员可分配自身范围，职责分离与双人审批尚未完成。
-5. 配置 OIDC_ISSUER 和 OIDC_CLIENT_ID 后，后端校验企业客户端交来的 IDToken，按 issuer#sub 精确关联预先登记的 Subject。公司前端负责授权码、PKCE、state 和 nonce 流程。本版未对接实际 IdP。Redis 通过 REDIS_URL 启用，按 API 看到的来源地址每分钟最多 30 次登录尝试。经过代理时需按实际网络部署配置可信代理或网关限速。正式上线前需 HTTPS、密钥轮换、完整审计归档和生产安全评审。
+5. 配置 OIDC_ISSUER 和 OIDC_CLIENT_ID 后，后端校验企业客户端交来的 IDToken，按 issuer#sub 精确关联预先登记的 Subject。公司前端负责授权码、PKCE、state 和 nonce 流程。本版未对接实际 IdP。当前版本登录限流规则见仓库 README。经过代理时需按实际网络部署配置可信代理或网关限速。正式上线前需 HTTPS、密钥轮换、完整审计归档和生产安全评审。
 
 ## 双云兼容及验证
 

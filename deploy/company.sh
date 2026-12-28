@@ -76,7 +76,6 @@ case "$1" in
     grep -Eq '^CMDB_CREDENTIAL_KEY=[a-fA-F0-9]{64}$' "$envfile" || { echo '凭据主密钥格式错误'; exit 1; }
     dc run --rm --no-deps init
     unset CMDB_BOOTSTRAP
-    dc up -d --wait redis
     dc up -d --no-deps --force-recreate api managed-worker frontend
     dc ps ;;
   worker)

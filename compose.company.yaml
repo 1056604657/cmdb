@@ -24,14 +24,6 @@ x-app: &app
   read_only: true
 
 services:
-  redis:
-    image: cmdb-redis:7-bb8953020f65
-    pull_policy: never
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      retries: 20
   init:
     <<: *app
     profiles: ["setup"]
@@ -43,13 +35,10 @@ services:
   api:
     <<: *app
     restart: unless-stopped
-    depends_on:
-      redis: {condition: service_healthy}
     environment:
       <<: *database
       CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_ADDR: "0.0.0.0:9361"
-      REDIS_URL: redis://redis:6379/0
   frontend:
     image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.16.0}"
     pull_policy: never

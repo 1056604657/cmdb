@@ -10,7 +10,6 @@ import (
 	"github.com/casbin/casbin/v2/model"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -168,7 +167,6 @@ func auth(c *gin.Context) {
 }
 
 var verifier *oidc.IDTokenVerifier
-var cache *redis.Client
 
 func configure() {
 	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
@@ -180,30 +178,59 @@ func configure() {
 		must(e)
 		verifier = provider.Verifier(&oidc.Config{ClientID: id})
 	}
-	if raw := os.Getenv("REDIS_URL"); raw != "" {
-		opts, e := redis.ParseURL(raw)
-		must(e)
-		cache = redis.NewClient(opts)
-		must(cache.Ping(context.Background()).Err())
-	}
 }
-func login(c *gin.Context) {
+
+// Reserve before authentication so concurrent failures count. Successful logins
+// release their slot. The process ceiling also bounds the number of map entries.
+type loginLimiter struct {
+	mu       sync.Mutex
+	until    time.Time
+	total    int
+	accounts map[string]int
+}
+
+func (l *loginLimiter) reserve(name string, now time.Time) (func(), bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !now.Before(l.until) {
+		l.until = now.Add(time.Minute)
+		l.total = 0
+		l.accounts = make(map[string]int)
+	}
+	if l.total >= 300 || (name != "" && l.accounts[name] >= 30) {
+		return nil, false
+	}
+	l.total++
+	l.accounts[name]++
+	window := l.until
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.until == window {
+			l.total--
+			l.accounts[name]--
+			if l.accounts[name] == 0 {
+				delete(l.accounts, name)
+			}
+		}
+	}, true
+}
+
+func (l *loginLimiter) login(c *gin.Context) {
 	var input struct{ Name, Password, IDToken string }
 	if c.ShouldBindJSON(&input) != nil {
 		fail(c, 400)
 		return
 	}
-	if cache != nil {
-		ctx := c.Request.Context()
-		k := "cmdb:login:" + digest(c.ClientIP()) + ":" + txt(time.Now().Unix()/60)
-		n, e := cache.Incr(ctx, k).Result()
-		if e != nil || n > 30 {
-			fail(c, 429)
-			return
-		}
-		if n == 1 {
-			cache.Expire(ctx, k, time.Minute*2)
-		}
+	// Only trust the local login name when the password branch will run.
+	key := ""
+	if input.IDToken == "" || verifier == nil {
+		key = digest(input.Name)
+	}
+	release, ok := l.reserve(key, time.Now())
+	if !ok {
+		fail(c, 429)
+		return
 	}
 	var u User
 	if input.IDToken != "" && verifier != nil {
@@ -216,6 +243,7 @@ func login(c *gin.Context) {
 		fail(c, 401)
 		return
 	}
+	release()
 	raw := rand.Text()
 	must(db.Create(&Session{digest(raw), u.ID, time.Now().Add(8 * time.Hour)}).Error)
 	c.JSON(200, M{"token": raw})

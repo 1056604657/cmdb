@@ -1,6 +1,6 @@
 # 公司版离线安装 · 外部 PostgreSQL
 
-适用于 Linux amd64、Docker Engine、Compose v2.24+、Bash、OpenSSL 和 sha256sum。解包到独立目录，核对 REVISION 和 images.lock。本包只包含前后端与 Redis，数据库独立维护。
+适用于 Linux amd64、Docker Engine、Compose v2.24+、Bash、OpenSSL 和 sha256sum。解包到独立目录，核对 REVISION 和 images.lock。本包只包含前后端镜像，数据库独立维护。
 
 在 RDS 或自建 PostgreSQL 上准备专用空库和具备 public schema 建表、迁移权限的数据库用户。放行部署机出口 IP。配置文件逐行填写原文，不要加引号或执行 source。推荐启用 verify-full，使用与证书匹配的域名，PGSSLROOTCERT 为部署机上容器可读的 CA 证书绝对路径。仅经批准的无 TLS 环境使用 disable。
 

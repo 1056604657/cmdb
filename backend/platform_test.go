@@ -80,6 +80,16 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	t.Run("shared proxy login limits", func(t *testing.T) {
+		for i := range 50 {
+			call("POST", "auth/login", "", M{"name": fmt.Sprintf("missing-%d", i)}, 401)
+		}
+		for range 29 {
+			call("POST", "auth/login", "", M{"name": "missing-0"}, 401)
+		}
+		call("POST", "auth/login", "", M{"name": "missing-0"}, 429)
+		call("POST", "auth/login", "", M{"name": "missing-1"}, 401)
+	})
 	var staleTag Resource
 	must(db.Where("scope=1 AND native='i-demo-01'").Take(&staleTag).Error)
 	must(db.Exec("update resources set sources=jsonb_set(sources,'{tags,retained}','true') where id=?", staleTag.ID).Error)

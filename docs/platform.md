@@ -4,7 +4,7 @@
 
 ## 1. 服务边界
 
-[v0.5](release-0.5.md) 采用 Go 1.25、Gin、GORM、Casbin、PostgreSQL 16 与独立 Vue 3 + TypeScript 前端。API 只返回 JSON 或空响应，Go 同时提供独立采集命令。Redis 用于可选登录限流，OIDC 令牌校验需要配置企业身份源。下面为目标架构，调度、独立审计归档和 Ansible Runner 尚待集成。
+[v0.5](release-0.5.md) 采用 Go 1.25、Gin、GORM、Casbin、PostgreSQL 16 与独立 Vue 3 + TypeScript 前端。API 只返回 JSON 或空响应，Go 同时提供独立采集命令。当前登录限流使用 API 进程内存，OIDC 令牌校验需要配置企业身份源。下面为目标架构，调度、独立审计归档和 Ansible Runner 尚待集成。
 
 ```mermaid
 flowchart LR

@@ -14,12 +14,6 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cmdb"]
       interval: 3s
       retries: 20
-  redis:
-    image: redis:7-alpine
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      retries: 15
   init:
     build: ./backend
     environment:
@@ -33,10 +27,8 @@ services:
     environment:
       <<: *app
       CMDB_ADDR: "0.0.0.0:9361"
-      REDIS_URL: redis://redis:6379/0
     depends_on:
       init: {condition: service_completed_successfully}
-      redis: {condition: service_healthy}
   frontend:
     build: ./frontend
     depends_on: [api]
