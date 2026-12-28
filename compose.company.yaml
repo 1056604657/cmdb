@@ -5,7 +5,8 @@ x-db: &database
   PGPASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
   CMDB_DEMO: "0"
 x-app: &app
-  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.14.0}"
+  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.13.1}"
+  pull_policy: never
   depends_on:
     db: {condition: service_healthy}
   security_opt: ["no-new-privileges:true"]
@@ -13,7 +14,8 @@ x-app: &app
 
 services:
   db:
-    image: postgres:16-alpine
+    image: cmdb-postgres:16-f67ed0fd7192
+    pull_policy: never
     restart: unless-stopped
     environment:
       POSTGRES_USER: cmdb
@@ -24,7 +26,8 @@ services:
       interval: 3s
       retries: 30
   redis:
-    image: redis:7-alpine
+    image: cmdb-redis:7-bb8953020f65
+    pull_policy: never
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -48,7 +51,8 @@ services:
       CMDB_ADDR: "0.0.0.0:9361"
       REDIS_URL: redis://redis:6379/0
   frontend:
-    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.14.0}"
+    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.13.1}"
+    pull_policy: never
     restart: unless-stopped
     depends_on: [api]
     ports: ["127.0.0.1:${CMDB_PORT:-9361}:80"]
@@ -62,7 +66,6 @@ services:
       WORKER_ACCESS: ${WORKER_ACCESS:-}
       WORKER_SECRET: ${WORKER_SECRET:-}
       WORKER_TOKEN: ${WORKER_TOKEN:-}
-      WORKER_PRODUCTS: ${WORKER_PRODUCTS:-}
     command: ["worker", "${SCOPE_ID:-0}"]
 
 volumes:

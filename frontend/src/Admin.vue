@@ -22,6 +22,7 @@ type Config = {
 };
 import AccountSelect from "./AccountSelect.vue";
 import { actionNames } from "./labels";
+const emit = defineEmits<{ permissionsChanged: [] }>();
 const data = ref<Config>(),
   tab = ref("用户管理"),
   msg = ref(""),
@@ -97,6 +98,7 @@ async function save(path: string, method: string, body: unknown) {
     await api(path, method, body);
     name.value = password.value = "";
     await load();
+    if (path === "iam/policy") emit("permissionsChanged");
     msg.value = "修改已保存";
     if (path === "iam/scopes") {
       const r = registration.value;
