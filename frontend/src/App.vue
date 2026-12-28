@@ -192,17 +192,17 @@ async function list() {
   counts.value = res.counts || [];
   rows.value = res.items || [];
 }
-async function links(id: string, offset = 0) {
+async function links(id: string, offset = 0, target = asset.value) {
   const res = await api<{
     items: Edge[];
     more: boolean;
     profiles?: Record<string, Profile>;
     batch: number;
   }>("resources/" + id + "/relations?offset=" + offset);
-  if (asset.value?.id !== id) return;
-  if (res.batch !== asset.value.batch)
+  if (target?.id !== id) return;
+  if (res.batch !== target.batch)
     throw Error("采集批次已变化，请刷新详情");
-  asset.value.profiles = { ...asset.value.profiles, ...res.profiles };
+  target.profiles = { ...target.profiles, ...res.profiles };
   edges.value = offset
     ? [...edges.value, ...(res.items || [])]
     : res.items || [];
@@ -222,14 +222,15 @@ async function load(section: string, id = "") {
   view.value = section;
   if (id) {
     const a = await api<Asset>("resources/" + id);
-    asset.value = a;
-    if (has(a.scope, "relation.read")) await links(id);
+    if (has(a.scope, "relation.read")) await links(id, 0, a);
     if (has(a.scope, "asset.history.read"))
       history.value = (
         await api<{ items: typeof history.value }>(
           "resources/" + id + "/changes",
         )
       ).items;
+    // Publish the new view only when its navigation state is ready.
+    asset.value = a;
   } else if (section === "list") await list();
   else if (section === "runs")
     runs.value = (await api<{ items: Run[] }>("runs")).items;

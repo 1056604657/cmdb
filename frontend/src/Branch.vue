@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useHighlight } from "./highlight";
+const highlight = useHighlight();
 import { computed, ref } from "vue";
 import type { Step } from "./api";
 import { kinds } from "./labels";
@@ -41,6 +43,7 @@ const icons: Record<string, string> = {
       <div class="unit">
         <button
           class="vertex"
+          :data-highlight="highlight(node.id)"
           :class="{ focus: focus === node.id, warned: node.warning }"
           @click="emit('jump', node.id)"
         >

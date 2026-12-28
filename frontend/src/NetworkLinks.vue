@@ -1,10 +1,20 @@
 <script setup lang="ts">
+import { useHighlight } from "./highlight";
+const highlight = useHighlight();
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import type { Route } from "./api";
 const p = defineProps<{ paths: Route[] }>();
 const svg = ref<SVGSVGElement>();
 const lines = ref<
-  { d: string; label: string; x: number; y: number; candidate: boolean }[]
+  {
+    source: string;
+    target: string;
+    d: string;
+    label: string;
+    x: number;
+    y: number;
+    candidate: boolean;
+  }[]
 >([]);
 let observer: ResizeObserver;
 // Only connect adjacent, unobstructed cards. Dense layouts retain the named
@@ -53,6 +63,8 @@ function draw() {
     )
       continue;
     out.push({
+      source: from.id,
+      target: to.id,
       d: "M" + x1 + " " + y1 + " H" + mid + " V" + y2 + " H" + x2,
       x: mid,
       y: (y1 + y2) / 2,
@@ -82,7 +94,17 @@ onUnmounted(() => observer.disconnect());
 </script>
 <template>
   <svg ref="svg" aria-hidden="true">
-    <g v-for="line in lines" :class="{ possible: line.candidate }">
+    <g
+      v-for="line in lines"
+      :class="{ possible: line.candidate }"
+      :data-highlight="
+        highlight(line.source) &&
+        (highlight(line.source) === 'muted' ||
+        highlight(line.target) === 'muted'
+          ? 'muted'
+          : 'linked')
+      "
+    >
       <path :d="line.d" />
       <rect :x="line.x - 16" :y="line.y - 10" width="32" height="20" rx="4" />
       <text :x="line.x" :y="line.y + 4" text-anchor="middle">

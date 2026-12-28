@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, provide } from "vue";
+import TopologyPreview from "./TopologyPreview.vue";
+import { highlightKey } from "./highlight";
+import { networkTitles } from "./network";
 import NetworkMap from "./NetworkMap.vue";
 import Branch from "./Branch.vue";
 import ServiceImpact from "./ServiceImpact.vue";
@@ -142,13 +145,58 @@ watch(
   },
   { immediate: true },
 );
+const selection = ref("");
+const showing = ref(false);
+const linked = computed(() => {
+  const ids = new Set<string>();
+  const titles =
+    active.value === "网络架构" ? networkTitles : views[active.value] || [];
+  for (const title of titles)
+    for (const row of routes.value.get(title) || []) {
+      if (row.some((s) => s.id === selection.value))
+        for (const s of row) ids.add(s.id);
+    }
+  return ids;
+});
+provide(highlightKey, (id) =>
+  !selection.value
+    ? undefined
+    : selection.value === id
+      ? "selected"
+      : linked.value.has(id)
+        ? "linked"
+        : "muted",
+);
 function jump(id: string) {
-  if (id === p.asset.id) emit("detail", id);
-  else emit("jump", id);
+  selection.value = id;
+  showing.value = true;
+}
+function clear() {
+  showing.value = false;
+  selection.value = "";
+}
+watch(active, clear);
+function navigate(id: string, center: boolean) {
+  clear();
+  if (center) emit("jump", id);
+  else emit("detail", id);
 }
 </script>
 <template>
   <div class="map">
+    <TopologyPreview
+      v-if="showing"
+      :key="selection"
+      :id="selection"
+      :root="asset"
+      @close="clear"
+      @pin="showing = false"
+      @detail="navigate($event, false)"
+      @center="navigate($event, true)"
+    />
+    <button v-else-if="selection" class="unpin" @click="clear">
+      清除高亮 ×
+    </button>
     <div class="maphead">
       <b>{{ kinds[asset.kind] }} · {{ asset.name }}</b
       ><span class="tag" v-for="t in staleTags(asset) ? [] : tags(asset)">{{
@@ -217,7 +265,7 @@ function jump(id: string) {
           }}{{ g.title === "直接关系" && more ? "＋" : "" }} 条</span
         >
         <small>{{
-          instruction[g.title] || "点击资源切换视角，点击蓝色节点查看当前详情。"
+          instruction[g.title] || "点击资源预览配置和关联路径。"
         }}</small>
       </button>
       <template v-if="!closed.has(g.title)">
@@ -253,6 +301,31 @@ function jump(id: string) {
   </div>
 </template>
 <style scoped>
+.map :deep([data-highlight="muted"]) {
+  opacity: 0.36;
+}
+.map :deep(button[data-highlight="selected"]) {
+  outline: 3px solid #1457cb;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #90bbff44;
+}
+.map :deep(button[data-highlight="linked"]) {
+  box-shadow: 0 0 0 2px #388b9477;
+}
+.map :deep(g[data-highlight="linked"] path) {
+  stroke-width: 3;
+}
+.unpin {
+  position: sticky;
+  top: 10px;
+  float: right;
+  z-index: 4;
+  background: #174ba6;
+  color: white;
+  padding: 8px 14px;
+  border-radius: 6px;
+}
+
 .map {
   padding: 20px;
   container-type: inline-size;

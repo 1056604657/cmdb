@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useHighlight } from "./highlight";
+const highlight = useHighlight();
 import { computed } from "vue";
 import type { Asset } from "./api";
 import { networkModel, networkTitles } from "./network";
@@ -42,7 +44,7 @@ const groups = computed(() =>
 <template>
   <div class="architecture">
     <div class="guide">
-      <b>网络架构</b> 边框表示包含关系 · 点击资源切换视角
+      <b>网络架构</b> 边框表示包含关系 · 点击资源预览配置
       <span>虚线框为候选配置，实际流量待核实</span>
     </div>
     <div class="layout" :class="{ wide: !model.routing.length }">
@@ -67,6 +69,7 @@ const groups = computed(() =>
             v-for="{ node, labels, candidate } in group.items"
             :key="node.id"
             :data-resource="node.id"
+            :data-highlight="highlight(node.id)"
             :class="{ candidate }"
             @click="emit('jump', node.id)"
           >

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useHighlight } from "./highlight";
+const highlight = useHighlight();
 import type { Placement } from "./network";
 import { kinds } from "./labels";
 import Icon from "./Icon.vue";
@@ -15,6 +17,7 @@ const emit = defineEmits<{ jump: [string] }>();
       :class="{ chosen: item.node.id === focus }"
       @click="emit('jump', item.node.id)"
       :data-resource="item.node.id"
+      :data-highlight="highlight(item.node.id)"
     >
       <Icon
         :name="

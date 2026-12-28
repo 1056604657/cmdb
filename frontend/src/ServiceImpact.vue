@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, inject } from "vue";
+import { highlightKey } from "./highlight";
+const highlight = inject(highlightKey, null);
 import type { Business } from "./api";
 const p = defineProps<{ data: Business; root: string }>();
 const emit = defineEmits<{ jump: [string] }>();
@@ -51,7 +53,8 @@ const groups = computed(() => {
       <div class="host" v-for="h in hosts">
         <button
           class="link"
-          :disabled="root === h.id"
+          :data-highlight="highlight?.(h.id)"
+          :disabled="root === h.id && !highlight"
           @click="emit('jump', h.id)"
         >
           {{ h.name }}
