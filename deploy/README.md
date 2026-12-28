@@ -1,0 +1,63 @@
+# CMDB 公司版 v0.13.1 · Linux amd64
+
+应用源码固定在 `532e0bfd311ab16ed00d15f8118ffedbd8d7d044`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
+
+## 首次安装
+
+先核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
+
+```bash
+mkdir cmdb-0131
+tar -xf cmdb-company-0.13.1-linux-amd64.tar -C cmdb-0131
+cd cmdb-0131
+bash company.sh load
+bash company.sh init
+bash company.sh ps
+```
+
+load 校验文件、导入镜像并核对镜像 ID。init 输入一次 ops 密码（12 到 72 字节），自动生成并保留 .local/cmdb-company.env，启动 PostgreSQL 和 Redis，等待健康检查，通过一次性 init 迁移后启动 API、Nginx。保管好环境文件和数据库卷。重复初始化保留已有密码。公司 Compose 强制 CMDB_DEMO=0，独立空库的账号与资产初始均为零。切勿连接演示库。初始化失败先排查密码及数据库日志，再重试。
+
+本机访问 http://127.0.0.1:9361/ ，远程可用 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 或在同机配置 HTTPS 反向代理。端口冲突可在初始化前 export CMDB_PORT=9461，后续保持一致。仅前端绑定回环地址，数据库与 Redis 只在容器网络内开放。仅纯部署可以离线，真实采集须允许 Worker 访问云 API。
+
+## 授权与 Worker
+
+用 ops 在「权限管理 → 云账号登记」按账号、地域登记，账号标识用非敏感别名，一套 AK/SK 一个标识。记录范围 ID 与 WORKER_SCOPE。「账号授权」选 ops、运维、指定账号及地域，添加并保存，采集菜单应立即出现。按需为其他用户分配观察者角色。账号授权不会自动包含新地域。
+
+每个范围启动一个 Worker，以下数字与字符串请替换为登记结果。只在公司机器输入云端只读凭据，优先由内部密钥服务注入 WORKER_ACCESS、WORKER_SECRET 和可选 WORKER_TOKEN。Docker 管理员可读取容器环境，务必限制其权限。无需给开发方提供凭据。
+
+```bash
+bash company.sh worker 1 baidu/prod-main/bj
+docker inspect -f '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}' cmdb-company-worker-1
+docker logs --tail 20 cmdb-company-worker-1
+```
+
+应为 running unless-stopped。手动 stop 后须手动 start。首次启动会在云端认证前绑定 AK 指纹，请核对账号。首次在「采集管理」手动采集并对账，确认后再设置定时。任务失败可提供脱敏后的操作代号、错误和数量，勿发送凭据或原始资产。启动成功只证明进程可运行。
+
+## 升级与回滚
+
+仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端及 API，使用此前不存在的绝对路径并妥善保管。
+
+```bash
+docker stop cmdb-company-worker-1
+docker rm cmdb-company-worker-1
+bash company.sh backup "$PWD/before.dump"
+```
+
+将新版解压到相邻的新目录，复制原 .local/cmdb-company.env 到新版同一相对路径，保持项目名 cmdb-company 和卷名不变。在新目录执行以下命令，使用新镜像迁移并重建应用。核对登录、权限和资产，按前述步骤重新创建 Worker，按范围重新采集后再恢复计划。
+
+```bash
+bash company.sh load
+bash company.sh upgrade
+```
+
+升级前建议先演练恢复。回退时停止新 Worker，执行新版 `bash company.sh stop`。在旧版本目录使用旧包和全新项目名，将升级前的备份恢复到独立空库，原库保留。回退会失去备份之后的变更，切换前须先核对。以下示例用独立端口，验证后切换网关并按原范围重建 Worker。后续操作保留项目名和端口，容器名前缀也会相应变更。
+
+```bash
+export COMPOSE_PROJECT_NAME=cmdb-recovery CMDB_PORT=9461
+bash company.sh load
+bash company.sh restore "$PWD/before.dump"
+bash company.sh upgrade
+bash company.sh ps
+```
+
+不要执行 down -v。restore 要求空库并在一个事务中恢复。部署包与备份分别保管，不要把 .local 或 dump 放入交付包。

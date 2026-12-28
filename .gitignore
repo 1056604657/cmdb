@@ -18,3 +18,7 @@ dist/
 /backend/cmdb
 .local/
 .local-fixtures.json
+
+/images.tar.gz
+/cmdb-company-*.tar
+*.dump
