@@ -34,6 +34,27 @@ const name = ref(""),
   password = ref(""),
   roleName = ref(""),
   groupName = ref("");
+const registration = ref({
+  provider: "baidu",
+  name: "",
+  account: "",
+  region: "",
+});
+function register() {
+  const pending = registration.value;
+  if (
+    data.value?.scopes.some(
+      (s) =>
+        s.provider === pending.provider &&
+        s.account === pending.account &&
+        s.region === pending.region,
+    )
+  ) {
+    msg.value = "该账号的地域已登记，请在下表核对范围 ID";
+    return;
+  }
+  save("iam/scopes", "POST", pending);
+}
 const target = ref("用户"),
   subject = ref(""),
   role = ref(""),
@@ -77,6 +98,17 @@ async function save(path: string, method: string, body: unknown) {
     name.value = password.value = "";
     await load();
     msg.value = "修改已保存";
+    if (path === "iam/scopes") {
+      const r = registration.value;
+      const s = data.value?.scopes.find(
+        (s) =>
+          s.provider === r.provider &&
+          s.account === r.account &&
+          s.region === r.region,
+      );
+      if (s) msg.value = "已登记范围 #" + s.id + "，请在账号授权中分配角色";
+      registration.value.region = "";
+    }
   } catch (e) {
     msg.value = String(e);
   } finally {
@@ -145,7 +177,13 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
   <section class="panel iam">
     <div class="tabs">
       <a
-        v-for="x in ['用户管理', '用户组', '角色权限', '账号授权']"
+        v-for="x in [
+          '用户管理',
+          '用户组',
+          '角色权限',
+          '云账号登记',
+          '账号授权',
+        ]"
         :class="{ active: x === tab }"
         @click="
           tab = x;
@@ -225,8 +263,7 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
           <p v-if="!Object.keys(data.policy.Groups).length">暂无用户组</p>
           <div v-for="(_, k) in data.policy.Groups" class="entry">
             <div class="spread">
-              <strong>{{ k }}</strong
-              ><button
+              <strong>{{ k }}</strong><button
                 class="link"
                 :disabled="data.policy.Grants.some((g) => g.Group === k)"
                 @click="delete data.policy.Groups[k]"
@@ -283,6 +320,62 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
               >
             </div>
           </div>
+        </div>
+        <div v-if="tab === '云账号登记'" class="pad">
+          <h2>云账号与采集范围</h2>
+          <p>
+            每个账号使用一个固定标识，每个地域单独登记。凭据只在公司采集进程配置，请勿在这里填写
+            AK 或 SK。
+          </p>
+          <form v-if="!mock" class="row" @submit.prevent="register">
+            <select v-model="registration.provider" aria-label="云厂商">
+              <option value="baidu">百度云</option>
+              <option value="volcengine">火山引擎</option>
+            </select>
+            <input
+              v-model.trim="registration.account"
+              placeholder="账号标识，如 prod-main"
+              pattern="[A-Za-z0-9_.\-]{1,64}"
+              required
+            />
+            <input
+              v-model.trim="registration.name"
+              placeholder="账号显示名称"
+              maxlength="80"
+              required
+            />
+            <input
+              v-model.trim="registration.region"
+              :placeholder="
+                registration.provider === 'baidu'
+                  ? '地域，如 bj'
+                  : '地域，如 cn-beijing'
+              "
+              pattern="[a-z0-9\-]{1,40}"
+              required
+            />
+            <button class="primary">登记地域</button>
+          </form>
+          <table>
+            <thead>
+              <tr>
+                <th>范围 ID</th>
+                <th>账号名称</th>
+                <th>WORKER_SCOPE</th>
+                <th>类型</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in data.scopes" :key="s.id">
+                <td>{{ s.id }}</td>
+                <td>{{ s.name }}</td>
+                <td>
+                  <code>{{ accountKey(s) }}/{{ s.region }}</code>
+                </td>
+                <td>{{ s.demo ? "演示" : "云账号" }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
         <div v-if="tab === '账号授权'" class="pad">
           <h2>云账号与地域授权</h2>

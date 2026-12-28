@@ -1,3 +1,13 @@
-cmdb
-.env*
-*.log
+*
+!go.mod
+!go.sum
+!*.go
+!collector/
+!collector/*.go
+!collector/operations.json
+!collector/baidu.json
+!collector/volcengine.json
+**/*_test.go
+**/.env*
+**/*.key
+**/*.pem

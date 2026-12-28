@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -194,6 +195,10 @@ func admin(c *gin.Context) {
 	}
 	c.Next()
 }
+
+var accountFormat = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+var regionFormat = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+
 func iam(c *gin.Context) {
 	var users []User
 	var scopes []Scope
@@ -246,7 +251,7 @@ func mutate(c *gin.Context) {
 			}
 		case "/api/v1/iam/scopes":
 			var s Scope
-			if c.ShouldBindJSON(&s) != nil || s.Account == "" || s.Region == "" || s.Provider != "baidu" && s.Provider != "volcengine" {
+			if c.ShouldBindJSON(&s) != nil || !accountFormat.MatchString(s.Account) || !regionFormat.MatchString(s.Region) || len(s.Name) > 320 || s.Provider != "baidu" && s.Provider != "volcengine" {
 				return bad
 			}
 			s.ID = 0

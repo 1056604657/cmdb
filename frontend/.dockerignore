@@ -1,3 +1,10 @@
-dist
-node_modules
-.env*
+*
+!package*.json
+!src/
+!index.html
+!nginx.conf
+!tsconfig*.json
+!vite.config.ts
+**/.env*
+**/*.key
+**/*.pem

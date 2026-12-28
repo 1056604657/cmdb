@@ -1,0 +1,69 @@
+# Internal deployment, independent of the synthetic data in compose.yaml.
+name: cmdb-company
+x-db: &database
+  DATABASE_URL: "host=db user=cmdb dbname=cmdb sslmode=disable"
+  PGPASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
+  CMDB_DEMO: "0"
+x-app: &app
+  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.14.0}"
+  depends_on:
+    db: {condition: service_healthy}
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cmdb
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
+    volumes: [company-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cmdb"]
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+  init:
+    <<: *app
+    profiles: ["setup"]
+    environment:
+      <<: *database
+      CMDB_BOOTSTRAP: ${CMDB_BOOTSTRAP:-}
+    command: ["init"]
+  api:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      <<: *database
+      CMDB_ADDR: "0.0.0.0:9361"
+      REDIS_URL: redis://redis:6379/0
+  frontend:
+    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.14.0}"
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:${CMDB_PORT:-9361}:80"]
+  worker:
+    <<: *app
+    profiles: ["collection"]
+    restart: unless-stopped
+    environment:
+      <<: *database
+      WORKER_SCOPE: ${WORKER_SCOPE:-}
+      WORKER_ACCESS: ${WORKER_ACCESS:-}
+      WORKER_SECRET: ${WORKER_SECRET:-}
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+      WORKER_PRODUCTS: ${WORKER_PRODUCTS:-}
+    command: ["worker", "${SCOPE_ID:-0}"]
+
+volumes:
+  company-db:
