@@ -26,6 +26,9 @@ func (r *reader) managed(enabled map[string]bool) {
 			r.volcCache()
 		}
 	}
+	if enabled["vpn"] {
+		r.vpn()
+	}
 	if enabled["dns"] {
 		r.dns()
 	}
@@ -34,7 +37,7 @@ func (r *reader) managed(enabled map[string]bool) {
 // Tie the optional children to their product's root inventory operation.
 // A disabled product must not be mistaken for an authoritative empty inventory.
 func InventoryOp(product string) string {
-	return map[string]string{"RDS": "brds", "SCS": "bredis", "RDS MySQL": "vrds", "RDS PostgreSQL": "vpg", "Redis": "vredis", "Baidu DNS": "bzones", "Volcengine DNS": "vzones"}[product]
+	return map[string]string{"BCE VPN": "bvpn", "Volcengine VPN": "vvpn", "RDS": "brds", "SCS": "bredis", "RDS MySQL": "vrds", "RDS PostgreSQL": "vpg", "Redis": "vredis", "Baidu DNS": "bzones", "Volcengine DNS": "vzones"}[product]
 }
 
 func readPart(a *Asset, source string, row M, prefix string, mapping ...string) *Asset {

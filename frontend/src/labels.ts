@@ -41,6 +41,7 @@ export const kinds: Record<string, string> = {
   "net.subnet": "子网",
   "net.eni": "弹性网卡",
   "net.eip": "弹性公网 IP",
+  "net.vpn": "VPN 网关",
   "net.nat": "NAT 网关",
   "net.snat": "SNAT 规则",
   "net.dnat": "DNAT 规则",
@@ -55,6 +56,8 @@ export const kinds: Record<string, string> = {
   "lb.rule": "转发规则",
 };
 export const labels: Record<string, string> = {
+  connection_count: "连接数",
+  bandwidth: "带宽 Mbps",
   engine: "引擎",
   engine_version: "引擎版本",
   network_type: "网络类型",

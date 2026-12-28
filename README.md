@@ -66,7 +66,7 @@ bash company.sh ps
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。
 
-**v0.16 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
+**v0.17 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
 
 [v0.11 至 v0.13 双云关系修复、资源详情与拓扑升级](docs/asset-0.13.md) · [v0.10 云账号筛选与管理员权限](docs/account-iam.md) · [v0.9 账号全景、业务归属与采集核查](docs/release-0.9.md) · [v0.8 全局搜索、侧栏预览与影响分析](docs/asset-explorer.md) · [v0.7 手动采集、定时计划和跨资产返回](docs/asset-sync.md) · [v0.6 资产关系图与标签](docs/asset-paths.md) · [OpenAPI](contracts/openapi.yaml)
 
@@ -100,9 +100,9 @@ docker logs --tail 20 cmdb-company-worker-1
 
 ```bash
 # 百度 RDS、Redis、公网 DNS
-WORKER_PRODUCTS=rds,redis,dns bash company.sh worker 1 baidu/prod-main/bj
+WORKER_PRODUCTS=rds,redis,dns,vpn bash company.sh worker 1 baidu/prod-main/bj
 # 火山 MySQL、PostgreSQL、Redis、公网 DNS
-WORKER_PRODUCTS=rds,postgres,redis,dns bash company.sh worker 2 volcengine/prod-data/cn-beijing
+WORKER_PRODUCTS=rds,postgres,redis,dns,vpn bash company.sh worker 2 volcengine/prod-data/cn-beijing
 ```
 
 DNS 属于账号级产品，每个账号只在一个指定地域启用。记录会按该地域的权限展示，只在本范围查找解析候选。切勿把 DNS 记录误判为访问路径。停用产品后保留原清单，标记暂停。已启用的接口若权限不足或采集失败，整批不发布，排除问题后再试。首次升级建议先保持核心采集，再逐个启用产品核对。
@@ -237,3 +237,11 @@ docker compose -f compose.demo.yaml up --build
 有 Docker、Make 和 Bash 即可运行 `make lab`。用 `make lab-model` 验证双云模型、官方示例路径和合成响应。用 `make lab-bench` 运行独立的 50 客户端数据库基准。安装 [实验依赖](docs/validation.md#本地复现) 后运行 `make lab-ansible`，可再验证从临时数据库选机到执行本地 Playbook 的过程。全部输入均为合成数据，无需云账号、GitLab、SSH 密钥或公司网络。
 
 请勿将真实云密钥、私钥、生产资产快照、账单或巡检清单提交到仓库。
+
+### v0.17 采集核查
+
+在「账号全景 → 采集核查」按账号、地域查看最近任务的产品接口调用状态。成功时间与清单对应最后一次发布的批次。地域发现使用 BCC/ECS DescribeRegions，仅提示计算服务可用地域。未显示的地域可能未配置或未授权，发现失败不影响已配置地域采集。管理员需在云账号管理中添加实际使用的地域。
+
+VPN 网关为可选项，在云账号管理勾选 VPN 或为外置 Worker 添加 `vpn`。百度云按 VPC 查询，火山引擎按地域分页。仅采集网关属性，不保存隧道密钥。可选项缺权会阻止整批发布，先核对只读权限。尚未接入 BOS/TOS、CDN、WAF、云防火墙、专线等产品。
+
+独立清单对账使用相同账号、地域、资源类型的唯一原生 ID，每行一个，在浏览器内核对双向差集。暂停及待复核记录单列。对账只说明所选类型的 ID 差异，不证明属性或实际访问关系。云上生产验证仍需在公司环境进行。

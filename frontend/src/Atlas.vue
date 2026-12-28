@@ -4,6 +4,7 @@ import { api, statusText, type Me, type Scope } from "./api";
 import { kinds, labels } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountKey } from "./api";
+import InventoryCheck from "./InventoryCheck.vue";
 import Icon from "./Icon.vue";
 type Node = {
   id: string;
@@ -17,8 +18,15 @@ type Node = {
   address: string | string[];
   cidr?: string;
   missing: number;
+  paused: boolean;
   issues?: string[];
   assignment?: { service: string; team: string; owner: string };
+};
+type Stats = {
+  pages: number;
+  records: number;
+  status: string;
+  regions?: string[];
 };
 type Op = {
   label: string;
@@ -27,14 +35,21 @@ type Op = {
   operation: string;
   url?: string;
   optional?: string;
-  stats?: { pages: number; records: number };
+  stats?: Stats;
+  attempt?: Stats;
 };
 type Atlas = {
   scope: number;
   nodes: Node[];
   batch: number;
   after?: string;
-  coverage?: { operations: Op[]; status: string; error: string; last: number };
+  coverage?: {
+    published?: string;
+    operations: Op[];
+    status: string;
+    error: string;
+    last: number;
+  };
 };
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ preview: [string]; graph: [string]; runs: [] }>();
@@ -120,7 +135,13 @@ const vendor = (id: number) =>
 const issue = (s: string) =>
   s.replace(
     /^(缺少|沿用) (.+)$/,
-    (_, prefix, k) => prefix + " " + (labels[k] || k),
+    (_, prefix, k: string) =>
+      prefix +
+      " " +
+      k
+        .split("|")
+        .map((x) => labels[x] || x)
+        .join(" 或 "),
   );
 function groups(nodes: Node[]) {
   const data = new Map<string, Node[]>();
@@ -130,6 +151,71 @@ function groups(nodes: Node[]) {
     data.get(k)!.push(n);
   }
   return [...data].sort((a, b) => b[1].length - a[1].length);
+}
+function checkProducts(m: Atlas) {
+  const groups = new Map<string, Op[]>();
+  for (const o of m.coverage?.operations || []) {
+    if (o.id.endsWith("regions")) continue;
+    const group = o.product.toUpperCase();
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(o);
+  }
+  return [...groups].map(([name, ops]) => {
+    const errors = ops.filter(
+      (o) => o.attempt?.status && o.attempt.status !== "ok",
+    );
+    const called = ops.filter((o) => o.attempt);
+    const status = errors.length
+      ? errors
+          .map((o) => o.label + " · " + failure(o.attempt?.status))
+          .join("、")
+      : !m.coverage?.last
+        ? "未执行"
+        : m.coverage.status !== "complete"
+          ? "未发布"
+          : !called.length
+            ? ops[0].optional
+              ? "未调用 · 可选 " + ops[0].optional
+              : "未调用"
+            : called.length < ops.length
+              ? "部分接口未调用"
+              : "接口已调用";
+    return {
+      name,
+      status,
+      calls: called.length,
+      total: ops.length,
+      failed: errors.length,
+    };
+  });
+}
+function failure(s?: string) {
+  return (
+    (
+      {
+        denied: "认证或授权失败",
+        partial: "采集不完整",
+        failed: "请求失败",
+      } as Record<string, string>
+    )[s || ""] || "未知"
+  );
+}
+function regionStatus(m: Atlas) {
+  const stat = m.coverage?.operations.find((o) =>
+    o.id.endsWith("regions"),
+  )?.attempt;
+  if (!stat?.regions?.length)
+    return "地域发现未完成 · " + failure(stat?.status);
+  const configured = scopes
+    .filter((s) => accountKey(s) === accountKey(at(m.scope)))
+    .map((s) => s.region);
+  const remaining = stat.regions.filter((r) => !configured.includes(r));
+  return (
+    "计算服务可用地域 " +
+    stat.regions.length +
+    " 个 · 未配置或当前不可见 " +
+    (remaining.join("、") || "无")
+  );
 }
 function build(m: Atlas) {
   const idx = new Map(m.nodes.map((n) => [n.id, n]));
@@ -404,11 +490,41 @@ const stats = computed(() => [
             {{ m.coverage.error }}</strong
           >
           <p>
-            成功批次调用
+            上次成功时间
+            {{
+              m.coverage.published
+                ? new Date(m.coverage.published).toLocaleString()
+                : "暂无"
+            }}
+            · 成功批次调用
             {{ m.coverage.operations.filter((o) => o.stats).length }} /
             {{ m.coverage.operations.length }}
             项已接入接口。未调用可能因没有上游对象。实际账号资源总数仍需独立清单核对。
           </p>
+          <p v-if="m.batch && m.batch !== m.coverage.last">
+            最近任务未发布，下方资产仍来自成功批次 #{{ m.batch }}
+          </p>
+          <details open>
+            <summary>最近任务 · 产品与地域覆盖</summary>
+            <p>{{ regionStatus(m) }}。可用地域不代表该账号拥有资源。</p>
+            <div class="coverage-grid">
+              <div v-for="row in checkProducts(m)" :key="row.name">
+                <strong
+                  >{{ row.name }} · {{ row.calls }} / {{ row.total }}</strong
+                >
+                <small :class="{ failed: row.failed }">{{ row.status }}</small>
+              </div>
+            </div>
+            <p>
+              尚未接入的产品包括对象存储、CDN、云防火墙、WAF
+              和专线。接口调用数不代表资源总数。
+            </p>
+          </details>
+          <InventoryCheck
+            :nodes="m.nodes"
+            :batch="m.batch"
+            :key="m.scope + '-' + m.batch"
+          />
           <details open>
             <summary>需要核查的资产 · {{ issues.length }}</summary>
             <button
@@ -418,12 +534,12 @@ const stats = computed(() => [
             >
               {{ n.name }} · {{ n.issues?.map(issue).join("、") }}
             </button>
-            <p v-if="!issues.length">
+            <p v-if="m.batch && !issues.length">
               本批次未发现缺少关键字段、未解析引用、沿用旧值或待复核的记录。
             </p>
           </details>
           <details open>
-            <summary>采集接口明细</summary>
+            <summary>采集接口明细 · 上次成功批次</summary>
             <div
               class="op"
               v-for="o in m.coverage.operations.filter(
@@ -695,5 +811,25 @@ const stats = computed(() => [
   .account {
     min-width: 0;
   }
+}
+</style>
+
+<style scoped>
+.coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px;
+}
+.coverage-grid div {
+  border: 1px solid var(--border, #8996a74d);
+  border-radius: 8px;
+  padding: 12px;
+}
+.coverage-grid small {
+  display: block;
+  margin-top: 4px;
+}
+.failed {
+  color: #d65539;
 }
 </style>

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.16.0
+  version: 0.17.0
 servers:
 - url: /api/v1
 security:
@@ -354,6 +354,7 @@ paths:
                     type: object
                     properties:
                       last: {type: integer}
+                      published: {type: string, format: date-time, nullable: true}
                       status: {type: string}
                       error: {type: string}
                       operations:
@@ -366,6 +367,8 @@ paths:
                             operation: {type: string}
                             product: {type: string}
                             stats: {type: object, nullable: true}
+                            attempt: {type: object, nullable: true, description: 最近任务调用情况，地域发现接口含 regions 数组}
+                            optional: {type: string}
                             url: {type: string}
         '404': {description: 范围不存在或不可见}
   /resources/{id}/assignment:
@@ -872,7 +875,7 @@ paths:
                 revision: {type: string, description: 更新、移除或测试已保存凭据时传入当前版本}
                 access: {type: string, writeOnly: true, description: 保存时必填}
                 secret: {type: string, writeOnly: true, description: 保存时必填}
-                products: {type: array, items: {type: string, enum: [rds, redis, postgres, dns]}}
+                products: {type: array, items: {type: string, enum: [rds, redis, postgres, dns, vpn]}}
       responses:
         '200':
           description: 测试结果仅代表实例列表读取

@@ -9,7 +9,7 @@ import (
 func TestOptional(t *testing.T) {
 	for _, provider := range []string{"baidu", "volcengine"} {
 		_, counts, e := CollectSelected(provider, Replay(provider), "")
-		if e != nil || len(counts) != 44 {
+		if e != nil || len(counts) != 45 {
 			t.Fatal(provider, e, len(counts))
 		}
 		if _, _, e = CollectSelected(provider, Replay(provider), "typo"); e == nil {

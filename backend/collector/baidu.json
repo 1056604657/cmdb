@@ -1,4 +1,26 @@
 {
+  "bregions": {
+    "regions": [
+      {
+        "regionId": "bj"
+      },
+      {
+        "regionId": "gz"
+      }
+    ]
+  },
+  "bvpn": {
+    "vpns": [
+      {
+        "vpnId": "vpn-01",
+        "vpnName": "office",
+        "vpcId": "vpc-core",
+        "status": "active",
+        "bandwidthInMbps": 10
+      }
+    ],
+    "isTruncated": false
+  },
   "bacl": {
     "aclRules": [
       {

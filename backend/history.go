@@ -142,7 +142,7 @@ func baseline(tx *gorm.DB) error {
 func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, pages []PathPage, prev map[string]Edition, events []Change, base bool) error {
 	rel := Release{Batch: run.ID, Scope: run.Scope, Baseline: base, Products: map[string]map[string]int{}}
 	if !base {
-		for _, name := range []string{"RDS", "SCS", "Baidu DNS", "RDS MySQL", "RDS PostgreSQL", "Redis", "Volcengine DNS"} {
+		for _, name := range []string{"BCE VPN", "Volcengine VPN", "RDS", "SCS", "Baidu DNS", "RDS MySQL", "RDS PostgreSQL", "Redis", "Volcengine DNS"} {
 			op := collector.InventoryOp(name)
 			if (op[0] == 'b' && run.Counts["blist"] != nil) || (op[0] == 'v' && run.Counts["blist"] == nil) {
 				if run.Counts[op] == nil {

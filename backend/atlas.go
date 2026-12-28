@@ -79,6 +79,16 @@ func assignment(c *gin.Context) {
 }
 
 var required = map[string][]string{
+	"net.vpc": {"cidr"}, "net.eip": {"address"}, "net.vpn": {"state", "vpc_ref"},
+	"net.route_table": {"vpc_ref"}, "net.snat": {"source", "pool"}, "net.dnat": {"public_ip", "private_ip", "protocol"},
+	"storage.snapshot": {"state", "volume_ref"}, "image.machine": {"name", "state"}, "spec.instance": {"cpu_limit"},
+	"k8s.cluster": {"name", "phase", "vpc_ref", "version"}, "k8s.pool": {"name", "cluster_ref"},
+	"policy.group": {"name"}, "policy.enterprise": {"name"}, "policy.acl": {"name", "vpc_ref"},
+	"lb.instance": {"name", "state"}, "lb.group": {"name"}, "lb.ip_group": {"name"},
+	"lb.member": {"weight", "target_ref|address"}, "lb.ip_member": {"address", "port"}, "lb.rule": {"group_ref|target_type|ip_group_ref"},
+	"data.database": {"name", "state", "engine_version", "vpc_ref"}, "data.cache": {"name", "state", "engine_version", "vpc_ref"},
+	"data.endpoint": {"port", "domain|address|private_ip"}, "data.node": {"state", "zone"},
+	"dns.zone": {"name"}, "dns.record": {"record_type", "ttl"},
 	"compute.instance": {"name", "state", "vcpus", "memory", "sku", "private_ip", "vpc_ref", "subnet_ref", "image_ref"},
 	"net.subnet":       {"cidr", "vpc_ref"}, "net.eni": {"private_ip", "vpc_ref", "subnet_ref"},
 	"net.route": {"destination", "hop_type"}, "net.nat": {"vpc_ref"},
@@ -95,9 +105,19 @@ func gaps(a Resource) []string {
 	if a.Missing > 0 {
 		return []string{"清单未返回，待复核"}
 	}
+	if _, ok := required[a.Kind]; !ok {
+		out = append(out, "未配置字段核查规则")
+	}
 	for _, k := range required[a.Kind] {
-		v := a.Fields[k]
-		if v == nil || txt(v) == "" || txt(v) == "[]" {
+		present := false
+		for _, field := range strings.Split(k, "|") {
+			v := strings.TrimSpace(txt(a.Fields[field]))
+			if v != "" && v != "[]" && v != "<nil>" {
+				present = true
+				break
+			}
+		}
+		if !present {
 			out = append(out, "缺少 "+k)
 		}
 	}
@@ -164,7 +184,7 @@ func atlas(c *gin.Context) {
 		}
 		nodes := []M{}
 		for _, r := range rows {
-			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
+			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "paused": r.Paused, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
 			if r.Missing > 0 || r.Paused || r.Sources["tags"]["retained"] == true {
 				delete(n, "tags")
 			}
@@ -192,14 +212,22 @@ func atlas(c *gin.Context) {
 				if op.Provider != scope.Provider {
 					continue
 				}
-				info := M{"id": k, "label": op.Label, "product": op.Service, "optional": op.Product, "operation": op.Operation, "stats": success.Counts[k]}
+				// Do not expose upstream URLs through counts without evidence permission.
+				stats := func(run Run) M {
+					raw := run.Counts[k]
+					if raw == nil {
+						return nil
+					}
+					return M{"pages": raw["pages"], "records": raw["records"], "status": raw["status"], "regions": raw["regions"]}
+				}
+				info := M{"id": k, "attempt": stats(last), "label": op.Label, "product": op.Service, "optional": op.Product, "operation": op.Operation, "stats": stats(success)}
 				if slices.Contains(u.Perm[scope.ID], "asset.evidence.read") {
 					info["url"] = op.URL
 				}
 				ops = append(ops, info)
 			}
 			sort.Slice(ops, func(i, j int) bool { return txt(ops[i]["id"]) < txt(ops[j]["id"]) })
-			result["coverage"] = M{"operations": ops, "status": last.Status, "error": last.Error, "last": last.ID}
+			result["coverage"] = M{"operations": ops, "status": last.Status, "error": last.Error, "last": last.ID, "published": success.Finished}
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})

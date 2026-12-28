@@ -1,4 +1,50 @@
 {
+  "bregions": {
+    "provider": "baidu",
+    "array": true,
+    "root": "regions",
+    "operation": "POST /v2/region/describeRegions",
+    "service": "BCC",
+    "version": "v2",
+    "paging": "single",
+    "label": "发现计算服务地域",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/bcc/api/instance.go"
+  },
+  "bvpn": {
+    "provider": "baidu",
+    "product": "vpn",
+    "array": true,
+    "root": "vpns",
+    "operation": "GET /v1/vpn",
+    "service": "VPN",
+    "version": "v1",
+    "paging": "marker/maxKeys",
+    "label": "查询 VPN 网关",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/vpn/vpn.go"
+  },
+  "vregions": {
+    "provider": "volcengine",
+    "array": true,
+    "root": "Result.Regions",
+    "operation": "DescribeRegions",
+    "service": "ecs",
+    "version": "2020-04-01",
+    "paging": "NextToken/MaxResults",
+    "label": "发现计算服务地域",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/ecs/api_describe_regions.go"
+  },
+  "vvpn": {
+    "provider": "volcengine",
+    "product": "vpn",
+    "array": true,
+    "root": "Result.VpnGateways",
+    "operation": "DescribeVpnGateways",
+    "service": "vpn",
+    "version": "2020-04-01",
+    "paging": "PageNumber/PageSize",
+    "label": "查询 VPN 网关",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/vpn/api_describe_vpn_gateways.go"
+  },
   "bacl": {
     "array": true,
     "fields": {},

@@ -79,11 +79,11 @@ var accessPattern = regexp.MustCompile("^[A-Za-z0-9_-]{6,128}$")
 var secretPattern = regexp.MustCompile("^[!-~]{8,512}$")
 
 func (in credentialInput) valid(action string) bool {
-	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 || len(in.Products) > 4 {
+	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 || len(in.Products) > 5 {
 		return false
 	}
 	for _, v := range in.Products {
-		if !slices.Contains([]string{"rds", "redis", "dns"}, v) && !(v == "postgres" && in.Provider == "volcengine") {
+		if !slices.Contains([]string{"rds", "redis", "dns", "vpn"}, v) && !(v == "postgres" && in.Provider == "volcengine") {
 			return false
 		}
 	}

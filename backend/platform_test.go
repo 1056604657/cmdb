@@ -267,7 +267,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
 		t.Fatal("coverage leak")
 	}
-	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 50 {
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 52 {
 		t.Fatal("coverage missing")
 	}
 	assignment := own + "/assignment"
@@ -331,7 +331,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
 		t.Fatal("lost ownership")
 	}
-	if n != 142 {
+	if n != 144 {
 		t.Fatal(n)
 	}
 	// Turning an optional API off cannot archive its inventory.

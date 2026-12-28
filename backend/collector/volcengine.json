@@ -1,4 +1,31 @@
 {
+  "vregions": {
+    "Result": {
+      "Regions": [
+        {
+          "RegionId": "cn-beijing"
+        },
+        {
+          "RegionId": "cn-shanghai"
+        }
+      ]
+    }
+  },
+  "vvpn": {
+    "Result": {
+      "PageNumber": 1,
+      "TotalCount": 1,
+      "VpnGateways": [
+        {
+          "VpnGatewayId": "vpn-01",
+          "VpnGatewayName": "office",
+          "VpcId": "vpc-core",
+          "Status": "Available",
+          "Bandwidth": 10
+        }
+      ]
+    }
+  },
   "vacl": {
     "Result": {
       "NetworkAclAttribute": {

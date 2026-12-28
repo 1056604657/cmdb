@@ -32,7 +32,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	}
 	q := url.Values{}
 	if op.Provider == "baidu" {
-		prefix := map[string]string{"RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
+		prefix := map[string]string{"VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
 		if prefix == "" {
 			return nil, bad
 		}
@@ -40,7 +40,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		if op.Service == "DNS" {
 			host = "dns.baidubce.com"
 		}
-		path, _, _ := strings.Cut(strings.TrimPrefix(op.Operation, "GET "), "?")
+		path, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(op.Operation, "GET "), "POST "), "?")
 		for _, m := range arg.FindAllStringSubmatch(path, -1) {
 			v := str(p[m[1]])
 			if m[1] == "zoneName" {
@@ -54,7 +54,15 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 			delete(p, m[1])
 		}
 		var raw bce.Request
-		raw.SetMethod("GET")
+		method := "GET"
+		var body io.Reader
+		if source == "bregions" {
+			method = "POST"
+			body = strings.NewReader("{}")
+			raw.SetHeader("Content-Type", "application/json")
+			raw.SetHeader("Content-Length", "2")
+		}
+		raw.SetMethod(method)
 		raw.SetUri(path)
 		raw.SetHeader("Host", host)
 		for k, v := range p {
@@ -62,7 +70,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 			raw.SetParam(k, str(v))
 		}
 		(&auth.BceV1Signer{}).Sign(&raw, &auth.BceCredentials{AccessKeyId: w.Access, SecretAccessKey: w.Secret, SessionToken: w.Token}, &auth.SignOptions{HeadersToSign: auth.DEFAULT_HEADERS_TO_SIGN, ExpireSeconds: 1800})
-		req, e := http.NewRequest("GET", "https://"+host+path, nil)
+		req, e := http.NewRequest(method, "https://"+host+path, body)
 		if e != nil {
 			return nil, e
 		}
@@ -73,7 +81,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		return req, nil
 	}
 	host := strings.ReplaceAll(op.Service, "_", "-") + "." + w.Region + ".volcengineapi.com"
-	if op.Service == "storage_ebs" {
+	if op.Service == "storage_ebs" || op.Service == "vpn" {
 		host = "open.volcengineapi.com"
 	}
 	if op.Service == "dns" {
@@ -83,7 +91,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	q.Set("Version", op.Version)
 	method := "GET"
 	var body []byte
-	if source == "vdisk" || op.Service == "vke" || op.Product != "" {
+	if source == "vdisk" || op.Service == "vke" || (op.Product != "" && source != "vvpn") {
 		method = "POST"
 		body, _ = json.Marshal(p)
 	} else {

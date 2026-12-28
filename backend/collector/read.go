@@ -87,7 +87,7 @@ func check(ok bool) {
 	}
 }
 func Collect(provider string, fetch Fetch) (map[string]*Asset, map[string]M, error) {
-	selected := "rds,redis,dns"
+	selected := "rds,redis,dns,vpn"
 	if provider == "volcengine" {
 		selected += ",postgres"
 	}
@@ -122,11 +122,12 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 		if k == "" {
 			continue
 		}
-		if k != "rds" && k != "redis" && k != "dns" && !(k == "postgres" && provider == "volcengine") {
+		if k != "vpn" && k != "rds" && k != "redis" && k != "dns" && !(k == "postgres" && provider == "volcengine") {
 			panic(invalid("WORKER_PRODUCTS 产品名无效"))
 		}
 		products[k] = true
 	}
+	r.discoverRegions()
 	r.inventory()
 	r.managed(products)
 	return r.items, r.counts, nil

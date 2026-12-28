@@ -82,8 +82,8 @@ case "$1" in
     [[ $2 =~ ^[1-9][0-9]*$ ]]
     export SCOPE_ID=$2 WORKER_SCOPE=$3
     case "$WORKER_SCOPE" in
-      baidu/*/*) allowed='^(rds|redis|dns)$' ;;
-      volcengine/*/*) allowed='^(rds|redis|postgres|dns)$' ;;
+      baidu/*/*) allowed='^(rds|redis|dns|vpn)$' ;;
+      volcengine/*/*) allowed='^(rds|redis|postgres|dns|vpn)$' ;;
       *) echo '范围格式应为厂商/账号/地域'; exit 2 ;;
     esac
     IFS=, read -ra products <<< "${WORKER_PRODUCTS:-}"

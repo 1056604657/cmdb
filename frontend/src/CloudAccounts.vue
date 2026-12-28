@@ -50,8 +50,8 @@ const vendor = (s: Scope) =>
   s.provider === "baidu" ? "百度智能云" : "火山引擎";
 const options = computed(() =>
   form.value.provider === "baidu"
-    ? ["rds", "redis", "dns"]
-    : ["rds", "postgres", "redis", "dns"],
+    ? ["rds", "redis", "dns", "vpn"]
+    : ["rds", "postgres", "redis", "dns", "vpn"],
 );
 const same = computed(() =>
   rows.value.filter((r) => accountKey(r) === accountKey(form.value)),
@@ -197,14 +197,12 @@ async function submit(action: "test" | "save" | "remove" | "region") {
         ><small>{{ vendor(s) }} · {{ s.account }}</small>
       </div>
       <div>
-        <b>{{ s.region }}</b
-        ><small>范围 #{{ s.id }}</small>
+        <b>{{ s.region }}</b><small>范围 #{{ s.id }}</small>
       </div>
       <div>
         <span class="badge">{{
           s.demo ? "模拟账号" : record(s) ? "已加密保存" : "未托管"
-        }}</span
-        ><small v-if="record(s)"
+        }}</span><small v-if="record(s)"
           >更新于 {{ new Date(record(s)!.UpdatedAt).toLocaleString() }}</small
         >
       </div>
@@ -328,9 +326,7 @@ async function submit(action: "test" | "save" | "remove" | "region") {
             <p>默认采集计算、网络、存储和容器等基础资源。</p>
             <p v-if="products.includes('dns')" class="hint">
               账号级 DNS 只在
-              {{
-                dnsRegion || form.region || "首次启用的地域"
-              }}
+              {{ dnsRegion || form.region || "首次启用的地域" }}
               采集，遵循该地域授权。
             </p>
             <div class="modes">
