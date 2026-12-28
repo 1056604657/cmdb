@@ -47,6 +47,18 @@ if [[ $1 == init || $1 == restore || $1 == upgrade ]]; then
   chmod 600 "$envfile"
 fi
 [[ -f $envfile ]] || { echo "缺少 $envfile"; exit 1; }
+check_pg_tools() {
+  local tool version major
+  for tool in psql pg_restore "$@"; do
+    command -v "$tool" >/dev/null || { echo "缺少 $tool，请安装与数据库同主版本的 PostgreSQL 客户端或使用 RDS 快照"; exit 1; }
+  done
+  major=$(psql -X -w -At -v ON_ERROR_STOP=1 -c "select current_setting('server_version_num')::int / 10000")
+  for tool in pg_restore "$@"; do
+    version=$("$tool" --version)
+    [[ $version =~ PostgreSQL\)\ ([0-9]+) && ${BASH_REMATCH[1]} == "$major" ]] ||
+      { echo "请使用 PostgreSQL $major 的 $tool，当前为 $version"; exit 1; }
+  done
+}
 case "$1" in
   init|upgrade)
     check_images
@@ -100,7 +112,7 @@ case "$1" in
     fi ;;
   backup)
     [[ $2 == /* && ! -e $2 && ! -e $2.partial ]] || { echo '需要未使用的备份绝对路径'; exit 1; }
-    command -v pg_dump >/dev/null && command -v pg_restore >/dev/null || { echo '请安装 PostgreSQL 客户端或改用 RDS 快照'; exit 1; }
+    check_pg_tools pg_dump
     dc stop frontend api managed-worker
     pg_dump -w -Fc --no-acl > "$2.partial"
     pg_restore -l < "$2.partial" >/dev/null
@@ -108,7 +120,7 @@ case "$1" in
   restore)
     check_images
     [[ $2 == /* && -s $2 ]]
-    command -v psql >/dev/null && command -v pg_restore >/dev/null || { echo '请安装 PostgreSQL 客户端'; exit 1; }
+    check_pg_tools
     [[ $(psql -X -w -Atc "select count(*) from pg_tables where schemaname='public'") == 0 ]] || { echo '仅支持空库恢复'; exit 1; }
     pg_restore -w -d "$PGDATABASE" --single-transaction --no-owner --no-acl < "$2" ;;
   ps) dc ps -a ;;

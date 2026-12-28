@@ -2,16 +2,44 @@
 
 ## 公司服务器首次部署 · 从 main 构建
 
-在 Linux amd64 服务器安装 Git、Docker Engine（启用 BuildKit）、Docker Compose v2.24+、Bash、OpenSSL 和 tar。部署账号须能操作 Docker。无需传输离线包，无需宿主机安装 Go、Node 或 PostgreSQL。
+公司版使用外部 PostgreSQL（百度云 RDS 或自建 PG）和内置 Redis。Compose 不创建数据库服务、PG 数据卷或数据库实例。Linux amd64 主机安装 Git、Docker Engine（启用 BuildKit）、Docker Compose v2.24+、Bash、OpenSSL 和 tar，部署用户须能操作 Docker。初始化无需在宿主机安装 Go、Node 或 PostgreSQL。只在使用脚本逻辑备份、恢复时需要 PostgreSQL 客户端。
+
+### 1. 准备外部数据库
+
+在百度云 RDS 创建专用的 PostgreSQL 空库和登录用户，建议 PostgreSQL 16。使用内网**可写主库**地址，确认容器网络可以解析并连接该地址，RDS 白名单仅放行部署机实际出口地址。请勿连接业务库、演示库或只读副本。数据库用户需有 CONNECT、public schema 的 USAGE 和 CREATE 权限，并能修改自己创建的表和索引。后续迁移使用同一用户，无需超级用户。RDS 控制台已授予等效权限时无需重复授权。
+
+### 2. 配置连接
 
 ```bash
 git clone --single-branch --branch main https://github.com/1056604657/cmdb.git
 cd cmdb
+# 仅首次创建，已有配置时请保留
+test -e .env.rds || install -m 600 deploy/postgres.env.example .env.rds
+vi .env.rds
+```
+
+```dotenv
+PGHOST=填写实际的内网连接域名
+PGPORT=5432
+PGDATABASE=cmdb
+PGUSER=cmdb
+PGPASSWORD=填写数据库密码
+PGSSLMODE=verify-full
+PGSSLROOTCERT=/etc/cmdb/rds-ca.pem
+```
+
+- 地址不加协议、端口或路径，端口以实例为准。每行一个参数，等号后直接填写原值，不添加引号，密码中的 `$`、`#`、`=` 均保留。不要执行 source。配置文件不会打包进镜像或提交到 Git。
+- 推荐开启 RDS SSL 并使用 `verify-full`，填写匹配证书的域名和部署机上 CA 公共证书的绝对路径。证书只读挂载，容器内 UID 65532 需可读。可选 `verify-ca` 仅验证签发链，`require` 仅要求加密。仅在确认内网实例未启用 SSL 且符合公司要求时显式设为 `disable`，此时连接为明文。后两种模式留空 PGSSLROOTCERT。
+- 文件路径可用 `export CMDB_PG_FILE=/绝对路径/连接配置` 指定。没有配置文件时也可通过进程环境注入上述变量。配置文件存在时整组优先读取文件，避免不同环境串库。所有后续命令使用同一配置。请勿将密码或完整 Compose 配置输出发给他人。
+
+### 3. 构建并启动
+
+```bash
 bash company.sh init
 bash company.sh ps
 ```
 
-首次 init 自动构建当前 Git 提交的前后端镜像，按摘要取得 PostgreSQL 16 和 Redis 7，核对镜像 ID，提示设置 ops 密码（12 到 72 字节），初始化空库并启动服务。公司版强制关闭 DEMO。根目录的 `docker compose up` 使用演示配置，请使用上述脚本。访问 http://127.0.0.1:9361/ 。远程电脑可执行 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 后在本地浏览器打开该地址。
+首次 init 构建当前 Git 提交的前后端镜像，按摘要取得 Redis 7，核对镜像 ID，提示设置 ops 密码（12 到 72 字节），在外部数据库中迁移表并启动服务。公司版强制关闭 DEMO。访问 http://127.0.0.1:9361/ 。远程电脑可执行 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 后在本地浏览器打开该地址。数据库连接失败先核对地址、白名单、端口、证书、密码和权限，不会回退到本地数据库。
 
 **网络要求**　git clone 取得完整源码。首次构建还需要 Docker Hub、Go 模块代理及校验服务、npm 仓库或可用的公司镜像代理。如果网络只放行 GitHub，需先在公司配置依赖访问。若构建容器需要公司 CA，运行 init 前设置 `export CMDB_BUILD_CA=/绝对路径/ca-bundle.crt` 指向可信 CA 证书集合。Docker 拉取基础镜像的信任配置由 Docker Engine 管理。构建前请检查磁盘余量。
 
@@ -19,13 +47,13 @@ bash company.sh ps
 
 **授权与采集**　在「权限管理 → 账号授权」给 ops 分配相应地域的运维角色并保存。在「采集管理」先手动采集并核对，再设置定时。公司 Compose 随服务启动 managed-worker，串行处理已托管范围的任务，无需为这些范围另启 Worker。一个云账号的多个地域共用凭据和附加产品设置，每个地域单独授权。DNS 只在首次登记的归属地域采集。「添加地域」不要求再次填写密钥。
 
-**凭据安全**　页面托管的 AK 和 SK 使用 AES-256-GCM 加密入库，管理接口不返回密钥。请限制 Docker 和主机管理员权限，禁止代理记录请求体。只在公司可信终端输入。首次 init 或升级自动生成 CMDB_CREDENTIAL_KEY，保存在 .local/env/cmdb-company.env（自定义项目名时对应文件名变化）。请在数据库之外单独加密备份该文件。恢复到新项目时，在 restore 之后、upgrade 之前将原 CMDB_CREDENTIAL_KEY 一行安全复制到目标私有环境文件，保留新数据库密码。丢失原密钥无法解密，切勿直接替换。
+**凭据安全**　页面托管的 AK 和 SK 使用 AES-256-GCM 加密入库，管理接口不返回密钥。请限制 Docker 和主机管理员权限，禁止代理记录请求体。只在公司可信终端输入。首次 init 或升级自动生成 CMDB_CREDENTIAL_KEY，保存在 .local/env/cmdb-company.env（自定义项目名时对应文件名变化）。请在数据库之外单独加密备份该文件。恢复到新项目时，在 restore 之后、upgrade 之前将原 CMDB_CREDENTIAL_KEY 一行安全复制到目标私有环境文件，目标数据库连接单独配置在 .env.rds。丢失原密钥无法解密，切勿直接替换。
 
 **凭据维护**　更新前暂停计划并等待任务结束，确认新 AK 仍属于原账号。更新影响所有地域，下一次任务读取新凭据。移除前关闭所有地域定时计划，移除保留台账、权限及原 AK 指纹，重新接入须使用对应 AK。操作记录在权限管理审计中。从命令行迁移时先停止并移除原账号所有手动 Worker，使用原 AK 录入。需要临时 Token 时仍使用下方命令行方式。
 
-**版本与数据**　`git rev-parse HEAD` 是实际构建版本。脚本只使用已提交文件。先单独构建可运行 `bash company.sh build`。本机镜像清单与正式 Compose 保存在 `.local/releases/<提交号>/`，数据库环境文件保存在 `.local/env/cmdb-company.env`，请备份并保管。不要删除 .local 或数据库卷。所有命令在仓库根目录执行，备份和恢复请使用绝对路径。
+**版本与数据**　`git rev-parse HEAD` 是实际构建版本。脚本只使用已提交文件。先单独构建可运行 `bash company.sh build`。本机镜像清单与正式 Compose 保存在 `.local/releases/<提交号>/`，服务密钥文件保存在 `.local/env/cmdb-company.env`，请备份并保管。单独保管 .env.rds 和 .local。所有命令在仓库根目录执行，备份和恢复请使用绝对路径。
 
-**后续更新**　暂停采集、等待任务完成，按「升级与回滚」停止并移除 Worker。先记下旧提交和端口，保留旧镜像，执行 `bash company.sh backup "$PWD/before.dump"`。再依次执行 `git pull --ff-only origin main`、`bash company.sh build` 和 `bash company.sh upgrade`，核对后仅重新创建原有手动 Worker。源码方式不执行 load。回退时先停止新 Worker 和应用，在同一仓库执行 `git switch --detach 旧提交号`，用独立项目名和端口执行下方 restore 和 upgrade，保留原库。恢复后只包含备份时的数据。
+**后续更新**　见[升级与回滚](#升级与回滚)。更换项目名或端口不会隔离外部数据库，恢复必须指定另一个空库。
 
 ---
 
@@ -44,26 +72,9 @@ bash company.sh ps
 
 在资产台账的标签框输入 `service=api-gateway` 并回车，打开一台服务器，切换到「关系拓扑」标签。点击负载均衡节点可以切到整个入口，比较不同转发分支。
 
-## 可选方式 · 已有 v0.16.0 离线包
+## 可选离线部署
 
-应用源码固定在 `660d740139821e6a7cde854a098050ad14cc9995`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
-
-## 离线包首次安装
-
-先在包和校验文件所在目录执行 `sha256sum -c cmdb-company-0.16.0.sha256`，核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
-
-```bash
-mkdir cmdb-0160
-tar -xf cmdb-company-0.16.0-linux-amd64.tar -C cmdb-0160
-cd cmdb-0160
-bash company.sh load
-bash company.sh init
-bash company.sh ps
-```
-
-load 校验文件、导入镜像并核对镜像 ID。init 输入一次 ops 密码（12 到 72 字节），自动生成并保留 .local/cmdb-company.env，启动 PostgreSQL 和 Redis，等待健康检查，通过一次性 init 迁移后启动 API、Nginx。保管好环境文件和数据库卷。重复初始化保留已有密码。公司 Compose 强制 CMDB_DEMO=0，独立空库的账号与资产初始均为零。切勿连接演示库。初始化失败先排查密码及数据库日志，再重试。
-
-本机访问 http://127.0.0.1:9361/ ，远程可用 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 或在同机配置 HTTPS 反向代理。端口冲突可在初始化前 export CMDB_PORT=9461，后续保持一致。仅前端绑定回环地址，数据库与 Redis 只在容器网络内开放。仅纯部署可以离线，真实采集须允许 Worker 访问云 API。
+公司只允许 git clone 时按本文开头部署。需要生成离线包时，在构建机执行 `bash company.sh build` 和 `bash deploy/package.sh /绝对路径/新建的空目录`，交付包位于该目录的上级，文件名含源提交号。仅打包 API、前端和 Redis 三个镜像。详见 [离线部署](deploy/README.md)。旧版内置 PostgreSQL 的包不适用于本流程。
 
 ## 授权与 Worker
 
@@ -140,52 +151,38 @@ bash company.sh history 365 --apply
 
 ## 升级与回滚
 
-升级前用 `docker system df` 及 `df -h` 核对 Docker 数据目录和备份目录的可用空间。离线包是压缩镜像，升级还要容纳备份、新旧容器的临时层和数据库增长，使用 vfs 的主机尤其要留足空间。若切换容器时遇到磁盘不足，先保持 Worker 停止并确认升级前的备份有效。扩容后优先在新版目录用原项目名和原环境文件重试 `bash company.sh upgrade`。切勿清除数据卷或执行全局 Docker 清理。若数据库状态异常，按下方步骤在独立空库恢复升级前的备份。
+暂停定时、等待采集完成，记录旧提交号、项目名和端口，单独备份 .env.rds 及 .local/env 下的主密钥文件。手动创建的 Worker 需要单独停止并移除，例如 `docker stop cmdb-company-worker-1` 和 `docker rm cmdb-company-worker-1`。请保留旧镜像和原数据库。
 
-仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端、API 和托管 Worker，使用此前不存在的绝对路径并妥善保管。
+**备份**　可执行 `bash company.sh stop` 后在 RDS 控制台制作快照，确认成功后再升级。也可以安装与服务器主版本一致的 PostgreSQL 客户端（pg_dump、pg_restore、psql）执行以下逻辑备份。备份命令会停止前端、API 和托管 Worker，主机也须能访问 RDS。备份数据按生产资产保护。
 
 ```bash
-docker stop cmdb-company-worker-1
-docker rm cmdb-company-worker-1
 bash company.sh backup "$PWD/before.dump"
 ```
 
-将新版解压到相邻的新目录，复制原 .local/cmdb-company.env 到新版同一相对路径，保持项目名 cmdb-company 和卷名不变。在新目录执行以下命令，使用新镜像迁移并重建应用。核对登录、权限和资产，按前述步骤重新创建 Worker，按范围重新采集后再恢复计划。
+**升级**　从 main 部署时执行以下命令。托管 Worker 自动启动，手动 Worker 在核对后按需重建。数据库连接参数变更后也要重建服务。
 
 ```bash
-bash company.sh load
+git pull --ff-only origin main
+bash company.sh build
 bash company.sh upgrade
+bash company.sh ps
 ```
 
-升级前建议先演练恢复。回退时停止新 Worker，执行新版 `bash company.sh stop`。在旧版本目录使用旧包和全新项目名，将升级前的备份恢复到独立空库，原库保留。回退会失去备份之后的变更，切换前须先核对。以下示例用独立端口，验证后切换网关并按原范围重建 Worker。后续操作保留项目名和端口，容器名前缀也会相应变更。
+**回滚**　停止新版和所有手动 Worker，切回支持外部 PG 的旧提交，准备独立恢复库。将 .env.rds 复制到 .env.recovery 并修改为恢复库地址及库名。用 RDS 快照恢复到新实例时跳过 restore。逻辑恢复仅面向新建空库，要求绝对路径。恢复仅包含备份时的数据。
 
 ```bash
+bash company.sh stop
+git switch --detach 旧提交号
 export COMPOSE_PROJECT_NAME=cmdb-recovery CMDB_PORT=9461
-bash company.sh load
+export CMDB_PG_FILE="$PWD/.env.recovery"
+install -m 600 .local/env/cmdb-company.env .local/env/cmdb-recovery.env
+bash company.sh build
 bash company.sh restore "$PWD/before.dump"
 bash company.sh upgrade
 bash company.sh ps
 ```
 
-不要执行 down -v。restore 要求空库并在一个事务中恢复。部署包与备份分别保管，不要把 .local 或 dump 放入交付包。
-
-## 构建机重新制作固定版离线包
-
-部署机直接用上方离线包。以下仅供构建机，在包含 deploy 脚本的仓库根目录执行。使用独立工作树固定应用代码，数据库依赖按摘要拉取。构建需要访问公开依赖，企业 CA 可用 Docker build 的 --secret id=build_ca,src=/path/to/ca-bundle.crt 传入。各次编译以包内完整镜像 ID 为准。
-
-```bash
-rev=660d740139821e6a7cde854a098050ad14cc9995
-git worktree add --detach ../cmdb-build-0160 "$rev"
-for s in backend frontend; do
-  docker build --label org.opencontainers.image.revision="$rev" -t cmdb-$s:v0.16.0 ../cmdb-build-0160/$s
-done
-pg=postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
-rd=redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-docker pull "$pg" && docker tag "$pg" cmdb-postgres:16-f67ed0fd7192
-docker pull "$rd" && docker tag "$rd" cmdb-redis:7-bb8953020f65
-bash deploy/package.sh ../bundle16
-sha256sum ../cmdb-company-0.16.0-linux-amd64.tar
-```
+**从旧内置库迁移**　如已有旧版数据，在切换代码前使用旧脚本备份并停止旧服务，保留原卷和凭据主密钥。更新代码并构建后，将备份恢复到独立 RDS 空库，再执行 upgrade。切勿将旧内置版 Compose 当作外部数据库版本回退。
 
 ## 本机体验
 
@@ -195,10 +192,10 @@ sha256sum ../cmdb-company-0.16.0-linux-amd64.tar
 export DB_PASSWORD="$(openssl rand -hex 24)"
 read -rsp '本机 ops 初始密码（12 到 72 字节）' CMDB_BOOTSTRAP
 export CMDB_BOOTSTRAP
-docker compose up --build
+docker compose -f compose.demo.yaml up --build
 ```
 
-访问 http://127.0.0.1:9361/ 。搜索 10.20.1.11 并选择云服务器，沿两台主机查看各自的集群、云盘和后端。Compose 默认仅用于本机演示。单独运行任一项目、替换公司前端、生成离线样例及测试方法见[交付说明](docs/release-0.5.md)。
+访问 http://127.0.0.1:9361/ 。搜索 10.20.1.11 并选择云服务器，沿两台主机查看各自的集群、云盘和后端。该独立文件含临时 PostgreSQL，仅用于本机演示。单独运行任一项目、替换公司前端、生成离线样例及测试方法见[交付说明](docs/release-0.5.md)。
 
 | 目录 | 责任 |
 | --- | --- |
