@@ -823,6 +823,69 @@ paths:
                   type: string
                 name:
                   type: string
+  /iam/credentials:
+    get:
+      summary: 管理员查询采集范围、DNS 归属及托管凭据元数据
+      responses:
+        '200':
+          description: 不返回 AK、SK 或密文
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: {type: boolean}
+                  demo: {type: boolean}
+                  scopes: {type: array, items: {type: object}}
+                  homes: {type: array, items: {type: object}}
+                  records:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        Provider: {type: string}
+                        Account: {type: string}
+                        Revision: {type: string}
+                        UpdatedAt: {type: string, format: date-time}
+                        Products: {type: string}
+        '403': {description: 仅管理员}
+  /iam/credentials/{action}:
+    post:
+      summary: 管理员测试云服务器读取、保存或移除账号凭据
+      parameters:
+      - name: action
+        in: path
+        required: true
+        schema: {type: string, enum: [save, test, remove]}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, account, region]
+              properties:
+                provider: {type: string, enum: [baidu, volcengine]}
+                account: {type: string}
+                region: {type: string}
+                name: {type: string, description: 新建范围必填}
+                revision: {type: string, description: 更新、移除或测试已保存凭据时传入当前版本}
+                access: {type: string, writeOnly: true, description: 保存时必填}
+                secret: {type: string, writeOnly: true, description: 保存时必填}
+                products: {type: array, items: {type: string, enum: [rds, redis, postgres, dns]}}
+      responses:
+        '200':
+          description: 测试结果仅代表实例列表读取
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+        '204': {description: 已保存或移除}
+        '400': {description: 参数无效}
+        '403': {description: 仅限正式环境且已配置主密钥的管理员}
+        '409': {description: 版本、任务、密钥或账号绑定冲突}
   /iam/audit:
     get:
       summary: 最近 100 条权限变更日志

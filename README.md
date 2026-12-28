@@ -15,11 +15,17 @@ bash company.sh ps
 
 **网络要求**　git clone 取得完整源码。首次构建还需要 Docker Hub、Go 模块代理及校验服务、npm 仓库或可用的公司镜像代理。如果网络只放行 GitHub，需先在公司配置依赖访问。若构建容器需要公司 CA，运行 init 前设置 `export CMDB_BUILD_CA=/绝对路径/ca-bundle.crt` 指向可信 CA 证书集合。Docker 拉取基础镜像的信任配置由 Docker Engine 管理。构建前请检查磁盘余量。
 
-**登录和采集**　ops 登录后在「权限管理」登记账号和地域，给 ops 授予该范围的运维角色。按下方「授权与 Worker」启动采集，凭据仅在公司主机输入。首次部署不需要提供云密钥。
+**首次接入云账号**　管理员使用 HTTPS 或本机回环地址登录，在「系统管理 → 云账号管理」选择「新增云账号」。选择百度智能云或火山引擎，填写非敏感账号别名、名称和地域（如 bj 或 cn-beijing），录入只读 AK/SK。点击「测试连接」后确认账号身份再保存。测试仅请求该地域 BCC/ECS 列表，不能验证全部产品权限。Key Vault 仅为禁用占位。演示站禁止录入真实密钥。
+
+**授权与采集**　在「权限管理 → 账号授权」给 ops 分配相应地域的运维角色并保存。在「采集管理」先手动采集并核对，再设置定时。公司 Compose 随服务启动 managed-worker，串行处理已托管范围的任务，无需为这些范围另启 Worker。一个云账号的多个地域共用凭据和附加产品设置，每个地域单独授权。DNS 只在首次登记的归属地域采集。「添加地域」不要求再次填写密钥。
+
+**凭据安全**　页面托管的 AK 和 SK 使用 AES-256-GCM 加密入库，管理接口不返回密钥。请限制 Docker 和主机管理员权限，禁止代理记录请求体。只在公司可信终端输入。首次 init 或升级自动生成 CMDB_CREDENTIAL_KEY，保存在 .local/env/cmdb-company.env（自定义项目名时对应文件名变化）。请在数据库之外单独加密备份该文件。恢复到新项目时，在 restore 之后、upgrade 之前将原 CMDB_CREDENTIAL_KEY 一行安全复制到目标私有环境文件，保留新数据库密码。丢失原密钥无法解密，切勿直接替换。
+
+**凭据维护**　更新前暂停计划并等待任务结束，确认新 AK 仍属于原账号。更新影响所有地域，下一次任务读取新凭据。移除前关闭所有地域定时计划，移除保留台账、权限及原 AK 指纹，重新接入须使用对应 AK。操作记录在权限管理审计中。从命令行迁移时先停止并移除原账号所有手动 Worker，使用原 AK 录入。需要临时 Token 时仍使用下方命令行方式。
 
 **版本与数据**　`git rev-parse HEAD` 是实际构建版本。脚本只使用已提交文件。先单独构建可运行 `bash company.sh build`。本机镜像清单与正式 Compose 保存在 `.local/releases/<提交号>/`，数据库环境文件保存在 `.local/env/cmdb-company.env`，请备份并保管。不要删除 .local 或数据库卷。所有命令在仓库根目录执行，备份和恢复请使用绝对路径。
 
-**后续更新**　暂停采集、等待任务完成，按「升级与回滚」停止并移除 Worker。先记下旧提交和端口，保留旧镜像，执行 `bash company.sh backup "$PWD/before.dump"`。再依次执行 `git pull --ff-only origin main`、`bash company.sh build` 和 `bash company.sh upgrade`，核对后重新创建 Worker。源码方式不执行 load。回退时先停止新 Worker 和应用，在同一仓库执行 `git switch --detach 旧提交号`，用独立项目名和端口执行下方 restore 和 upgrade，保留原库。恢复后只包含备份时的数据。
+**后续更新**　暂停采集、等待任务完成，按「升级与回滚」停止并移除 Worker。先记下旧提交和端口，保留旧镜像，执行 `bash company.sh backup "$PWD/before.dump"`。再依次执行 `git pull --ff-only origin main`、`bash company.sh build` 和 `bash company.sh upgrade`，核对后仅重新创建原有手动 Worker。源码方式不执行 load。回退时先停止新 Worker 和应用，在同一仓库执行 `git switch --detach 旧提交号`，用独立项目名和端口执行下方 restore 和 upgrade，保留原库。恢复后只包含备份时的数据。
 
 ---
 
@@ -60,6 +66,8 @@ load 校验文件、导入镜像并核对镜像 ID。init 输入一次 ops 密�
 本机访问 http://127.0.0.1:9361/ ，远程可用 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 或在同机配置 HTTPS 反向代理。端口冲突可在初始化前 export CMDB_PORT=9461，后续保持一致。仅前端绑定回环地址，数据库与 Redis 只在容器网络内开放。仅纯部署可以离线，真实采集须允许 Worker 访问云 API。
 
 ## 授权与 Worker
+
+以下命令仅用于选择手动管理凭据的账号。网页托管账号跳过本节。
 
 用 ops 在「权限管理 → 云账号登记」按账号、地域登记，账号标识用非敏感别名，一套 AK/SK 一个标识。记录范围 ID 与 WORKER_SCOPE。「账号授权」选 ops、运维、指定账号及地域，添加并保存，采集菜单应立即出现。按需为其他用户分配观察者角色。账号授权不会自动包含新地域。
 
@@ -134,7 +142,7 @@ bash company.sh history 365 --apply
 
 升级前用 `docker system df` 及 `df -h` 核对 Docker 数据目录和备份目录的可用空间。离线包是压缩镜像，升级还要容纳备份、新旧容器的临时层和数据库增长，使用 vfs 的主机尤其要留足空间。若切换容器时遇到磁盘不足，先保持 Worker 停止并确认升级前的备份有效。扩容后优先在新版目录用原项目名和原环境文件重试 `bash company.sh upgrade`。切勿清除数据卷或执行全局 Docker 清理。若数据库状态异常，按下方步骤在独立空库恢复升级前的备份。
 
-仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端及 API，使用此前不存在的绝对路径并妥善保管。
+仅用于兼容的公司版 PostgreSQL 16。先暂停定时、等待任务结束，记录端口、所有 Worker 的 ID、范围及内部密钥引用。保留旧包、环境文件、旧卷和原部署目录。每个 Worker 执行以下停止和移除命令。备份会停止前端、API 和托管 Worker，使用此前不存在的绝对路径并妥善保管。
 
 ```bash
 docker stop cmdb-company-worker-1
