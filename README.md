@@ -1,5 +1,28 @@
 # 多云 CMDB
 
+## 公司服务器首次部署 · 从 main 构建
+
+在 Linux amd64 服务器安装 Git、Docker Engine（启用 BuildKit）、Docker Compose v2.24+、Bash、OpenSSL 和 tar。部署账号须能操作 Docker。无需传输离线包，无需宿主机安装 Go、Node 或 PostgreSQL。
+
+```bash
+git clone --single-branch --branch main https://github.com/1056604657/cmdb.git
+cd cmdb
+bash company.sh init
+bash company.sh ps
+```
+
+首次 init 自动构建当前 Git 提交的前后端镜像，按摘要取得 PostgreSQL 16 和 Redis 7，核对镜像 ID，提示设置 ops 密码（12 到 72 字节），初始化空库并启动服务。公司版强制关闭 DEMO。根目录的 `docker compose up` 使用演示配置，请使用上述脚本。访问 http://127.0.0.1:9361/ 。远程电脑可执行 `ssh -L 9361:127.0.0.1:9361 用户@服务器` 后在本地浏览器打开该地址。
+
+**网络要求**　git clone 取得完整源码。首次构建还需要 Docker Hub、Go 模块代理及校验服务、npm 仓库或可用的公司镜像代理。如果网络只放行 GitHub，需先在公司配置依赖访问。若构建容器需要公司 CA，运行 init 前设置 `export CMDB_BUILD_CA=/绝对路径/ca-bundle.crt` 指向可信 CA 证书集合。Docker 拉取基础镜像的信任配置由 Docker Engine 管理。构建前请检查磁盘余量。
+
+**登录和采集**　ops 登录后在「权限管理」登记账号和地域，给 ops 授予该范围的运维角色。按下方「授权与 Worker」启动采集，凭据仅在公司主机输入。首次部署不需要提供云密钥。
+
+**版本与数据**　`git rev-parse HEAD` 是实际构建版本。脚本只使用已提交文件。先单独构建可运行 `bash company.sh build`。本机镜像清单与正式 Compose 保存在 `.local/releases/<提交号>/`，数据库环境文件保存在 `.local/env/cmdb-company.env`，请备份并保管。不要删除 .local 或数据库卷。所有命令在仓库根目录执行，备份和恢复请使用绝对路径。
+
+**后续更新**　暂停采集、等待任务完成，按「升级与回滚」停止并移除 Worker。先记下旧提交和端口，保留旧镜像，执行 `bash company.sh backup "$PWD/before.dump"`。再依次执行 `git pull --ff-only origin main`、`bash company.sh build` 和 `bash company.sh upgrade`，核对后重新创建 Worker。源码方式不执行 load。回退时先停止新 Worker 和应用，在同一仓库执行 `git switch --detach 旧提交号`，用独立项目名和端口执行下方 restore 和 upgrade，保留原库。恢复后只包含备份时的数据。
+
+---
+
 [v0.14 双云数据库、Redis 与 DNS](docs/managed-0.14.md) · [上一稳定版本 v0.15.0](https://github.com/1056604657/cmdb/tree/release/company-0150) · [验收记录](deploy/VALIDATION.md)
 [后续开发与验收计划](docs/roadmap-after-0.14.md)
 
@@ -15,11 +38,11 @@
 
 在资产台账的标签框输入 `service=api-gateway` 并回车，打开一台服务器，切换到「关系拓扑」标签。点击负载均衡节点可以切到整个入口，比较不同转发分支。
 
-## 公司版 v0.16.0 · Linux amd64
+## 可选方式 · 已有 v0.16.0 离线包
 
 应用源码固定在 `660d740139821e6a7cde854a098050ad14cc9995`，镜像清单见 images.lock。四个镜像均随包交付。部署机只需 Docker Engine、Compose v2.24+、Bash、OpenSSL、tar 和 sha256sum。无需源码、Git、Go、Node、镜像仓库或联网编译。请为 Docker 和备份预留磁盘空间。管理员须能操作 Docker。此方案用于单机内网部署，未配置高可用。
 
-## 首次安装
+## 离线包首次安装
 
 先在包和校验文件所在目录执行 `sha256sum -c cmdb-company-0.16.0.sha256`，核对外部发布的包哈希。以下命令在同一台主机按顺序执行。
 
