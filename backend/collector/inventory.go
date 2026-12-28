@@ -6,7 +6,7 @@ const vm = "compute.instance"
 
 func (r *reader) detail(s, arg string, id any, idField string) M {
 	rows := r.rows(s, M{arg: id})
-	check(len(rows) == 1 && rows[0][idField] == id)
+	check(len(rows) == 1 && field(rows[0], idField) == id)
 	return rows[0]
 }
 func (r *reader) inventory() {
@@ -43,7 +43,7 @@ func (r *reader) inventory() {
 			r.add(item("net.vpc", "VPC", "").read("vvpcs", x))
 		}
 		for _, x := range r.rows("vsubnet") {
-			r.add(item("net.subnet", "VPC", "").read("vsubnet", x))
+			r.add(item("net.subnet", "VPC", "").read("vsubnet", x, "acl_ref=NetworkAclId", "table_ref=RouteTable.RouteTableId", "ipv6=Ipv6CidrBlock", "project=ProjectName", "state=Status"))
 		}
 		for _, x := range r.rows("venil") {
 			r.attach(item("net.eni", "ENI", "").read("venil", x, "name=NetworkInterfaceName", "state=Status"))
@@ -125,10 +125,14 @@ func (r *reader) inventory() {
 			}
 		}
 	}
+	r.infrastructure()
 	if b {
 		r.blb()
+		r.classic()
 	} else {
 		r.clb()
+		r.regionalLB("va", "ALB")
+		r.regionalLB("vn", "NLB")
 	}
 }
 func (r *reader) attach(a *Asset) { r.add(a); a.link("挂载主机", vm, "", a.Fields["instance_ref"]) }
@@ -138,12 +142,21 @@ func (r *reader) blb() {
 	for _, x := range r.rows("bblb") {
 		lb := r.add(item("lb.instance", "BLB", "").read("bblb", x, "address=address"))
 		id := lb.ID()
+		lb.read("bapp", r.detail("bapp", "blbId", id, "blbId"), "public_ip=publicIp", "billing_method=billingMethod", "created_at=createTime", "vpc_name=vpcName", "subnet_name=subnetName")
+		r.bindBLB(lb)
 		p := M{"blbId": id}
 		for _, y := range r.rows("balllis", p) {
 			l := item("lb.listener", "BLB", id).read("balllis", y)
 			port, proto := l.Fields["port"], l.Fields["protocol"]
 			check(proto != nil && port != nil)
 			l.set("balllis", "native_id", "listenerList[].listenerType + listenerPort", str(proto)+"-"+str(port))
+			if strings.EqualFold(str(proto), "HTTPS") {
+				for _, d := range r.rows("blisten", M{"blbId": id, "listenerPort": port}) {
+					if str(d["listenerPort"]) == str(port) {
+						l.read("blisten", d, "certs=certIds[]", "scheduler=scheduler", "timeout=serverTimeout", "keep_session=keepSession")
+					}
+				}
+			}
 			r.add(l)
 			l.link("所属负载均衡", lb.Kind, "", id)
 			if !httpListener(proto) {
@@ -163,6 +176,13 @@ func (r *reader) blb() {
 		for _, y := range r.rows("bgroup", p) {
 			g := r.add(item("lb.group", "BLB", id).read("bgroup", y))
 			g.link("所属负载均衡", lb.Kind, "", id)
+			health := map[string]any{}
+			for _, mounted := range r.rows("bmember", M{"blbId": id, "sgId": g.ID()}) {
+				for _, pv := range children(mounted, "portList") {
+					port := obj(pv)
+					health[key(str(mounted["instanceId"]), str(port["portId"]), str(port["backendPort"]))] = port["status"]
+				}
+			}
 			for _, z := range r.rows("bmembers", M{"blbId": id, "sgId": g.ID()}) {
 				ports := array(z["portList"])
 				if len(ports) == 0 {
@@ -179,6 +199,7 @@ func (r *reader) blb() {
 						suffix = "default"
 					}
 					a := item("lb.member", "BLB", id+"/"+g.ID()).read("bmembers", z)
+					a.set("bmember", "health", "backendServerList[].portList[].status", health[key(str(z["instanceId"]), str(port["portId"]), str(port["backendPort"]))])
 					check(str(z["instanceId"]) != "")
 					a.set("bmembers", "native_id", "backendServerList[].instanceId + portList[].portId", str(z["instanceId"])+"-"+suffix)
 					r.add(a)
@@ -198,12 +219,15 @@ func (r *reader) blb() {
 }
 func (r *reader) clb() {
 	for _, x := range r.rows("vclb") {
-		r.add(item("lb.instance", "CLB", "").read("vclb", x, "address=EipAddress", "private_ip=EniAddress", "subnet_ref=SubnetId"))
+		lb := r.add(item("lb.instance", "CLB", "").read("vclb", x, "address=EipAddress", "private_ip=EniAddress", "subnet_ref=SubnetId"))
+		lb.read("vclbattr", r.detail("vclbattr", "LoadBalancerId", lb.ID(), "LoadBalancerId"), "zone=MasterZoneId", "slave_zone=SlaveZoneId", "access_log=AccessLog.Enabled", "bypass_sg=BypassSecurityGroupEnabled", "project=ProjectName", "bandwidth=Eip.Bandwidth")
 	}
 	for _, x := range r.rows("vclis") {
 		l := r.add(item("lb.listener", "CLB", "").read("vclis", x, "name=ListenerName", "state=Status", "group_ref=ServerGroupId", "lb_ref=LoadBalancerId"))
+		l.read("vclistener", r.detail("vclistener", "ListenerId", l.ID(), "ListenerId"), "cert_ref=CertificateId", "check_enabled=HealthCheck.Enabled", "check_port=HealthCheck.Port", "acl_ids=AclIds[]", "waf=WafProtectionEnabled", "group_ref=ServerGroupId")
+		r.health("vc", l)
 		l.link("所属负载均衡", "lb.instance", "", x["LoadBalancerId"])
-		l.link("默认服务器组", "lb.group", "", x["ServerGroupId"])
+		l.link("默认服务器组", "lb.group", "", l.Fields["group_ref"])
 		if !httpListener(x["Protocol"]) {
 			continue
 		}

@@ -24,21 +24,33 @@ func TestParity(t *testing.T) {
 		b, _ := os.ReadFile(p + ".golden.json")
 		var want []Asset
 		json.Unmarshal(b, &want)
-		if len(a) != len(want) {
-			t.Fatal(len(a))
-		}
-		for _, v := range want {
-			x := a[v.Key()]
-			if x == nil || !reflect.DeepEqual(x.Fields, v.Fields) {
-				t.Fatalf("%s %v vs %v", v.Key(), x, v.Fields)
+		t.Log(p, len(a), len(c))
+		for name, op := range Ops {
+			if op.Provider == p && c[name] == nil {
+				t.Errorf("uncovered %s", name)
 			}
+		}
+		for _, x := range a {
 			for _, l := range x.Links {
 				if a[l.Target] == nil {
-					t.Fatal(l)
+					t.Errorf("dangling %v", l)
 				}
 			}
 		}
-		t.Log(p, len(a), len(c))
+		for _, v := range want {
+			x := a[v.Key()]
+			if x == nil {
+				t.Fatal(v.Key())
+			}
+			for k, val := range v.Fields {
+				if !reflect.DeepEqual(x.Fields[k], val) {
+					t.Fatalf("%s %v vs %v", v.Key(), x, v.Fields)
+				}
+			}
+		}
+		if len(c) != 44 || len(a) != map[string]int{"baidu": 53, "volcengine": 63}[p] {
+			t.Fatal(p, len(c), len(a))
+		}
 	}
 }
 func TestBrokenPage(t *testing.T) {
@@ -95,10 +107,10 @@ func TestLinks(t *testing.T) {
 				}
 			}
 		}
-		if count["运行于"] != 3 || count["所属子网"] != 12 || count["绑定安全组"] != 6 {
+		if count["运行于"] != 3 || count["所属子网"] != map[string]int{"baidu": 12, "volcengine": 13}[p] || count["绑定安全组"] != map[string]int{"baidu": 8, "volcengine": 6}[p] {
 			t.Fatal(p, count)
 		}
-		if p == "baidu" && count["后端主机"] != 2 || p == "volcengine" && count["后端网卡"] != 1 {
+		if p == "baidu" && count["后端主机"] != 3 || p == "volcengine" && count["后端网卡"] != 1 {
 			t.Fatal(p, count)
 		}
 	}

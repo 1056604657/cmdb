@@ -85,11 +85,22 @@ func TestPlatform(t *testing.T) {
 		me := get("me/permissions")
 		me["admin"] = false
 		me["name"] = "demo"
-		rows := get("resources?limit=100")["items"].([]any)
+		var rows []any
+		for page := 1; ; page++ {
+			batch := get(fmt.Sprintf("resources?limit=100&page=%d", page))["items"].([]any)
+			rows = append(rows, batch...)
+			if len(batch) < 100 {
+				break
+			}
+		}
 		snap := M{"me/permissions": me, "runs": get("runs"), "rows": rows}
+		for _, id := range []string{"1", "2"} {
+			path := "scopes/" + id + "/atlas"
+			snap[path] = get(path)
+		}
 		for _, x := range rows {
 			root := "resources/" + txt(x.(M)["id"])
-			for _, suffix := range []string{"", "/relations", "/changes", "/impact"} {
+			for _, suffix := range []string{"", "/relations", "/changes", "/impact", "/assignment"} {
 				snap[root+suffix] = get(root + suffix)
 			}
 		}
@@ -127,7 +138,7 @@ func TestPlatform(t *testing.T) {
 				}
 			}
 		}
-		if counts["DNAT 候选"] != 1 || counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
+		if counts["SNAT 候选"] != 1 || counts["主机配置"] < 1 || counts["后端健康"] < 1 || counts["DNAT 候选"] != 1 || counts["负载转发"] != 2 || counts["容器归属"] != 1 || counts["安全策略"] != 2 || counts["网络归属"] != 2 || counts["存储依赖"] != 1 {
 			t.Fatal(counts)
 		}
 	}
@@ -142,6 +153,21 @@ func TestPlatform(t *testing.T) {
 	call("POST", "scopes/1/sync", token, nil, 404)
 	call("PUT", "scopes/1/schedule", token, M{"minutes": 30, "revision": 0}, 404)
 	call("GET", other, token, nil, 404)
+	call("GET", "scopes/2/atlas", token, nil, 404)
+	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
+		t.Fatal("coverage leak")
+	}
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 44 {
+		t.Fatal("coverage missing")
+	}
+	assignment := own + "/assignment"
+	change := M{"service": "test-app", "team": "qa", "version": 0}
+	call("PUT", assignment, token, change, 404)
+	call("PUT", assignment, admin, change, 200)
+	call("PUT", assignment, admin, change, 409)
+	if len(call("GET", "resources?q=test-app", admin, nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("ownership search")
+	}
 	call("GET", other+"/relations", token, nil, 404)
 	call("GET", other+"/impact", token, nil, 404)
 	deps := call("GET", own+"/impact", token, nil, 200)["items"].([]any)
@@ -188,7 +214,10 @@ func TestPlatform(t *testing.T) {
 	must(err)
 	var n int64
 	must(db.Model(&Resource{}).Count(&n).Error)
-	if n != 85 {
+	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
+		t.Fatal("lost ownership")
+	}
+	if n != 116 {
 		t.Fatal(n)
 	}
 	schedule := "scopes/1/schedule"
@@ -237,6 +266,37 @@ func TestPlatform(t *testing.T) {
 	must(e)
 	if revoked.Status != "cancelled" {
 		t.Fatal("revoked user executed queued work")
+	}
+	if os.Getenv("CMDB_SCALE_TEST") == "1" {
+		must(db.Exec(`INSERT INTO resources (id,scope,key,kind,native,name,product,missing,batch,fields)
+			SELECT 'load-'||i, 1+i%2,'load-'||i,'compute.instance','load-'||i,'load-'||i,
+				CASE WHEN i%2=0 THEN 'BCC' ELSE 'ECS' END,0,1,
+				jsonb_build_object('native_id','load-'||i,'tags',jsonb_build_object('service','load-test'))
+			FROM generate_series(1,10000) i`).Error)
+		seen := map[string]bool{}
+		for cursor := ""; ; {
+			page := call("GET", "scopes/1/atlas?after="+cursor, admin, nil, 200)
+			rows := page["nodes"].([]any)
+			if len(rows) > 500 {
+				t.Fatal("oversize atlas page")
+			}
+			for _, row := range rows {
+				id := row.(M)["id"].(string)
+				if seen[id] || id <= cursor {
+					t.Fatal("invalid atlas cursor")
+				}
+				seen[id] = true
+			}
+			cursor, _ = page["after"].(string)
+			if cursor == "" {
+				break
+			}
+		}
+		for i := 1; i <= 10000; i++ {
+			if seen[fmt.Sprintf("load-%d", i)] != (i%2 == 0) {
+				t.Fatal("missing or out-of-scope atlas entry")
+			}
+		}
 	}
 	tokens := make([]string, 50)
 	for i := range tokens {
@@ -300,6 +360,7 @@ func TestPlatform(t *testing.T) {
 	p.Roles["观察者"] = []string{"asset.read"}
 	call("PUT", "iam/policy", admin, p, 204)
 	call("GET", own, tokens[0], nil, 200)
+	call("GET", "scopes/1/atlas", tokens[0], nil, 404)
 	call("GET", own+"/impact", tokens[0], nil, 404)
 	// Add a cycle plus more dependents than the bounded result can hold.
 	var rootAsset Resource

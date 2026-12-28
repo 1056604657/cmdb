@@ -1,4 +1,16 @@
 {
+  "bacl": {
+    "array": true,
+    "fields": {},
+    "label": "查询ACL规则",
+    "operation": "GET /v1/acl/rule",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "aclRules",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/fjwvyu6hr",
+    "version": "v1"
+  },
   "balllis": {
     "array": true,
     "fields": {
@@ -14,6 +26,18 @@
     "root": "listenerList",
     "service": "BLB",
     "url": "https://cloud.baidu.com/doc/BLB/s/vmrlvote6",
+    "version": "v1"
+  },
+  "bapp": {
+    "array": false,
+    "fields": {},
+    "label": "查询实例详情",
+    "operation": "GET /v1/appblb/{blbId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Qmrlvorq1",
     "version": "v1"
   },
   "bblb": {
@@ -35,6 +59,18 @@
     "url": "https://cloud.baidu.com/doc/BLB/s/cmrlvorlq",
     "version": "v1"
   },
+  "bblbeg": {
+    "array": true,
+    "fields": {},
+    "label": "查询企业安全组",
+    "operation": "GET /v1/blb/{blbId}/enterprise/securitygroup",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "enterpriseSecurityGroups",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Amv6dzt4b",
+    "version": "v1"
+  },
   "bccecluster": {
     "array": true,
     "fields": {
@@ -53,6 +89,42 @@
     "root": "clusterPage.clusterList",
     "service": "CCE",
     "url": "https://cloud.baidu.com/doc/CCE/s/pkgajvx7b",
+    "version": "v2"
+  },
+  "bccegroup": {
+    "array": true,
+    "fields": {},
+    "label": "节点池成员",
+    "operation": "GET /v2/cluster/{clusterID}/instancegroup/{instanceGroupID}/instances",
+    "paging": "pageNo/pageSize",
+    "provider": "baidu",
+    "root": "page.list",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/fkgajuzkj",
+    "version": "v2"
+  },
+  "bcceinfo": {
+    "array": false,
+    "fields": {},
+    "label": "集群详情",
+    "operation": "GET /v2/cluster/{clusterID}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "cluster",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/pkgajvx7b",
+    "version": "v2"
+  },
+  "bccenode": {
+    "array": false,
+    "fields": {},
+    "label": "集群节点详情",
+    "operation": "GET /v2/cluster/{clusterID}/instance/{instanceID}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "instance",
+    "service": "CCE",
+    "url": "https://cloud.baidu.com/doc/CCE/s/1kgajrjwl",
     "version": "v2"
   },
   "bccenodes": {
@@ -97,6 +169,66 @@
     "service": "CCE",
     "url": "https://cloud.baidu.com/doc/CCE/s/fkgajuzkj",
     "version": "v2"
+  },
+  "bchealth": {
+    "array": true,
+    "fields": {},
+    "label": "查询后端服务器健康状态",
+    "operation": "GET /v1/blb/{blbId}/backendserver?listenerPort={listenerPort}",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "backendServerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Umrlvoqzu",
+    "version": "v1"
+  },
+  "bclassic": {
+    "array": true,
+    "fields": {},
+    "label": "查询实例",
+    "operation": "GET /v1/blb",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "blbList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/ems4kr7n6",
+    "version": "v1"
+  },
+  "bclassicdetail": {
+    "array": false,
+    "fields": {},
+    "label": "查询实例详情",
+    "operation": "GET /v1/blb/{blbId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Ums4kr7ii",
+    "version": "v1"
+  },
+  "bclassiclis": {
+    "array": true,
+    "fields": {},
+    "label": "查询所有监听",
+    "operation": "GET /v1/blb/{blbId}/listener",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "listenerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Fmrlvoq0q",
+    "version": "v1"
+  },
+  "bclassicrs": {
+    "array": true,
+    "fields": {},
+    "label": "查询后端服务器列表",
+    "operation": "GET /v1/blb/{blbId}/backendserver",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "backendServerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/hmrlvor46",
+    "version": "v1"
   },
   "bdetail": {
     "array": false,
@@ -167,6 +299,18 @@
     "url": "https://cloud.baidu.com/doc/VPC/s/Hki4cf6bf",
     "version": "v1"
   },
+  "beg": {
+    "array": true,
+    "fields": {},
+    "label": "查询企业安全组列表",
+    "operation": "GET /v1/enterprise/security",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "enterpriseSecurityGroups",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Cl5jbuluf",
+    "version": "v1"
+  },
   "beip": {
     "array": true,
     "fields": {
@@ -185,6 +329,18 @@
     "service": "EIP",
     "url": "https://cloud.baidu.com/doc/EIP/s/Pjwvz30qy",
     "version": "v1"
+  },
+  "beni": {
+    "array": true,
+    "fields": {},
+    "label": "获取实例网卡信息",
+    "operation": "GET /v2/eni/{instanceId}",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "enis",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/Glftbscbp",
+    "version": "v2"
   },
   "benid": {
     "array": false,
@@ -238,6 +394,18 @@
     "url": "https://cloud.baidu.com/doc/BLB/s/Vmrlvouw1",
     "version": "v1"
   },
+  "bimg": {
+    "array": true,
+    "fields": {},
+    "label": "查询镜像列表",
+    "operation": "GET /v2/image",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "images",
+    "service": "BCC",
+    "url": "https://cloud.baidu.com/doc/BCC/s/Ajwvynu5r",
+    "version": "v2"
+  },
   "bip": {
     "array": true,
     "fields": {
@@ -269,6 +437,18 @@
     "url": "https://cloud.baidu.com/doc/BLB/s/imrlvowgt",
     "version": "v1"
   },
+  "blbsg": {
+    "array": true,
+    "fields": {},
+    "label": "查询普通安全组",
+    "operation": "GET /v1/blb/{blbId}/securitygroup",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "blbSecurityGroups",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/5mv6dzsyp",
+    "version": "v1"
+  },
   "blist": {
     "array": true,
     "fields": {
@@ -284,6 +464,30 @@
     "service": "BCC",
     "url": "https://cloud.baidu.com/doc/BCC/s/Xjwvyodmx",
     "version": "v2"
+  },
+  "blisten": {
+    "array": true,
+    "fields": {},
+    "label": "查询HTTPS监听器",
+    "operation": "GET /v1/appblb/{blbId}/HTTPSlistener",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "listenerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/0mrlvot9t",
+    "version": "v1"
+  },
+  "bmember": {
+    "array": true,
+    "fields": {},
+    "label": "查询已添加的所有服务器",
+    "operation": "GET /v1/appblb/{blbId}/blbrsmount",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "backendServerList",
+    "service": "BLB",
+    "url": "https://cloud.baidu.com/doc/BLB/s/Cmrlvovm4",
+    "version": "v1"
   },
   "bmembers": {
     "array": true,
@@ -332,6 +536,30 @@
     "root": "policyList",
     "service": "BLB",
     "url": "https://cloud.baidu.com/doc/BLB/s/Umrlvoucx",
+    "version": "v1"
+  },
+  "broute": {
+    "array": true,
+    "fields": {},
+    "label": "查询路由规则",
+    "operation": "GET /v1/route/rule",
+    "paging": "marker/maxKeys",
+    "provider": "baidu",
+    "root": "routeRules",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/Dl6xal44j",
+    "version": "v1"
+  },
+  "brtable": {
+    "array": false,
+    "fields": {},
+    "label": "查询路由表",
+    "operation": "GET /v1/route",
+    "paging": "single",
+    "provider": "baidu",
+    "root": "",
+    "service": "VPC",
+    "url": "https://cloud.baidu.com/doc/VPC/s/jjwvyuh0v",
     "version": "v1"
   },
   "bsg": {
@@ -474,6 +702,126 @@
     "url": "https://cloud.baidu.com/doc/VPC/s/wjwvyub23",
     "version": "v1"
   },
+  "vacl": {
+    "array": false,
+    "fields": {},
+    "label": "查看网络ACL详情",
+    "operation": "DescribeNetworkAclAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result.NetworkAclAttribute",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-acl-attributes-querying-network-ac-ldetails?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vagroups": {
+    "array": true,
+    "fields": {},
+    "label": "查询服务器组列表",
+    "operation": "DescribeServerGroups",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.ServerGroups",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-groups?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vahealth": {
+    "array": true,
+    "fields": {},
+    "label": "查询指定监听器关联后端服务器的健康检查信息",
+    "operation": "DescribeListenerHealth",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result.Listeners",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listener-health?lang=zh",
+    "version": "2020-04-01"
+  },
+  "valb": {
+    "array": true,
+    "fields": {},
+    "label": "查询 ALB 实例列表",
+    "operation": "DescribeLoadBalancers",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.LoadBalancers",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-load-balancers?lang=zh",
+    "version": "2020-04-01"
+  },
+  "valbattr": {
+    "array": false,
+    "fields": {},
+    "label": "查询 ALB 实例的详细信息",
+    "operation": "DescribeLoadBalancerAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-load-balancer-attributes?lang=zh",
+    "version": "2020-04-01"
+  },
+  "valis": {
+    "array": true,
+    "fields": {},
+    "label": "查询监听器列表",
+    "operation": "DescribeListeners",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Listeners",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listeners-queryingalistenerlist-1?lang=zh",
+    "version": "2020-04-01"
+  },
+  "valistener": {
+    "array": false,
+    "fields": {},
+    "label": "查询指定监听器的详细信息",
+    "operation": "DescribeListenerAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listener-attributes-queryingthedetailsofspecifiedlistener?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vamembers": {
+    "array": true,
+    "fields": {},
+    "label": "查询服务器组的后端服务器信息",
+    "operation": "DescribeServerGroupBackendServers",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Servers",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-group-backend-servers?lang=zh",
+    "version": "2020-04-01"
+  },
+  "varules": {
+    "array": true,
+    "fields": {},
+    "label": "获取指定监听器转发规则列表",
+    "operation": "DescribeRules",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result.Rules",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-rules-getting-a-forwarding-rule-list-of-the-specified-listener?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vasgp": {
+    "array": false,
+    "fields": {},
+    "label": "查询服务器组的详细信息",
+    "operation": "DescribeServerGroupAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "alb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-group-attributes?lang=zh",
+    "version": "2020-04-01"
+  },
   "vcgroups": {
     "array": true,
     "fields": {
@@ -489,6 +837,18 @@
     "root": "Result.ServerGroups",
     "service": "clb",
     "url": "https://docs.volcengine.com/docs/load-balancer/describe-server-groups-queryingaservergrouplist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vchealth": {
+    "array": true,
+    "fields": {},
+    "label": "查询监听器后端服务器健康检查信息",
+    "operation": "DescribeListenerHealth",
+    "paging": "PageNumber/PageSize",
+    "provider": "volcengine",
+    "root": "Result.Results",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listener-health-queryingthebackend-server-health-check-information?lang=zh",
     "version": "2020-04-01"
   },
   "vclb": {
@@ -510,6 +870,18 @@
     "url": "https://docs.volcengine.com/docs/load-balancer/describe-load-balancers-queryinga-cl-blist?lang=zh",
     "version": "2020-04-01"
   },
+  "vclbattr": {
+    "array": false,
+    "fields": {},
+    "label": "查询负载均衡详细信息",
+    "operation": "DescribeLoadBalancerAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-load-balancer-attributes-queryingthe-cl-bdetails?lang=zh",
+    "version": "2020-04-01"
+  },
   "vclis": {
     "array": true,
     "fields": {
@@ -526,6 +898,18 @@
     "root": "Result.Listeners",
     "service": "clb",
     "url": "https://docs.volcengine.com/docs/load-balancer/describe-listeners-queryingalistenerlist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vclistener": {
+    "array": false,
+    "fields": {},
+    "label": "查看监听器详细信息",
+    "operation": "DescribeListenerAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-listener-attributes-queryingthedetailsofalistener?lang=zh",
     "version": "2020-04-01"
   },
   "vcluster": {
@@ -651,6 +1035,18 @@
     "url": "https://docs.volcengine.com/docs/elastic-ip-address/describe-eip-addresses-querying-eip-s?lang=zh",
     "version": "2020-04-01"
   },
+  "veni": {
+    "array": false,
+    "fields": {},
+    "label": "查看网卡详细信息",
+    "operation": "DescribeNetworkInterfaceAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-interface-attributes-queryingthedetailsofthenetworkinterface?lang=zh",
+    "version": "2020-04-01"
+  },
   "venil": {
     "array": true,
     "fields": {
@@ -672,6 +1068,18 @@
     "root": "Result.NetworkInterfaceSets",
     "service": "vpc",
     "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-network-interfaces-queryinganetworkinterfacelist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vimg": {
+    "array": true,
+    "fields": {},
+    "label": "查询镜像列表",
+    "operation": "DescribeImages",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Images",
+    "service": "ecs",
+    "url": "https://docs.volcengine.com/docs/ecs/describeimages-queriesimages?lang=zh",
     "version": "2020-04-01"
   },
   "vlist": {
@@ -719,6 +1127,66 @@
     "url": "https://docs.volcengine.com/docs/nat-gateway/describe-nat-gate-ways-querying-natgateways?lang=zh",
     "version": "2020-04-01"
   },
+  "vngroups": {
+    "array": true,
+    "fields": {},
+    "label": "查询服务器组列表",
+    "operation": "DescribeNLBServerGroups",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.ServerGroups",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-server-groups-queryingthequalifiedservergroups?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnhealth": {
+    "array": true,
+    "fields": {},
+    "label": "查看后端服务器的健康状态",
+    "operation": "DescribeNLBListenerHealth",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Results",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-listener-health-viewing-the-back-end-server-health-status?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnlb": {
+    "array": true,
+    "fields": {},
+    "label": "查询满足指定条件的NLB实例",
+    "operation": "DescribeNetworkLoadBalancers",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.LoadBalancers",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-network-load-balancers-queryingaqualified-nl-binstance?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnlis": {
+    "array": true,
+    "fields": {},
+    "label": "查询满足指定条件的监听器",
+    "operation": "DescribeNLBListeners",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.Listeners",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-listeners-queryingthequalifiedlisteners?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vnlistener": {
+    "array": false,
+    "fields": {},
+    "label": "查看监听器的详情",
+    "operation": "DescribeNLBListenerAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-listener-attributes-viewing-the-listener-details?lang=zh",
+    "version": "2020-04-01"
+  },
   "vnode": {
     "array": true,
     "fields": {
@@ -741,6 +1209,18 @@
     "url": "https://docs.volcengine.com/docs/vke/listnodes?lang=zh",
     "version": "2022-05-12"
   },
+  "vnsgp": {
+    "array": false,
+    "fields": {},
+    "label": "查看服务器组详情",
+    "operation": "DescribeNLBServerGroupAttributes",
+    "paging": "single",
+    "provider": "volcengine",
+    "root": "Result",
+    "service": "clb",
+    "url": "https://docs.volcengine.com/docs/load-balancer/describe-nlb-server-group-attributes-viewing-the-server-group-details?lang=zh",
+    "version": "2020-04-01"
+  },
   "vpool": {
     "array": true,
     "fields": {
@@ -761,6 +1241,30 @@
     "service": "vke",
     "url": "https://docs.volcengine.com/docs/vke/listnodepools?lang=zh",
     "version": "2022-05-12"
+  },
+  "vroutes": {
+    "array": true,
+    "fields": {},
+    "label": "查询路由条目列表",
+    "operation": "DescribeRouteEntryList",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.RouteEntries",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-route-entry-list-queryingarouteentrylist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vrtable": {
+    "array": true,
+    "fields": {},
+    "label": "查询路由表列表",
+    "operation": "DescribeRouteTableList",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.RouterTableList",
+    "service": "vpc",
+    "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-route-table-list-queryingaroutetablelist?lang=zh",
+    "version": "2020-04-01"
   },
   "vsg": {
     "array": false,
@@ -858,6 +1362,18 @@
     "root": "Result.Subnets",
     "service": "vpc",
     "url": "https://docs.volcengine.com/docs/virtual-private-cloud/describe-subnets-queryingasubnetlist?lang=zh",
+    "version": "2020-04-01"
+  },
+  "vtypes": {
+    "array": true,
+    "fields": {},
+    "label": "查询实例规格列表",
+    "operation": "DescribeInstanceTypes",
+    "paging": "NextToken/MaxResults",
+    "provider": "volcengine",
+    "root": "Result.InstanceTypes",
+    "service": "ecs",
+    "url": "https://docs.volcengine.com/docs/ecs/describeinstancetypes-queriesthelistofinstancetypes?lang=zh",
     "version": "2020-04-01"
   },
   "vvpcs": {

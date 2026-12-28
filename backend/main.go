@@ -48,6 +48,9 @@ func routes() *gin.Engine {
 		c.JSON(200, M{"name": u.Name, "admin": u.Admin, "scopes": scopes, "permissions": u.Perm})
 	})
 	v.GET("/resources", list)
+	v.GET("/scopes/:id/atlas", atlas)
+	v.GET("/resources/:id/assignment", assignment)
+	v.PUT("/resources/:id/assignment", assignment)
 	v.GET("/resources/:id/impact", impact)
 	v.GET("/schedules", plans)
 	v.PUT("/scopes/:id/schedule", syncRequest)
@@ -100,7 +103,7 @@ func list(c *gin.Context) {
 		q = q.Where("scope=?", scope)
 	}
 	if t := strings.TrimSpace(c.Query("q")); t != "" {
-		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || fields::text),lower(?))>0", t)
+		q = q.Where("strpos(lower(id || ' ' || native || ' ' || name || ' ' || product || ' ' || fields::text),lower(?))>0 OR id IN (SELECT resource FROM assignments WHERE strpos(lower(service || ' ' || team || ' ' || owner),lower(?))>0)", t, t)
 	}
 	if k, v, ok := strings.Cut(c.Query("tag"), "="); ok && k != "" {
 		q = q.Where("missing=0 AND jsonb_extract_path_text(fields,'tags',?)=?", k, v)

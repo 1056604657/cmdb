@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.8.0
+  version: 0.9.0
 servers:
 - url: /api/v1
 security:
@@ -243,6 +243,74 @@ paths:
         name: offset
         schema:
           type: integer
+  /scopes/{id}/atlas:
+    get:
+      summary: 账号地域全景，需 asset.read 和 relation.read
+      description: 每页最多 500 个节点。按 after 继续，缺省表示结束。跨页 batch 变化时丢弃旧页重新读取。refs 的目标可能在其他页。
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: query, name: after, schema: {type: string}}
+      responses:
+        '200':
+          description: 仅 coverage.read 可见 issues 和首页采集统计，文档链接还需 asset.evidence.read
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scope: {type: integer}
+                  batch: {type: integer}
+                  after: {type: string}
+                  nodes:
+                    type: array
+                    maxItems: 500
+                    items: {$ref: '#/components/schemas/AtlasNode'}
+                  coverage:
+                    type: object
+                    properties:
+                      last: {type: integer}
+                      status: {type: string}
+                      error: {type: string}
+                      operations:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: string}
+                            label: {type: string}
+                            operation: {type: string}
+                            product: {type: string}
+                            stats: {type: object, nullable: true}
+                            url: {type: string}
+        '404': {description: 范围不存在或不可见}
+  /resources/{id}/assignment:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string}}
+    get:
+      summary: 查看业务归属，需 asset.read
+      responses:
+        '200':
+          description: 尚未编辑时 version 为 0
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+        '404': {description: 资产不存在或不可见}
+    put:
+      summary: 全量替换业务归属，需 asset.read 和 asset.owner.write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Assignment'}
+      responses:
+        '200':
+          description: 保存后的归属和新版本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+        '400': {description: 必须传入版本，每个文本字段最多 200 字节}
+        '404': {description: 资产不存在或无权修改}
+        '409': {description: 版本冲突或资产已从清单消失}
   /resources/{id}/impact:
     get:
       summary: 反查直接与间接配置引用，需要 asset.read 及 relation.read
@@ -667,6 +735,35 @@ components:
       type: http
       scheme: bearer
   schemas:
+    Assignment:
+      type: object
+      required: [version]
+      properties:
+        resource: {type: string, readOnly: true}
+        service: {type: string}
+        team: {type: string}
+        owner: {type: string}
+        version: {type: integer, minimum: 0}
+        actor: {type: string, readOnly: true}
+    AtlasNode:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {type: string}
+        native_id: {type: string}
+        product: {type: string}
+        missing: {type: integer}
+        tags: {type: object, nullable: true}
+        address: {nullable: true}
+        cidr: {nullable: true}
+        state: {nullable: true}
+        refs:
+          type: object
+          nullable: true
+          additionalProperties: {type: array, items: {type: string}}
+        assignment: {$ref: '#/components/schemas/Assignment'}
+        issues: {type: array, items: {type: string}}
     Plan:
       type: object
       properties:

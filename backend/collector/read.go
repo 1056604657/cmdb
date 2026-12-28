@@ -75,9 +75,11 @@ type reader struct {
 }
 type invalid string
 
+func (e invalid) Error() string { return string(e) }
+
 func check(ok bool) {
 	if !ok {
-		panic(invalid("invalid or incomplete response"))
+		panic(invalid("响应字段、关联标识或分页不完整"))
 	}
 }
 func Collect(provider string, fetch Fetch) (assets map[string]*Asset, counts map[string]M, err error) {
@@ -156,7 +158,10 @@ func (r *reader) rows(s string, args ...M) []M {
 		}
 		d, e := r.fetch(s, maps.Clone(p))
 		if e != nil {
-			panic(invalid("read failed"))
+			if reason, ok := e.(invalid); ok {
+				panic(reason)
+			}
+			panic(invalid("请求失败，检查权限或网络"))
 		}
 		check(field(d, "ResponseMetadata.Error") == nil)
 		data := field(d, op.Root)
@@ -266,7 +271,7 @@ func (a *Asset) read(s string, row M, extras ...string) *Asset {
 			prefix += "rules[]."
 		}
 	}
-	if s == "vcsgp" {
+	if s == "vcsgp" || s == "vnsgp" {
 		prefix += "Servers[]."
 	}
 	// Only normalize a tag collection returned on this resource itself.

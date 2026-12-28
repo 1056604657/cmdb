@@ -56,10 +56,10 @@ const indirect = computed(
   () => impact.value?.items.filter((i) => i.depth > 1) || [],
 );
 const candidates = computed(
-  () => focus.value?.paths?.filter((p) => p.title === "DNAT 候选") || [],
+  () => focus.value?.paths?.filter((p) => p.title.endsWith("NAT 候选")) || [],
 );
 const contexts = computed(
-  () => focus.value?.paths?.filter((p) => p.title !== "DNAT 候选") || [],
+  () => focus.value?.paths?.filter((p) => !p.title.endsWith("NAT 候选")) || [],
 );
 const shown = computed(() =>
   links.value.filter((l) =>
@@ -440,12 +440,12 @@ defineExpose({ preview, close });
             <div
               class="chain"
               v-for="p in [...contexts, ...candidates]"
-              :class="{ candidate: p.title === 'DNAT 候选' }"
+              :class="{ candidate: p.title.endsWith('NAT 候选') }"
             >
               <small
                 >{{ p.title
                 }}{{
-                  p.title === "DNAT 候选" ? " · 仅地址匹配，待核实" : ""
+                  p.title.endsWith("NAT 候选") ? " · 仅地址匹配，待核实" : ""
                 }}</small
               >
               <template v-for="step in p.steps"

@@ -1,4 +1,19 @@
 {
+  "bacl": {
+    "aclRules": [
+      {
+        "action": "allow",
+        "destinationPort": "443",
+        "direction": "ingress",
+        "id": "acl-rule-in",
+        "position": 10,
+        "protocol": "TCP",
+        "sourceIpAddress": "10.20.0.0/16",
+        "subnetId": "subnet-app"
+      }
+    ],
+    "isTruncated": false
+  },
   "balllis": {
     "isTruncated": false,
     "listenerList": [
@@ -7,6 +22,11 @@
         "listenerType": "HTTPS"
       }
     ]
+  },
+  "bapp": {
+    "billingMethod": "Postpaid",
+    "blbId": "lb-web",
+    "publicIp": "192.0.2.20"
   },
   "bblb": {
     "blbList": [
@@ -19,6 +39,13 @@
       }
     ],
     "isTruncated": false
+  },
+  "bblbeg": {
+    "enterpriseSecurityGroups": [
+      {
+        "enterpriseSecurityGroupId": "esg-1"
+      }
+    ]
   },
   "bccecluster": {
     "clusterPage": {
@@ -38,6 +65,129 @@
       "pageNo": 1,
       "pageSize": 50,
       "totalCount": 1
+    }
+  },
+  "bccegroup": {
+    "page": {
+      "list": [
+        {
+          "spec": {
+            "cceInstanceID": "node-1",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-1",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-01"
+            }
+          }
+        },
+        {
+          "spec": {
+            "cceInstanceID": "node-2",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-2",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-02"
+            }
+          }
+        },
+        {
+          "spec": {
+            "cceInstanceID": "node-3",
+            "clusterID": "cluster-1",
+            "clusterRole": "worker",
+            "instanceGroupID": "pool-1",
+            "instanceName": "web-node-3",
+            "machineType": "BCC"
+          },
+          "status": {
+            "instancePhase": "Running",
+            "machine": {
+              "instanceID": "i-demo-03"
+            }
+          }
+        }
+      ],
+      "pageNo": 1,
+      "pageSize": 50,
+      "totalCount": 3
+    }
+  },
+  "bcceinfo": {
+    "cluster": {
+      "spec": {
+        "clusterID": "cluster-1",
+        "containerNetworkConfig": {
+          "clusterIPServiceCIDR": "172.23.0.0/16",
+          "clusterPodCIDR": "172.22.0.0/16",
+          "mode": "VPC"
+        }
+      }
+    }
+  },
+  "bccenode/node-1": {
+    "instance": {
+      "spec": {
+        "cceInstanceID": "node-1",
+        "clusterID": "cluster-1",
+        "clusterRole": "worker",
+        "instanceGroupID": "pool-1",
+        "instanceName": "web-node-1",
+        "machineType": "BCC"
+      },
+      "status": {
+        "instancePhase": "Running",
+        "machine": {
+          "instanceID": "i-demo-01"
+        }
+      }
+    }
+  },
+  "bccenode/node-2": {
+    "instance": {
+      "spec": {
+        "cceInstanceID": "node-2",
+        "clusterID": "cluster-1",
+        "clusterRole": "worker",
+        "instanceGroupID": "pool-1",
+        "instanceName": "web-node-2",
+        "machineType": "BCC"
+      },
+      "status": {
+        "instancePhase": "Running",
+        "machine": {
+          "instanceID": "i-demo-02"
+        }
+      }
+    }
+  },
+  "bccenode/node-3": {
+    "instance": {
+      "spec": {
+        "cceInstanceID": "node-3",
+        "clusterID": "cluster-1",
+        "clusterRole": "worker",
+        "instanceGroupID": "pool-1",
+        "instanceName": "web-node-3",
+        "machineType": "BCC"
+      },
+      "status": {
+        "instancePhase": "Running",
+        "machine": {
+          "instanceID": "i-demo-03"
+        }
+      }
     }
   },
   "bccenodes": {
@@ -114,6 +264,50 @@
       "totalCount": 1
     }
   },
+  "bchealth": {
+    "backendServerList": [
+      {
+        "backendPort": 8080,
+        "instanceId": "i-demo-03",
+        "status": "healthy"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bclassic": {
+    "blbList": [
+      {
+        "address": "10.20.1.50",
+        "blbId": "lb-classic",
+        "name": "internal-blb",
+        "status": "Available"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bclassicdetail": {
+    "blbId": "lb-classic",
+    "paymentTiming": "Postpaid"
+  },
+  "bclassiclis": {
+    "isTruncated": false,
+    "listenerList": [
+      {
+        "backendPort": 8080,
+        "listenerPort": 8080,
+        "listenerType": "TCP"
+      }
+    ]
+  },
+  "bclassicrs": {
+    "backendServerList": [
+      {
+        "instanceId": "i-demo-03",
+        "weight": 100
+      }
+    ],
+    "isTruncated": false
+  },
   "bdetail/i-demo-01": {
     "instance": {
       "cpuCount": 8,
@@ -121,6 +315,7 @@
       "deletionProtection": false,
       "hostname": "bj-api-gateway-01",
       "id": "i-demo-01",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.11",
       "memoryCapacityInGB": 32,
       "name": "bj-api-gateway-01",
@@ -159,6 +354,7 @@
       "deletionProtection": false,
       "hostname": "bj-order-service-02",
       "id": "i-demo-02",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.12",
       "memoryCapacityInGB": 16,
       "name": "bj-order-service-02",
@@ -197,6 +393,7 @@
       "deletionProtection": false,
       "hostname": "bj-worker-node-03",
       "id": "i-demo-03",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.13",
       "memoryCapacityInGB": 32,
       "name": "bj-worker-node-03",
@@ -235,6 +432,7 @@
       "deletionProtection": false,
       "hostname": "bj-analytics-04",
       "id": "i-demo-04",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.14",
       "memoryCapacityInGB": 64,
       "name": "bj-analytics-04",
@@ -273,6 +471,7 @@
       "deletionProtection": false,
       "hostname": "bj-job-runner-05",
       "id": "i-demo-05",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.15",
       "memoryCapacityInGB": 16,
       "name": "bj-job-runner-05",
@@ -311,6 +510,7 @@
       "deletionProtection": false,
       "hostname": "bj-cache-node-06",
       "id": "i-demo-06",
+      "imageId": "img-ubuntu",
       "internalIp": "10.20.1.16",
       "memoryCapacityInGB": 8,
       "name": "bj-cache-node-06",
@@ -381,6 +581,25 @@
       }
     ]
   },
+  "beg": {
+    "enterpriseSecurityGroups": [
+      {
+        "id": "esg-1",
+        "name": "baseline",
+        "rules": [
+          {
+            "action": "allow",
+            "direction": "ingress",
+            "enterpriseSecurityGroupRuleId": "eg-rule-1",
+            "portRange": "443",
+            "priority": 10,
+            "protocol": "tcp"
+          }
+        ]
+      }
+    ],
+    "isTruncated": false
+  },
   "beip": {
     "eipList": [
       {
@@ -391,6 +610,48 @@
       }
     ],
     "isTruncated": false
+  },
+  "beni/i-demo-01": {
+    "enis": [
+      {
+        "eniId": "eni-1"
+      }
+    ]
+  },
+  "beni/i-demo-02": {
+    "enis": [
+      {
+        "eniId": "eni-2"
+      }
+    ]
+  },
+  "beni/i-demo-03": {
+    "enis": [
+      {
+        "eniId": "eni-3"
+      }
+    ]
+  },
+  "beni/i-demo-04": {
+    "enis": [
+      {
+        "eniId": "eni-4"
+      }
+    ]
+  },
+  "beni/i-demo-05": {
+    "enis": [
+      {
+        "eniId": "eni-5"
+      }
+    ]
+  },
+  "beni/i-demo-06": {
+    "enis": [
+      {
+        "eniId": "eni-6"
+      }
+    ]
   },
   "benid/eni-1": {
     "eniId": "eni-1",
@@ -514,6 +775,18 @@
     ],
     "isTruncated": false
   },
+  "bimg": {
+    "images": [
+      {
+        "id": "img-ubuntu",
+        "name": "Ubuntu 22.04",
+        "osArch": "x86_64",
+        "status": "Available",
+        "type": "Custom"
+      }
+    ],
+    "isTruncated": false
+  },
   "bip": {
     "isTruncated": false,
     "memberList": [
@@ -533,6 +806,13 @@
       }
     ],
     "isTruncated": false
+  },
+  "blbsg": {
+    "blbSecurityGroups": [
+      {
+        "securityGroupId": "sg-web"
+      }
+    ]
   },
   "blist": {
     "instances": [
@@ -562,6 +842,35 @@
       }
     ],
     "isTruncated": false
+  },
+  "blisten": {
+    "isTruncated": false,
+    "listenerList": [
+      {
+        "certIds": [
+          "cert-1"
+        ],
+        "listenerPort": 443,
+        "scheduler": "RoundRobin"
+      }
+    ]
+  },
+  "bmember": {
+    "backendServerList": [
+      {
+        "instanceId": "i-demo-01",
+        "portList": [
+          {
+            "backendPort": 8443,
+            "status": "healthy"
+          },
+          {
+            "backendPort": 9443,
+            "status": "healthy"
+          }
+        ]
+      }
+    ]
   },
   "bmembers": {
     "backendServerList": [
@@ -616,6 +925,23 @@
         "priority": 10
       }
     ]
+  },
+  "broute": {
+    "isTruncated": false,
+    "routeRules": [
+      {
+        "destinationAddress": "0.0.0.0/0",
+        "nexthopId": "nat-1",
+        "nexthopType": "nat",
+        "routeRuleId": "rule-default",
+        "routeTableId": "rt-1"
+      }
+    ]
+  },
+  "brtable": {
+    "name": "core-routes",
+    "routeTableId": "rt-1",
+    "vpcId": "vpc-core"
   },
   "bsg": {
     "isTruncated": false,

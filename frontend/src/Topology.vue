@@ -7,6 +7,10 @@ const emit = defineEmits<{ jump: [string]; detail: [string] }>();
 const selected = defineModel<string>({ default: "" });
 const themes: Record<string, string> = {
   负载转发: "#1966c2",
+  后端健康: "#147864",
+  路由配置: "#3761ad",
+  子网策略: "#966019",
+  主机配置: "#5b54a7",
   监听规则: "#a05d17",
   网络归属: "#147b80",
   容器归属: "#7854b4",
@@ -14,6 +18,7 @@ const themes: Record<string, string> = {
   存储依赖: "#3f6eb1",
   地址转换: "#007476",
   "DNAT 候选": "#b15c0b",
+  "SNAT 候选": "#98620b",
 };
 const groups = computed(() => {
   const routes: Route[] = p.asset.paths || [];
@@ -36,9 +41,11 @@ const groups = computed(() => {
 });
 const instruction: Record<string, string> = {
   负载转发: "按配置从入口读到后端，权重为 0 的成员也保留展示。",
-  安全策略: "网卡关联的规则，入站和出站以受保护的主机为准。",
+  安全策略: "按资源实际绑定关系展示，入站和出站以受保护的主机为准。",
   直接关系: "箭头从引用方指向被引用方。",
   地址转换: "按网关查看源地址和目标地址转换规则。",
+  "SNAT 候选":
+    "网卡私网地址落入同 VPC 的 SNAT 源网段。需进一步核对实际路由及放行规则。",
   "DNAT 候选": "同一 VPC 内目标地址唯一匹配网卡，实际绑定和可达性待核实。",
   监听规则: "未关联服务器组的监听动作，包含重定向。",
 };

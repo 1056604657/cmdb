@@ -1,4 +1,146 @@
 {
+  "vacl": {
+    "Result": {
+      "NetworkAclAttribute": {
+        "EgressAclEntries": [],
+        "IngressAclEntries": [
+          {
+            "NetworkAclEntryId": "acl-rule-in",
+            "Policy": "accept",
+            "Port": "443",
+            "Priority": 10,
+            "Protocol": "TCP",
+            "SourceCidrIp": "10.20.0.0/16"
+          }
+        ],
+        "NetworkAclId": "acl-1",
+        "NetworkAclName": "app-acl",
+        "VpcId": "vpc-core"
+      }
+    }
+  },
+  "vagroups": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "ServerGroups": [
+        {
+          "ServerGroupId": "va-group",
+          "ServerGroupName": "va-targets",
+          "VpcId": "vpc-core"
+        }
+      ],
+      "TotalCount": 1
+    }
+  },
+  "vahealth": {
+    "Result": {
+      "Listeners": [
+        {
+          "ListenerId": "va-listener",
+          "Results": [
+            {
+              "Port": 8080,
+              "ServerGroupId": "va-group",
+              "ServerId": "va-member",
+              "Status": "Healthy"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "valb": {
+    "Result": {
+      "LoadBalancers": [
+        {
+          "DNSName": "va.example.com",
+          "LoadBalancerId": "va-lb",
+          "LoadBalancerName": "va-internal",
+          "Status": "Active",
+          "VpcId": "vpc-core"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "valbattr": {
+    "Result": {
+      "LoadBalancerId": "va-lb",
+      "SubnetId": "subnet-app"
+    }
+  },
+  "valis": {
+    "Result": {
+      "Listeners": [
+        {
+          "ListenerId": "va-listener",
+          "LoadBalancerId": "va-lb",
+          "Port": 80,
+          "Protocol": "HTTP",
+          "ServerGroupId": "va-group"
+        }
+      ],
+      "PageNumber": 1,
+      "PageSize": 50,
+      "TotalCount": 1
+    }
+  },
+  "valistener": {
+    "Result": {
+      "ListenerId": "va-listener",
+      "ListenerName": "va-entry",
+      "LoadBalancerId": "va-lb",
+      "Port": 80,
+      "ServerGroupId": "va-group"
+    }
+  },
+  "vamembers": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "Servers": [
+        {
+          "InstanceId": "i-demo-04",
+          "Port": 8080,
+          "ServerId": "va-member",
+          "Type": "ecs",
+          "Weight": 100
+        }
+      ],
+      "TotalCount": 1
+    }
+  },
+  "varules": {
+    "Result": {
+      "Rules": [
+        {
+          "Domain": "app.example.com",
+          "RuleId": "a-rule",
+          "ServerGroupId": "va-group"
+        }
+      ]
+    }
+  },
+  "vasgp": {
+    "Result": {
+      "HealthCheck": {
+        "Enabled": true
+      },
+      "ServerGroupId": "va-group",
+      "Servers": [
+        {
+          "InstanceId": "i-demo-04",
+          "Port": 8080,
+          "ServerId": "va-member",
+          "Type": "ecs",
+          "Weight": 100
+        }
+      ]
+    }
+  },
   "vcgroups": {
     "Result": {
       "PageNumber": 1,
@@ -7,6 +149,21 @@
         {
           "ServerGroupId": "group-1",
           "ServerGroupName": "data-servers"
+        }
+      ],
+      "TotalCount": 1
+    }
+  },
+  "vchealth": {
+    "Result": {
+      "PageNumber": 1,
+      "PageSize": 50,
+      "Results": [
+        {
+          "Port": 8443,
+          "ServerGroupId": "group-1",
+          "ServerId": "backend-1",
+          "Status": "Healthy"
         }
       ],
       "TotalCount": 1
@@ -28,6 +185,15 @@
       "TotalCount": 1
     }
   },
+  "vclbattr": {
+    "Result": {
+      "AccessLog": {
+        "Enabled": true
+      },
+      "LoadBalancerId": "lb-web",
+      "MasterZoneId": "cn-beijing-a"
+    }
+  },
   "vclis": {
     "Result": {
       "Listeners": [
@@ -42,6 +208,15 @@
       "PageNumber": 1,
       "PageSize": 50,
       "TotalCount": 1
+    }
+  },
+  "vclistener": {
+    "Result": {
+      "CertificateId": "cert-01",
+      "HealthCheck": {
+        "Enabled": true
+      },
+      "ListenerId": "listener-1"
     }
   },
   "vcluster": {
@@ -198,6 +373,138 @@
       ]
     }
   },
+  "veni/eni-1": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-01"
+      },
+      "NetworkInterfaceId": "eni-1",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.11"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
+  "veni/eni-2": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-02"
+      },
+      "NetworkInterfaceId": "eni-2",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.12"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
+  "veni/eni-3": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-03"
+      },
+      "NetworkInterfaceId": "eni-3",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.13"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
+  "veni/eni-4": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-04"
+      },
+      "NetworkInterfaceId": "eni-4",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.14"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
+  "veni/eni-5": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-05"
+      },
+      "NetworkInterfaceId": "eni-5",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.15"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
+  "veni/eni-6": {
+    "Result": {
+      "Attachment": {
+        "InstanceId": "i-demo-06"
+      },
+      "NetworkInterfaceId": "eni-6",
+      "PortSecurityEnabled": true,
+      "PrivateIpSets": {
+        "PrivateIpSet": [
+          {
+            "Primary": true,
+            "PrivateIpAddress": "10.20.1.16"
+          }
+        ]
+      },
+      "SecurityGroupIds": [
+        "sg-web"
+      ],
+      "SubnetId": "subnet-app",
+      "VpcId": "vpc-core"
+    }
+  },
   "venil": {
     "Result": {
       "NetworkInterfaceSets": [
@@ -318,6 +625,19 @@
       ]
     }
   },
+  "vimg": {
+    "Result": {
+      "Images": [
+        {
+          "Architecture": "x86_64",
+          "ImageId": "img-debian",
+          "ImageName": "Debian 12",
+          "Status": "Available",
+          "Visibility": "private"
+        }
+      ]
+    }
+  },
   "vlist": {
     "Result": {
       "Instances": [
@@ -326,6 +646,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-api-gateway-01",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-01",
           "InstanceName": "cn-api-gateway-01",
@@ -364,6 +685,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-order-service-02",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-02",
           "InstanceName": "cn-order-service-02",
@@ -402,6 +724,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-worker-node-03",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-03",
           "InstanceName": "cn-worker-node-03",
@@ -440,6 +763,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-analytics-04",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-04",
           "InstanceName": "cn-analytics-04",
@@ -478,6 +802,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-job-runner-05",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-05",
           "InstanceName": "cn-job-runner-05",
@@ -516,6 +841,7 @@
           "CreatedAt": "2026-05-01T08:00:00Z",
           "DeletionProtection": false,
           "Hostname": "cn-cache-node-06",
+          "ImageId": "img-debian",
           "InstanceChargeType": "PostPaid",
           "InstanceId": "i-demo-06",
           "InstanceName": "cn-cache-node-06",
@@ -569,6 +895,64 @@
       "PageNumber": 1,
       "PageSize": 50,
       "TotalCount": 1
+    }
+  },
+  "vngroups": {
+    "Result": {
+      "ServerGroups": [
+        {
+          "ServerGroupId": "vn-group",
+          "ServerGroupName": "vn-targets",
+          "VpcId": "vpc-core"
+        }
+      ]
+    }
+  },
+  "vnhealth": {
+    "Result": {
+      "Results": [
+        {
+          "Port": 8080,
+          "ServerGroupId": "vn-group",
+          "ServerId": "vn-member",
+          "Status": "Healthy"
+        }
+      ]
+    }
+  },
+  "vnlb": {
+    "Result": {
+      "LoadBalancers": [
+        {
+          "DNSName": "vn.example.com",
+          "LoadBalancerId": "vn-lb",
+          "LoadBalancerName": "vn-internal",
+          "Status": "Active",
+          "VpcId": "vpc-core"
+        }
+      ]
+    }
+  },
+  "vnlis": {
+    "Result": {
+      "Listeners": [
+        {
+          "ListenerId": "vn-listener",
+          "LoadBalancerId": "vn-lb",
+          "Port": 80,
+          "Protocol": "TCP",
+          "ServerGroupId": "vn-group"
+        }
+      ]
+    }
+  },
+  "vnlistener": {
+    "Result": {
+      "ListenerId": "vn-listener",
+      "ListenerName": "vn-entry",
+      "LoadBalancerId": "vn-lb",
+      "Port": 80,
+      "ServerGroupId": "vn-group"
     }
   },
   "vnode": {
@@ -636,6 +1020,23 @@
       "TotalCount": 4
     }
   },
+  "vnsgp": {
+    "Result": {
+      "HealthCheck": {
+        "Enabled": true
+      },
+      "ServerGroupId": "vn-group",
+      "Servers": [
+        {
+          "InstanceId": "i-demo-04",
+          "Port": 8080,
+          "ServerId": "vn-member",
+          "Type": "ecs",
+          "Weight": 100
+        }
+      ]
+    }
+  },
   "vpool": {
     "Result": {
       "Items": [
@@ -651,6 +1052,33 @@
       "PageNumber": 1,
       "PageSize": 50,
       "TotalCount": 1
+    }
+  },
+  "vroutes": {
+    "Result": {
+      "RouteEntries": [
+        {
+          "DestinationCidrBlock": "0.0.0.0/0",
+          "NextHopId": "nat-1",
+          "NextHopType": "NatGW",
+          "RouteEntryId": "rule-default",
+          "RouteTableId": "rt-1"
+        }
+      ]
+    }
+  },
+  "vrtable": {
+    "Result": {
+      "RouterTableList": [
+        {
+          "RouteTableId": "rt-1",
+          "RouteTableName": "core-routes",
+          "SubnetIds": [
+            "subnet-app"
+          ],
+          "VpcId": "vpc-core"
+        }
+      ]
     }
   },
   "vsg/sg-web": {
@@ -723,10 +1151,48 @@
         {
           "AvailableIpAddressCount": 204,
           "CidrBlock": "10.20.1.0/24",
+          "NetworkAclId": "acl-1",
+          "RouteTable": {
+            "RouteTableId": "rt-1"
+          },
           "SubnetId": "subnet-app",
           "SubnetName": "compute-zone",
           "VpcId": "vpc-core",
           "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vtypes": {
+    "Result": {
+      "InstanceTypes": [
+        {
+          "InstanceTypeId": "ecs.g3i.4xlarge",
+          "Network": {
+            "MaximumNetworkInterfaces": 8
+          },
+          "Processor": {
+            "Cpus": 8,
+            "Model": "x86_64"
+          }
+        },
+        {
+          "InstanceTypeId": "ecs.g3i.1xlarge",
+          "Processor": {
+            "Cpus": 2
+          }
+        },
+        {
+          "InstanceTypeId": "ecs.g3i.2xlarge",
+          "Processor": {
+            "Cpus": 4
+          }
+        },
+        {
+          "InstanceTypeId": "ecs.g3i.8xlarge",
+          "Processor": {
+            "Cpus": 16
+          }
         }
       ]
     }

@@ -30,7 +30,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	q := url.Values{}
 	if op.Provider == "baidu" {
 		host := map[string]string{"BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service] + "." + w.Region + ".baidubce.com"
-		path := strings.TrimPrefix(op.Operation, "GET ")
+		path, _, _ := strings.Cut(strings.TrimPrefix(op.Operation, "GET "), "?")
 		for _, m := range arg.FindAllStringSubmatch(path, -1) {
 			v := str(p[m[1]])
 			if !safe.MatchString(v) {
@@ -98,6 +98,12 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 		}
 		buf, e := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 		resp.Body.Close()
+		if resp.StatusCode == 401 || resp.StatusCode == 403 {
+			return nil, invalid("认证或授权失败")
+		}
+		if resp.StatusCode == 429 && i == 2 {
+			return nil, invalid("接口限流，重试已耗尽")
+		}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			continue
 		}

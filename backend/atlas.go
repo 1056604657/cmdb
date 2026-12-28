@@ -1,0 +1,202 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/1056604657/cmdb/backend/collector"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// Keep human assignments independent of the replaceable cloud snapshot.
+type Assignment struct {
+	Resource string `gorm:"primaryKey" json:"resource"`
+	Service  string `json:"service"`
+	Team     string `json:"team"`
+	Owner    string `json:"owner"`
+	Version  uint   `json:"version"`
+	Actor    string `json:"actor"`
+}
+
+func assignment(c *gin.Context) {
+	user := who(c)
+	action := "asset.read"
+	edit := c.Request.Method == "PUT"
+	if edit {
+		action = "asset.owner.write"
+	}
+	var in struct {
+		Service, Team, Owner string
+		Version              *uint
+	}
+	if edit && (c.ShouldBindJSON(&in) != nil || in.Version == nil || len(in.Service) > 200 || len(in.Team) > 200 || len(in.Owner) > 200) {
+		fail(c, 400)
+		return
+	}
+	var result Assignment
+	conflict := errors.New("assignment conflict")
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var r Resource
+		q := tx.Select("id,batch,scope,missing").Where("id=? AND scope IN ?", c.Param("id"), user.scopes(action))
+		if edit {
+			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := q.Take(&r).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("resource=?", r.ID).Find(&result).Error; err != nil {
+			return err
+		}
+		if !edit {
+			return nil
+		}
+		if result.Version != *in.Version || r.Missing > 0 {
+			return conflict
+		}
+		old := result
+		result = Assignment{r.ID, strings.TrimSpace(in.Service), strings.TrimSpace(in.Team), strings.TrimSpace(in.Owner), old.Version + 1, user.Name}
+		if err := tx.Save(&result).Error; err != nil {
+			return err
+		}
+		return tx.Create(&Change{Resource: r.ID, Batch: r.Batch, Time: time.Now(), Diff: M{"归属调整": []Assignment{old, result}}}).Error
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		fail(c, 404)
+		return
+	}
+	if errors.Is(err, conflict) {
+		fail(c, 409)
+		return
+	}
+	must(err)
+	c.JSON(200, result)
+}
+
+var required = map[string][]string{
+	"compute.instance": {"name", "state", "vcpus", "memory", "sku", "private_ip", "vpc_ref", "subnet_ref", "image_ref"},
+	"net.subnet":       {"cidr", "vpc_ref"}, "net.eni": {"private_ip", "vpc_ref", "subnet_ref"},
+	"net.route": {"destination", "hop_type"}, "net.nat": {"vpc_ref"},
+	"lb.listener": {"port", "protocol"}, "lb.health": {"state"},
+	"policy.rule": {"direction", "protocol"}, "policy.acl_rule": {"direction", "action"},
+	"k8s.node": {"cluster_ref"}, "storage.disk": {"size"},
+}
+
+func gaps(a Resource) []string {
+	out := []string{}
+	if a.Missing > 0 {
+		return []string{"清单未返回，待复核"}
+	}
+	for _, k := range required[a.Kind] {
+		v := a.Fields[k]
+		if v == nil || txt(v) == "" || txt(v) == "[]" {
+			out = append(out, "缺少 "+k)
+		}
+	}
+	for k, source := range a.Sources {
+		if source["retained"] == true {
+			out = append(out, "沿用 "+k)
+		}
+	}
+	if a.Kind == "compute.instance" {
+		if a.Fields["tags"] == nil {
+			out = append(out, "标签未知")
+		} else if tags, ok := a.Fields["tags"].(M); ok && len(tags) == 0 {
+			out = append(out, "未打标签")
+		}
+	}
+	for _, link := range a.Unresolved {
+		out = append(out, "引用未解析 · "+link.Relation)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func atlas(c *gin.Context) {
+	u := who(c)
+	var scope Scope
+	if db.Where("id=? AND id IN ?", c.Param("id"), u.scopes("relation.read")).Take(&scope).Error != nil {
+		fail(c, 404)
+		return
+	}
+	coverage := slices.Contains(u.Perm[scope.ID], "coverage.read")
+	result := M{"scope": scope.ID}
+	cursor := c.Query("after")
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var rows []Resource
+		if err := tx.Omit("Paths", "Summary").Where("scope=? AND id>?", scope.ID, cursor).Order("id").Limit(501).Find(&rows).Error; err != nil {
+			return err
+		}
+		if len(rows) > 500 {
+			rows = rows[:500]
+			result["after"] = rows[499].ID
+		}
+		ids := []string{}
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		var owners []Assignment
+		if err := tx.Where("resource IN ?", ids).Find(&owners).Error; err != nil {
+			return err
+		}
+		assigned := map[string]Assignment{}
+		for _, v := range owners {
+			assigned[v.Resource] = v
+		}
+		var edges []Edge
+		if err := tx.Where("scope=? AND src IN ?", scope.ID, ids).Order("relation,dst").Find(&edges).Error; err != nil {
+			return err
+		}
+		refs := map[string]map[string][]string{}
+		for _, e := range edges {
+			if refs[e.Src] == nil {
+				refs[e.Src] = map[string][]string{}
+			}
+			refs[e.Src][e.Relation] = append(refs[e.Src][e.Relation], e.Dst)
+		}
+		nodes := []M{}
+		for _, r := range rows {
+			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
+			if v, ok := assigned[r.ID]; ok {
+				n["assignment"] = v
+			}
+			if coverage {
+				n["issues"] = gaps(r)
+			}
+			nodes = append(nodes, n)
+		}
+		result["nodes"] = nodes
+		var success Run
+		if err := tx.Where("scope=? AND status='complete'", scope.ID).Order("id desc").Limit(1).Find(&success).Error; err != nil {
+			return err
+		}
+		result["batch"] = success.ID
+		if coverage && cursor == "" {
+			var last Run
+			if err := tx.Where("scope=?", scope.ID).Order("id desc").Limit(1).Find(&last).Error; err != nil {
+				return err
+			}
+			ops := []M{}
+			for k, op := range collector.Ops {
+				if op.Provider != scope.Provider {
+					continue
+				}
+				info := M{"id": k, "label": op.Label, "product": op.Service, "operation": op.Operation, "stats": success.Counts[k]}
+				if slices.Contains(u.Perm[scope.ID], "asset.evidence.read") {
+					info["url"] = op.URL
+				}
+				ops = append(ops, info)
+			}
+			sort.Slice(ops, func(i, j int) bool { return txt(ops[i]["id"]) < txt(ops[j]["id"]) })
+			result["coverage"] = M{"operations": ops, "status": last.Status, "error": last.Error, "last": last.ID}
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	must(err)
+	c.JSON(200, result)
+}

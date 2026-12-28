@@ -18,6 +18,8 @@ import Topology from "./Topology.vue";
 import SyncPanel from "./SyncPanel.vue";
 import Explorer from "./Explorer.vue";
 const explorer = ref<InstanceType<typeof Explorer>>();
+import Atlas from "./Atlas.vue";
+import Assignment from "./Assignment.vue";
 import Admin from "./Admin.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -28,6 +30,7 @@ const me = ref<Me>(),
 const nav: Record<string, string[]> = {
   history: ["变更记录", "time"],
   list: ["资产台账", "stack"],
+  atlas: ["账号全景", "cloud"],
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
   access: ["我的权限", "shield"],
@@ -171,6 +174,7 @@ async function load(section: string, id = "") {
     }
     if (!id) throw Error("暂无可查看的关联");
   }
+  if (section === "atlas") atlasKey.value++;
   view.value = section;
   if (id) {
     const a = await api<Asset>("resources/" + id);
@@ -188,8 +192,9 @@ async function load(section: string, id = "") {
   window.scrollTo(0, 0);
 }
 const category = ref("");
+const atlasKey = ref(0);
 const candidates = computed(
-  () => asset.value?.paths?.filter((p) => p.title === "DNAT 候选") || [],
+  () => asset.value?.paths?.filter((p) => p.title.endsWith("NAT 候选")) || [],
 );
 const sessionKey = String(Math.random());
 type LocationState = {
@@ -313,7 +318,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.8</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.9</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -325,7 +330,7 @@ if (mock) go("list");
                 ? me.admin
                 : k === 'runs'
                   ? any('coverage.read')
-                  : k === 'graph'
+                  : k === 'graph' || k === 'atlas'
                     ? any('relation.read')
                     : true
           "
@@ -453,6 +458,11 @@ if (mock) go("list");
             </div>
           </div>
           <template v-else>
+            <Assignment
+              :key="asset.id"
+              :asset="asset"
+              :write="!!has(asset.scope, 'asset.owner.write')"
+            />
             <div class="pad">
               <h2>云标签</h2>
               <div class="chips">
@@ -475,9 +485,13 @@ if (mock) go("list");
               </div>
             </div>
             <div v-if="candidates.length" class="pad">
-              <h2>DNAT 候选</h2>
-              <small>按同一 VPC 内唯一网卡地址匹配，需核实实际绑定。</small>
+              <h2>NAT 候选路径</h2>
+              <small
+                >同一 VPC
+                内按网卡地址或源网段匹配，需核实路由和安全策略。</small
+              >
               <div class="trail" v-for="path in candidates">
+                <small>{{ path.title }}</small>
                 <div>
                   <template v-for="(node, i) in path.steps">
                     <Icon v-if="i" name="right" /><button
@@ -708,6 +722,14 @@ if (mock) go("list");
           </div>
         </section></template
       >
+      <Atlas
+        v-else-if="view === 'atlas'"
+        :key="atlasKey"
+        :me="me"
+        @preview="explorer?.preview($event)"
+        @graph="go('graph', $event)"
+        @runs="go('runs')"
+      />
       <section v-else-if="view === 'runs'" class="panel">
         <SyncPanel :me="me" :runs="runs" @update="runs = $event" />
         <h2 class="pad">采集记录</h2>

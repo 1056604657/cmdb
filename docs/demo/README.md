@@ -1,3 +1,17 @@
+# CMDB v0.9 离线演示
+
+[下载单文件演示](https://github.com/1056604657/cmdb/raw/refs/heads/feat/asset-atlas/docs/demo/cmdb-v0.9.html) · [验收路线](../release-0.9.md)
+
+登录有仓库权限的账号，下载 [HTML 文件](cmdb-v0.9.html) 后用 Chrome 或 Edge 打开。内含 116 个模拟对象，离线只读。
+
+![账号全景](atlas9.png)
+![业务视图](business9.png)
+![采集核查](coverage9.png)
+![路由与出口](routes9.png)
+![负载均衡健康状态](health9.png)
+
+---
+
 # CMDB v0.8 离线演示
 
 本页图片可以直接查看。演示包含 85 个模拟资产，无需云账号或测试服务器。

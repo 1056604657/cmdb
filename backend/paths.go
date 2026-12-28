@@ -59,17 +59,21 @@ func note(r *Resource) string {
 	case "lb.listener":
 		return join("protocol", "port")
 	case "lb.member", "lb.ip_member":
-		s := join("address", "port")
+		s := join("address", "port", "health")
 		if f["weight"] != nil {
 			s += " · 权重 " + txt(f["weight"])
 		}
 		return s
-	case "policy.rule":
+	case "policy.acl_rule", "policy.rule":
 		dir := map[string]string{"ingress": "入站", "egress": "出站"}[strings.ToLower(txt(f["direction"]))]
 		if dir == "" {
 			dir = "方向待核实"
 		}
 		return dir + " · " + join("protocol", "port_expr", "start", "end", "source_ip", "destination_ip", "cidr", "group_ref", "action", "priority")
+	case "net.route":
+		return join("destination", "hop_type", "hop_id")
+	case "lb.health":
+		return join("state", "port")
 	case "net.dnat":
 		return join("protocol", "public_ip", "public_port") + " → " + join("private_ip", "private_port")
 	case "net.snat":
@@ -158,6 +162,27 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 			}
 		}
 	}
+	// SNAT matches only suggest possible source translations. No routing or
+	// firewall decision is inferred from address containment.
+	type snatMatch struct {
+		prefix    netip.Prefix
+		rule, nat *Resource
+	}
+	snats := map[string][]snatMatch{}
+	for _, rule := range ordered {
+		if rule.Kind != "net.snat" || !current(rule, "source") || !current(rule, "pool") {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(txt(rule.Fields["source"]))
+		if err != nil {
+			continue
+		}
+		for _, gateway := range adj[key{rule.ID, "所属网关"}] {
+			for _, vpc := range adj[key{gateway.ID, "所属网络"}] {
+				snats[vpc.ID] = append(snats[vpc.ID], snatMatch{prefix, rule, gateway})
+			}
+		}
+	}
 	for _, r := range ordered {
 		next := func(rel string) []*Resource { return adj[key{r.ID, rel}] }
 		var walk func(string, []Step, ...hop)
@@ -190,6 +215,12 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 					}
 				}
 				for _, head := range heads {
+					for _, health := range next("-所属监听") {
+						if health.Kind != "lb.health" {
+							continue
+						}
+						walk("后端健康", append(head[:len(head):len(head)], step(health, "健康检查")), hop{"检查成员", "lb.member", "检查成员"}, hop{"后端主机", "compute.instance", "后端主机"})
+					}
 					forward := func(path []Step, g *Resource, label string) {
 						path = append(path[:len(path):len(path)], step(g, label))
 						rel := "-所属服务器组"
@@ -210,6 +241,9 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 						}
 					}
 					for _, rule := range next("-所属监听") {
+						if rule.Kind != "lb.rule" {
+							continue
+						}
 						p := append(head[:len(head):len(head)], step(rule, "匹配规则"))
 						groups := adj[key{rule.ID, "转发至"}]
 						if len(groups) == 0 {
@@ -224,11 +258,74 @@ func buildPaths(rows []Resource, edges map[Edge]bool) {
 					}
 				}
 			}
+		case "net.route":
+			for _, table := range next("所属路由表") {
+				heads := [][]Step{{step(table, "")}}
+				if subs := adj[key{table.ID, "-使用路由表"}]; len(subs) > 0 {
+					heads = nil
+					for _, sub := range subs {
+						heads = append(heads, []Step{step(sub, ""), step(table, "使用")})
+					}
+				}
+				for _, h := range heads {
+					p := append(h, step(r, "路由条目"))
+					if len(next("下一跳")) == 0 {
+						emit("路由配置", p)
+					}
+					for _, dest := range next("下一跳") {
+						emit("路由配置", append(p[:len(p):len(p)], step(dest, "下一跳")))
+					}
+				}
+			}
+		case "lb.member":
+			if r.Fields["health"] != nil && current(r, "health") {
+				for _, group := range next("所属服务器组") {
+					for _, lb := range adj[key{group.ID, "所属负载均衡"}] {
+						walk("后端健康", []Step{step(lb, ""), step(group, "服务器组"), step(r, "端口状态")}, hop{"后端主机", "compute.instance", "后端主机"})
+					}
+				}
+			}
+		case "lb.instance":
+			for _, g := range next("绑定安全组") {
+				walk("安全策略", []Step{step(r, ""), step(g, "绑定")}, hop{"-所属安全组", "policy.rule", "配置规则"})
+			}
+			for _, g := range next("绑定企业安全组") {
+				walk("安全策略", []Step{step(r, ""), step(g, "企业策略")}, hop{"-所属企业安全组", "policy.rule", "配置规则"})
+			}
+		case "net.subnet":
+			walk("子网策略", start, hop{"-适用子网", "policy.acl_rule", "配置规则"})
+			walk("子网策略", start, hop{"绑定网络 ACL", "policy.acl", "绑定"}, hop{"-所属网络 ACL", "policy.acl_rule", "配置规则"})
 		case "compute.instance":
+			walk("主机配置", start, hop{"使用镜像", "image.machine", "使用镜像"})
+			walk("主机配置", start, hop{"使用规格", "spec.instance", "使用规格"})
 			walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
 		case "net.eni":
 			for _, vm := range next("挂载主机") {
 				p := []Step{step(vm, ""), step(r, "挂载网卡")}
+				for _, sub := range next("所属子网") {
+					for _, table := range adj[key{sub.ID, "使用路由表"}] {
+						for _, route := range adj[key{table.ID, "-所属路由表"}] {
+							for _, hop := range adj[key{route.ID, "下一跳"}] {
+								emit("路由配置", []Step{step(vm, ""), step(r, "挂载网卡"), step(sub, "接入"), step(table, "使用"), step(route, "路由条目"), step(hop, "下一跳")})
+							}
+						}
+					}
+				}
+				if current(r, "private_ip") && current(r, "instance_ref") {
+					ips, _ := r.Fields["private_ip"].([]any)
+					for _, vpc := range next("所属网络") {
+						for _, candidate := range snats[vpc.ID] {
+							for _, raw := range ips {
+								ip, err := netip.ParseAddr(txt(raw))
+								if err != nil || owners[endpoint{vpc.ID, ip}] != r || !candidate.prefix.Contains(ip) {
+									continue
+								}
+								emit("SNAT 候选", []Step{step(vm, ""), step(r, "挂载网卡"), step(candidate.rule, "网段匹配"), step(candidate.nat, "所属网关")})
+								break
+							}
+						}
+					}
+				}
 				walk("网络归属", p, hop{"所属子网", "net.subnet", "接入"}, hop{"所属网络", "net.vpc", "属于"})
 				if len(next("绑定安全组")) > 0 {
 					walk("安全策略", p, hop{"绑定安全组", "policy.group", "绑定"}, hop{"-所属安全组", "policy.rule", "配置规则"})
