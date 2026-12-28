@@ -19,4 +19,4 @@ frontend:
 test:
 	cd backend && go test -count=1 -tags=nomsgpack ./...
 demo:
-	docker compose up --build
+	docker compose -f compose.demo.yaml up --build

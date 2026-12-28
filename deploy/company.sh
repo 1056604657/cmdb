@@ -19,12 +19,34 @@ if [[ $1 == load ]]; then
   check_images
   exit
 fi
-if [[ $1 == init || $1 == restore ]]; then
-  if [[ ! -f $envfile ]]; then
-    printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$envfile"
-  fi
+# Read only libpq settings. Never source a file containing a database password.
+pgfile=${CMDB_PG_FILE:-"$PWD/.env.rds"}
+if [[ -f $pgfile ]]; then
+  unset PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE PGSSLROOTCERT
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    case "$line" in
+      ''|'#'*) continue ;;
+      PGHOST=*|PGPORT=*|PGDATABASE=*|PGUSER=*|PGPASSWORD=*|PGSSLMODE=*|PGSSLROOTCERT=*) export "$line" ;;
+      *) echo '数据库配置文件存在不支持的字段或格式'; exit 1 ;;
+    esac
+  done < "$pgfile"
+  unset line
 fi
-[[ -s $envfile ]] || { echo "缺少 $envfile"; exit 1; }
+: "${PGHOST:?请配置 RDS 主机}" "${PGDATABASE:?请配置数据库名}" "${PGUSER:?请配置数据库用户名}" "${PGPASSWORD:?请配置数据库密码}"
+export PGPORT=${PGPORT:-5432} PGSSLMODE=${PGSSLMODE:-verify-full} PGCONNECT_TIMEOUT=10
+[[ $PGHOST =~ ^[a-zA-Z0-9_.:-]+$ && $PGPORT =~ ^[1-9][0-9]{0,4}$ && $PGPORT -le 65535 && $PGDATABASE =~ ^[a-zA-Z0-9_-]+$ ]] || { echo '请检查 PGHOST、PGPORT 和 PGDATABASE'; exit 1; }
+case "$PGSSLMODE" in
+  verify-ca|verify-full) [[ ${PGSSLROOTCERT:-} == /* && -f $PGSSLROOTCERT && -r $PGSSLROOTCERT ]] || { echo 'PGSSLROOTCERT 需要指向可读的 RDS CA 证书绝对路径'; exit 1; } ;;
+  require|disable) unset PGSSLROOTCERT ;;
+  *) echo 'PGSSLMODE 仅支持 verify-full、verify-ca、require 或 disable'; exit 1 ;;
+esac
+unset PGSERVICE PGHOSTADDR PGOPTIONS
+if [[ $1 == init || $1 == restore || $1 == upgrade ]]; then
+  touch "$envfile"
+  chmod 600 "$envfile"
+fi
+[[ -f $envfile ]] || { echo "缺少 $envfile"; exit 1; }
 case "$1" in
   init|upgrade)
     check_images
@@ -34,17 +56,15 @@ case "$1" in
     else
       unset CMDB_BOOTSTRAP
     fi
-    dc up -d --wait db redis
-    dc run --rm --no-deps init
     if ! grep -q '^CMDB_CREDENTIAL_KEY=' "$envfile"; then
-      count=$(dc exec -T db psql -U cmdb -Atc 'select count(*) from cloud_credentials')
-      [[ $count == 0 ]] || { echo '请先把原环境的 CMDB_CREDENTIAL_KEY 恢复到私有 env 文件'; exit 1; }
       key=$(openssl rand -hex 32)
       printf 'CMDB_CREDENTIAL_KEY=%s\n' "$key" >> "$envfile"
       unset key
     fi
     grep -Eq '^CMDB_CREDENTIAL_KEY=[a-fA-F0-9]{64}$' "$envfile" || { echo '凭据主密钥格式错误'; exit 1; }
+    dc run --rm --no-deps init
     unset CMDB_BOOTSTRAP
+    dc up -d --wait redis
     dc up -d --no-deps --force-recreate api managed-worker frontend
     dc ps ;;
   worker)
@@ -79,17 +99,18 @@ case "$1" in
       echo "history DAYS [--apply]"; exit 2
     fi ;;
   backup)
+    [[ $2 == /* && ! -e $2 && ! -e $2.partial ]] || { echo '需要未使用的备份绝对路径'; exit 1; }
+    command -v pg_dump >/dev/null && command -v pg_restore >/dev/null || { echo '请安装 PostgreSQL 客户端或改用 RDS 快照'; exit 1; }
     dc stop frontend api managed-worker
-    [[ ! -e $2 ]]
-    dc exec -T db pg_dump -U cmdb -Fc cmdb > "$2.partial"
-    dc exec -T db pg_restore -l < "$2.partial" >/dev/null
+    pg_dump -w -Fc --no-acl > "$2.partial"
+    pg_restore -l < "$2.partial" >/dev/null
     mv "$2.partial" "$2" ;;
   restore)
     check_images
-    [[ -s $2 ]]
-    dc up -d --wait db redis
-    [[ $(dc exec -T db psql -U cmdb -Atc "select count(*) from pg_tables where schemaname='public'") == 0 ]] || { echo '仅支持空库恢复'; exit 1; }
-    dc exec -T db pg_restore -U cmdb -d cmdb --single-transaction --no-owner < "$2" ;;
+    [[ $2 == /* && -s $2 ]]
+    command -v psql >/dev/null && command -v pg_restore >/dev/null || { echo '请安装 PostgreSQL 客户端'; exit 1; }
+    [[ $(psql -X -w -Atc "select count(*) from pg_tables where schemaname='public'") == 0 ]] || { echo '仅支持空库恢复'; exit 1; }
+    pg_restore -w -d "$PGDATABASE" --single-transaction --no-owner --no-acl < "$2" ;;
   ps) dc ps -a ;;
   stop) dc stop frontend api managed-worker ;;
   *) echo "load | init | worker ID SCOPE | history DAYS [--apply] | backup FILE | upgrade | restore FILE | ps | stop"; exit 2 ;;

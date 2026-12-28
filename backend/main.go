@@ -249,6 +249,9 @@ func main() {
 			must(err)
 			log.Print(encoded(result))
 		case "init":
+			if err := checkExternalDB(db); err != nil {
+				log.Fatal(err)
+			}
 			must(bootstrap(db))
 		case "collect", "worker", "rotate-key":
 			if len(os.Args) != 3 {

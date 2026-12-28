@@ -7,6 +7,11 @@ rev=$(git rev-parse --verify HEAD)
 release=".local/releases/$rev"
 mkdir -p .local/releases .local/env
 action=${1:-help}
+export CMDB_PG_FILE=${CMDB_PG_FILE:-"$PWD/.env.rds"}
+if [[ $action == init && ! -s $CMDB_PG_FILE && -z ${PGHOST:-} ]]; then
+  echo '请先复制 deploy/postgres.env.example 到 .env.rds 并填写外部 PostgreSQL 参数'
+  exit 1
+fi
 
 build() (
   docker compose version
@@ -33,7 +38,6 @@ build() (
     docker tag "$ref" "$tag"
     images+=("$tag")
   done <<'IMAGES'
-postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 cmdb-postgres:16-f67ed0fd7192
 redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe cmdb-redis:7-bb8953020f65
 IMAGES
   mkdir "$tmp/runtime"

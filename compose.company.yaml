@@ -1,30 +1,29 @@
-# Internal deployment, independent of the synthetic data in compose.yaml.
+# Internal deployment, independent of the synthetic data in compose.demo.yaml.
 name: cmdb-company
 x-db: &database
-  DATABASE_URL: "host=db user=cmdb dbname=cmdb sslmode=disable"
-  PGPASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
+  DATABASE_URL: "connect_timeout=10 search_path=public"
+  PGHOST: ${PGHOST:?configure PGHOST}
+  PGPORT: "${PGPORT:-5432}"
+  PGDATABASE: ${PGDATABASE:?configure PGDATABASE}
+  PGUSER: ${PGUSER:?configure PGUSER}
+  PGPASSWORD: ${PGPASSWORD:?configure PGPASSWORD}
+  PGSSLMODE: ${PGSSLMODE:-verify-full}
+  PGSSLROOTCERT: ${PGSSLROOTCERT:+/run/cmdb-ca.crt}
+  CMDB_EXTERNAL_PG: "1"
   CMDB_DEMO: "0"
 x-app: &app
   image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.16.0}"
   pull_policy: never
-  depends_on:
-    db: {condition: service_healthy}
+  volumes:
+    - type: bind
+      source: ${PGSSLROOTCERT:-/etc/ssl/certs/ca-certificates.crt}
+      target: /run/cmdb-ca.crt
+      read_only: true
+      bind: {create_host_path: false}
   security_opt: ["no-new-privileges:true"]
   read_only: true
 
 services:
-  db:
-    image: cmdb-postgres:16-f67ed0fd7192
-    pull_policy: never
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: cmdb
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?configure DB_PASSWORD in the private env file}
-    volumes: [company-db:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cmdb"]
-      interval: 3s
-      retries: 30
   redis:
     image: cmdb-redis:7-bb8953020f65
     pull_policy: never
@@ -38,13 +37,13 @@ services:
     profiles: ["setup"]
     environment:
       <<: *database
+      CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_BOOTSTRAP: ${CMDB_BOOTSTRAP:-}
     command: ["init"]
   api:
     <<: *app
     restart: unless-stopped
     depends_on:
-      db: {condition: service_healthy}
       redis: {condition: service_healthy}
     environment:
       <<: *database
@@ -84,6 +83,3 @@ services:
       WORKER_SECRET: ${WORKER_SECRET:-}
       WORKER_TOKEN: ${WORKER_TOKEN:-}
     command: ["worker", "${SCOPE_ID:-0}"]
-
-volumes:
-  company-db:
