@@ -33,7 +33,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	}
 	q := url.Values{}
 	if op.Provider == "baidu" {
-		prefix := map[string]string{"BOS": "bos", "Kafka": "kafka", "ET": "bcc", "CERT": "certificate", "WAF": "waf", "CFW": "cfw", "CDN": "cdn", "VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
+		prefix := map[string]string{"AS": "as", "MongoDB": "mongodb", "BOS": "bos", "Kafka": "kafka", "ET": "bcc", "CERT": "certificate", "WAF": "waf", "CFW": "cfw", "CDN": "cdn", "VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
 		if prefix == "" {
 			return nil, bad
 		}
@@ -112,7 +112,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	q.Set("Version", op.Version)
 	method := "GET"
 	var body []byte
-	if source == "vdisk" || op.Service == "vke" || (op.Product != "" && source != "vvpn" && op.Service != "directconnect" && op.Service != "cen") {
+	if source == "vdisk" || op.Service == "vke" || (op.Product != "" && op.Service != "autoscaling" && source != "vvpn" && op.Service != "directconnect" && op.Service != "cen") {
 		method = "POST"
 		body, _ = json.Marshal(p)
 	} else {
@@ -134,9 +134,14 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 	if s == "vbuckets" {
 		return w.tosBuckets()
 	}
-	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return w.fetchHTTP(s, p, http.DefaultTransport, time.Sleep)
+}
+func (w Worker) fetchHTTP(s string, p M, transport http.RoundTripper, sleep func(time.Duration)) (M, error) {
+	client := http.Client{Transport: transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delay := 250 * time.Millisecond
 	for i := 0; i < 3; i++ {
-		time.Sleep(time.Second / 4 << i)
+		sleep(delay)
+		delay = 500 * time.Millisecond << i
 		req, e := w.request(s, clone(p))
 		if e != nil {
 			return nil, e
@@ -153,7 +158,20 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 		if resp.StatusCode == 429 && i == 2 {
 			return nil, invalid("接口限流，重试已耗尽")
 		}
-		if resp.StatusCode == 429 || resp.StatusCode >= 500 {
+		if resp.StatusCode == 429 || resp.StatusCode >= 500 || resp.StatusCode == 408 || (resp.StatusCode == 200 && e != nil) {
+			// Respect bounded Retry-After hints without holding a worker for an arbitrary period.
+			if hint := resp.Header.Get("Retry-After"); hint != "" {
+				var wait time.Duration
+				if seconds, err := strconv.ParseUint(hint, 10, 32); err == nil {
+					wait = time.Duration(seconds) * time.Second
+				} else if when, err := http.ParseTime(hint); err == nil {
+					wait = time.Until(when)
+				}
+				if wait > 30*time.Second {
+					return nil, invalid("云端要求稍后重试，本次停止请求")
+				}
+				delay = max(delay, wait)
+			}
 			continue
 		}
 		if e == nil && (resp.StatusCode == 404 || resp.StatusCode == 400 || resp.StatusCode == 200) {
@@ -186,8 +204,10 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 			return nil, fmt.Errorf("upstream status %d", resp.StatusCode)
 		}
 		var out M
-		e = json.Unmarshal(buf, &out)
-		return out, e
+		if e = json.Unmarshal(buf, &out); e != nil || out == nil {
+			continue
+		}
+		return out, nil
 	}
 	return nil, fmt.Errorf("read retries exceeded")
 }

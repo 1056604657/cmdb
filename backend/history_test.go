@@ -174,7 +174,7 @@ func checkGeneration(t *testing.T) {
 		return run.ID
 	}
 	var r Resource
-	must(db.Where("scope=1 and native='i-demo-01'").Take(&r).Error)
+	must(db.Where("scope=1 and kind='compute.instance' and native='i-demo-01'").Take(&r).Error)
 	id := publishTest(func(m map[string]*collector.Asset) { m[r.Key].Fields["tags"] = M{"team": "support"} })
 	var event Change
 	must(db.Where("batch=? and resource=? and jsonb_exists(diff,'fields')", id, r.ID).Take(&event).Error)
@@ -191,7 +191,7 @@ func checkGeneration(t *testing.T) {
 	}
 	id = publishTest(func(m map[string]*collector.Asset) { m[r.Key].Fields["created_at"] = "2026-03-02T08:00:00Z" })
 	var replacement Resource
-	must(db.Where("scope=1 and native='i-demo-01'").Take(&replacement).Error)
+	must(db.Where("scope=1 and kind='compute.instance' and native='i-demo-01'").Take(&replacement).Error)
 	if r.ID == replacement.ID || replacement.Generation != 2 {
 		t.Error("generation")
 	}

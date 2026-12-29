@@ -60,6 +60,37 @@ const keys: Record<string, string[]> = {
   "net.peer": ["state", "vpc_ref", "peer_vpc", "peer_region"],
   "net.cen": ["state", "project", "created_at"],
   "net.cen_attachment": ["type", "region", "state", "cen_ref"],
+  "compute.scaling": [
+    "state",
+    "node_count",
+    "desired_nodes",
+    "min_nodes",
+    "max_nodes",
+    "cooldown_seconds",
+  ],
+  "compute.scaling_member": [
+    "state",
+    "instance_ref",
+    "scale_protected",
+    "zone",
+    "type",
+  ],
+  "data.mongodb": [
+    "state",
+    "engine_version",
+    "type",
+    "zone",
+    "storage_type",
+    "port",
+  ],
+  "data.mongo_node": [
+    "state",
+    "role",
+    "zone",
+    "component_ref",
+    "private_ip",
+    "sku",
+  ],
   "mq.kafka": ["state", "engine_version", "node_count", "sku"],
 
   "data.database": [
@@ -403,6 +434,26 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       line("所属集群", ...related("k8s.cluster").map((x) => link(x)));
   }
   if (!read || a.missing || a.paused) return { metrics, focus, sections };
+  if (a.kind.startsWith("compute.") || a.kind === "lb.instance") {
+    add(
+      "伸缩组与主机",
+      ["伸缩组", "组内成员", "主机", "状态"],
+      routes("伸缩成员").map((p) => [
+        link(get(p, "compute.scaling")),
+        link(get(p, "compute.scaling_member")),
+        link(get(p, "compute.instance")),
+        cell(term(pick(get(p, "compute.scaling_member"), "state"))),
+      ]),
+    );
+    add(
+      "伸缩组接入",
+      ["伸缩组", "负载均衡"],
+      routes("伸缩接入").map((p) => [
+        link(get(p, "compute.scaling")),
+        link(get(p, "lb.instance")),
+      ]),
+    );
+  }
   if (a.kind.startsWith("data.")) {
     line(
       "网络归属",
@@ -410,7 +461,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     );
     line(
       "所属实例",
-      ...related("data.database", "data.cache")
+      ...related("data.database", "data.cache", "data.mongodb")
         .filter((x) =>
           edges.some((e) => e.id === x.id && e.relation === "所属实例"),
         )
@@ -445,11 +496,11 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     add(
       "服务节点",
       ["节点", "角色", "可用区", "分片", "只读", "状态"],
-      related("data.node").map((x) => [
+      related("data.node", "data.mongo_node").map((x) => [
         link(x),
         cell(pick(x, "role")),
         cell(pick(x, "zone")),
-        cell(pick(x, "shard_id")),
+        cell(pick(x, "shard_id", "component_ref")),
         cell(pick(x, "read_only")),
         cell(term(pick(x, "state"))),
       ]),

@@ -206,6 +206,17 @@ with sync_playwright() as p:
         proof.locator('summary').click()
         assert 'volume.attachments[].instanceId' in proof.inner_text()
         assert '两端一致' in proof.inner_text()
+        for prefix in ['bj', 'cn']:
+            openname(prefix+'-web-autoscale')
+            assert 'api-gateway-01' in block('伸缩组与主机').inner_text()
+            graph()
+            assert '伸缩成员' in page.locator('.map').inner_text()
+            assert '伸缩接入' in page.locator('.map').inner_text()
+            openname(prefix+'-catalog-mongo')
+            assert 'member-1' in block('服务节点').inner_text()
+            graph()
+            assert 'member-1' in page.locator('.map').inner_text()
+        print('Scaling and MongoDB detail and topology PASS')
         openname('cn-office-link')
         assert 'corp-gateway' in page.locator('.overview').inner_text()
         graph()
@@ -233,7 +244,7 @@ with sync_playwright() as p:
             page.set_viewport_size(dict(width=390,height=844))
             assert guide.evaluate('g => g.scrollWidth <= g.clientWidth + 1')
             page.set_viewport_size(dict(width=1440,height=950))
-            for j, label in [(3,'边界防护'),(4,'容器归属')]:
+            for j, label in [(3,'边界防护'),(4,'容器归属'), (5,'伸缩成员'), (6,'实例与节点')]:
                 guide.locator('.questions button').nth(j).click()
                 guide.locator('.tabs [aria-pressed=true]').filter(has_text=label).wait_for()
             assert not guide.locator('[role=alert]').count()

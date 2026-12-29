@@ -56,11 +56,15 @@ func note(r *Resource) string {
 		return strings.Join(a, " · ")
 	}
 	switch r.Kind {
-	case "data.database", "data.cache":
+	case "compute.scaling":
+		return join("state", "scale_mode")
+	case "compute.scaling_member":
+		return join("zone", "state")
+	case "data.mongodb", "data.database", "data.cache":
 		return join("engine", "engine_version", "state")
 	case "data.endpoint":
 		return join("network_type", "domain", "address", "private_ip", "port")
-	case "data.node":
+	case "data.mongo_node", "data.node":
 		return join("role", "zone", "state")
 	case "dns.record":
 		return join("record_type", "target", "line", "ttl")
@@ -318,16 +322,20 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			} else {
 				walk("网络归属", start, hop{"所属网络", "net.vpc", "属于"})
 			}
-		case "data.database", "data.cache", "mq.kafka":
+		case "compute.scaling":
+			walk("伸缩成员", start, hop{"-所属伸缩组", "compute.scaling_member", "管理成员"}, hop{"伸缩主机", "compute.instance", "对应主机"})
+			walk("伸缩接入", start, hop{"关联负载均衡", "lb.instance", "关联负载均衡"})
+			fallthrough
+		case "data.mongodb", "data.database", "data.cache", "mq.kafka":
 			for _, sub := range next("所属子网") {
 				walk("网络归属", []Step{step(r, ""), step(sub, "位于")}, hop{"所属网络", "net.vpc", "属于"})
 			}
 			for _, master := range next("源实例") {
 				emit("实例与节点", []Step{step(master, ""), step(r, "源实例派生")})
 			}
-		case "data.endpoint", "data.node":
+		case "data.mongo_node", "data.endpoint", "data.node":
 			for _, inst := range next("所属实例") {
-				if r.Kind == "data.node" {
+				if r.Kind == "data.node" || r.Kind == "data.mongo_node" {
 					emit("实例与节点", []Step{step(inst, ""), step(r, "包含节点")})
 				} else {
 					walk("连接端点", []Step{step(inst, ""), step(r, "提供端点")}, hop{"绑定公网 IP", "net.eip", "绑定公网 IP"})

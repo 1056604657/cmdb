@@ -1556,5 +1556,107 @@
         "status": "RUNNING"
       }
     ]
+  },
+  "bas": {
+    "pageNo": 1,
+    "totalCount": 1,
+    "result": [
+      {
+        "groupId": "asg-1",
+        "groupName": "bj-web-autoscale",
+        "status": "RUNNING",
+        "nodeNum": 1,
+        "blbId": "lb-web",
+        "zoneInfo": [
+          {
+            "subnetId": "subnet-app",
+            "zone": "zoneA"
+          }
+        ],
+        "config": {
+          "minNodeNum": 1,
+          "maxNodeNum": 6,
+          "expectNum": 1,
+          "cooldownInSec": 180
+        },
+        "vpcId": "vpc-core"
+      }
+    ]
+  },
+  "basinfo/asg-1": {
+    "groupId": "asg-1",
+    "groupName": "bj-web-autoscale",
+    "status": "RUNNING",
+    "nodeNum": 1,
+    "blbId": "lb-web",
+    "zoneInfo": [
+      {
+        "subnetId": "subnet-app",
+        "zone": "zoneA"
+      }
+    ],
+    "config": {
+      "minNodeNum": 1,
+      "maxNodeNum": 6,
+      "expectNum": 1,
+      "cooldownInSec": 180
+    },
+    "vpcInfo": {
+      "vpcId": "vpc-core"
+    }
+  },
+  "basnodes/asg-1": {
+    "pageNo": 1,
+    "totalCount": 1,
+    "result": [
+      {
+        "instanceId": "i-demo-01",
+        "instanceName": "bj-api-gateway-01",
+        "status": "RUNNING",
+        "isProtected": true
+      }
+    ]
+  },
+  "bmongo": {
+    "isTruncated": false,
+    "dbInstances": [
+      {
+        "dbInstanceId": "mongo-1",
+        "dbInstanceName": "bj-catalog-mongo",
+        "dbInstanceStatus": "Running",
+        "engineVersion": "6.0",
+        "vpcId": "vpc-core",
+        "subnets": [
+          {
+            "subnetId": "subnet-app",
+            "zoneName": "zoneA"
+          }
+        ]
+      }
+    ]
+  },
+  "bmongoinfo/mongo-1": {
+    "dbInstanceId": "mongo-1",
+    "dbInstanceName": "bj-catalog-mongo",
+    "dbInstanceStatus": "Running",
+    "engineVersion": "6.0",
+    "vpcId": "vpc-core",
+    "subnets": [
+      {
+        "subnetId": "subnet-app",
+        "zoneName": "zoneA"
+      }
+    ],
+    "storageEngine": "WiredTiger",
+    "port": 27017,
+    "members": [
+      {
+        "memberId": "member-1",
+        "mongoStatus": "Running",
+        "mongoType": "PRIMARY",
+        "zoneName": "zoneA",
+        "ip": "10.20.1.90"
+      }
+    ]
   }
 }

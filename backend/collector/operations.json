@@ -1947,5 +1947,113 @@
     "service": "dns",
     "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.77/service/dns/api_list_zones.go",
     "version": "2018-08-01"
+  },
+  "bas": {
+    "provider": "baidu",
+    "product": "scaling",
+    "service": "AS",
+    "operation": "GET /v1/group",
+    "array": true,
+    "paging": "pageNo/pageSize",
+    "root": "result",
+    "label": "伸缩组清单",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/as/as.go",
+    "version": "v1"
+  },
+  "basinfo": {
+    "provider": "baidu",
+    "product": "scaling",
+    "service": "AS",
+    "operation": "GET /v1/group/detail/{groupId}",
+    "array": false,
+    "paging": "single",
+    "root": "",
+    "label": "伸缩组详情",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/as/as.go",
+    "version": "v1"
+  },
+  "basnodes": {
+    "provider": "baidu",
+    "product": "scaling",
+    "service": "AS",
+    "operation": "GET /v1/node",
+    "array": true,
+    "paging": "pageNo/pageSize",
+    "root": "result",
+    "label": "伸缩组成员",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/as/as.go",
+    "version": "v1"
+  },
+  "bmongo": {
+    "provider": "baidu",
+    "product": "mongo",
+    "service": "MongoDB",
+    "operation": "GET /v1/instance",
+    "array": true,
+    "paging": "marker/maxKeys",
+    "root": "dbInstances",
+    "label": "MongoDB 实例清单",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/mongodb/mongodb.go",
+    "version": "v1"
+  },
+  "bmongoinfo": {
+    "provider": "baidu",
+    "product": "mongo",
+    "service": "MongoDB",
+    "operation": "GET /v1/instance/{instanceId}",
+    "array": false,
+    "paging": "single",
+    "root": "",
+    "label": "MongoDB 实例详情",
+    "url": "https://github.com/baidubce/bce-sdk-go/blob/v0.9.281/services/mongodb/mongodb.go",
+    "version": "v1"
+  },
+  "vas": {
+    "provider": "volcengine",
+    "product": "scaling",
+    "service": "autoscaling",
+    "operation": "DescribeScalingGroups",
+    "array": true,
+    "paging": "PageNumber/PageSize",
+    "root": "Result.ScalingGroups",
+    "label": "伸缩组清单",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/autoscaling/api_describe_scaling_groups.go",
+    "version": "2020-01-01"
+  },
+  "vasnodes": {
+    "provider": "volcengine",
+    "product": "scaling",
+    "service": "autoscaling",
+    "operation": "DescribeScalingInstances",
+    "array": true,
+    "paging": "PageNumber/PageSize",
+    "root": "Result.ScalingInstances",
+    "label": "伸缩组成员",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/autoscaling/api_describe_scaling_instances.go",
+    "version": "2020-01-01"
+  },
+  "vmongo": {
+    "provider": "volcengine",
+    "product": "mongo",
+    "service": "mongodb",
+    "operation": "DescribeDBInstances",
+    "array": true,
+    "paging": "PageNumber/PageSize",
+    "root": "Result.DBInstances",
+    "label": "MongoDB 实例清单",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/mongodb/api_describe_db_instances.go",
+    "version": "2022-01-01"
+  },
+  "vmongoinfo": {
+    "provider": "volcengine",
+    "product": "mongo",
+    "service": "mongodb",
+    "operation": "DescribeDBInstanceDetail",
+    "array": false,
+    "paging": "single",
+    "root": "Result.DBInstance",
+    "label": "MongoDB 实例详情",
+    "url": "https://github.com/volcengine/volcengine-go-sdk/blob/v1.2.78/service/mongodb/api_describe_db_instance_detail.go",
+    "version": "2022-01-01"
   }
 }

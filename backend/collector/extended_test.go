@@ -36,7 +36,7 @@ func TestTOSRequest(t *testing.T) {
 func TestProductIsolation(t *testing.T) {
 	for _, p := range []string{"baidu", "volcengine"} {
 		reg := map[string]string{"baidu": "bj", "volcengine": "cn-beijing"}[p]
-		for _, product := range []string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka"} {
+		for _, product := range []string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo"} {
 			a, c, e := CollectRegion(p, reg, Replay(p), product)
 			if e != nil {
 				t.Fatal(p, product, e)
@@ -125,6 +125,10 @@ func TestProductRequests(t *testing.T) {
 		op, method, host, path string
 		params                 M
 	}{
+		{"basinfo", "GET", "as.bj.baidubce.com", "/v1/group/detail/as-1", M{"groupId": "as-1"}},
+		{"bmongoinfo", "GET", "mongodb.bj.baidubce.com", "/v1/instance/m-1", M{"instanceId": "m-1"}},
+		{"vasnodes", "GET", "open.volcengineapi.com", "/", M{"ScalingGroupId": "as-1"}},
+		{"vmongoinfo", "POST", "open.volcengineapi.com", "/", M{"InstanceId": "m-1"}},
 		{"bwaf", "POST", "waf.bj.baidubce.com", "/v1/waf/domain/list", M{"pageNo": 1, "pageSize": 50}},
 		{"bbuckets", "GET", "bj.bcebos.com", "/", nil},
 		{"bcdninfo", "GET", "cdn.baidubce.com", "/v2/domain/images.example.com/config", M{"domain": "images.example.com"}},

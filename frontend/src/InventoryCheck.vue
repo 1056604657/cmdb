@@ -78,6 +78,8 @@ const result = computed(() => {
           'net.dc_gateway',
           'net.cen',
           'mq.kafka',
+          'compute.scaling',
+          'data.mongodb',
           'storage.disk',
           'storage.snapshot',
           'lb.instance',

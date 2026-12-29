@@ -168,6 +168,9 @@ func (r *reader) rows(s string, args ...M) []M {
 	r.source = s
 	check(op.Provider == r.provider)
 	p := M{}
+	if s == "bmongo" {
+		p["manner"] = "marker"
+	}
 	if len(args) > 0 {
 		maps.Copy(p, args[0])
 	}
@@ -263,7 +266,10 @@ func (r *reader) rows(s string, args ...M) []M {
 			if op.Provider == "baidu" {
 				n, num = "totalCount", "pageNo"
 			}
-			info := obj(d[root])
+			info := d
+			if s != "bas" && s != "basnodes" {
+				info = obj(d[root])
+			}
 			switch s {
 			case "vcdn":
 				n, num = "Total", "PageNum"
@@ -274,14 +280,14 @@ func (r *reader) rows(s string, args ...M) []M {
 			case "vkafka":
 				n, num = "Total", ""
 			}
-			if s == "vrds" || s == "vpg" || s == "vzones" {
+			if s == "vmongo" || s == "vrds" || s == "vpg" || s == "vzones" {
 				n = "Total"
 			}
 			if s == "vredis" {
 				n = "TotalInstancesNum"
 			}
 			// Database and cache responses include totals without echoing the page number.
-			if info[num] == nil && (s == "vrds" || s == "vpg" || s == "vredis") {
+			if info[num] == nil && (s == "vmongo" || s == "vrds" || s == "vpg" || s == "vredis") {
 				num = ""
 			}
 			count, ok := info[n].(float64)

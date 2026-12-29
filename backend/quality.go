@@ -15,7 +15,9 @@ func ownedBy(kind, rel string) bool {
 		return rel == "所属防火墙"
 	case "net.cen_attachment":
 		return rel == "所属云企业网"
-	case "data.node", "data.endpoint":
+	case "compute.scaling_member":
+		return rel == "所属伸缩组"
+	case "data.mongo_node", "data.node", "data.endpoint":
 		return rel == "所属实例"
 	case "policy.rule":
 		return rel == "所属安全组" || rel == "所属企业安全组"

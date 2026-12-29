@@ -90,6 +90,7 @@ func (r *reader) require(key string) {
 }
 
 var labels = map[string]string{
+	"scaling": "弹性伸缩", "mongo": "MongoDB 数据库",
 	"dns":          "DNS 解析",
 	"vpn":          "VPN 网关",
 	"redis":        "Redis 缓存",

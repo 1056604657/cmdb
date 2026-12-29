@@ -6,9 +6,10 @@ import (
 )
 
 const AllProducts = DemoProducts + ",postgres"
-const DemoProducts = "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka"
+const DemoProducts = "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka,scaling,mongo"
 
 var extraInventory = map[string]string{
+	"Baidu AS": "bas", "Volcengine AS": "vas", "Baidu MongoDB": "bmongo", "Volcengine MongoDB": "vmongo",
 	"BOS": "bbuckets", "TOS": "vbuckets", "Baidu CDN": "bcdn", "Volcengine CDN": "vcdn",
 	"Baidu Cert": "bcert", "Volcengine Cert": "vcert", "Baidu WAF": "bwaf", "Volcengine WAF": "vwaf",
 	"Baidu CFW": "bcfw", "NAT Firewall": "vnatfw", "VPC Firewall": "vvpcfw",
@@ -17,7 +18,7 @@ var extraInventory = map[string]string{
 }
 
 func extraProduct(p string) bool {
-	return slices.Contains([]string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka"}, p)
+	return slices.Contains([]string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo"}, p)
 }
 func Supported(provider, p string) bool {
 	return extraProduct(p) || slices.Contains([]string{"rds", "redis", "dns", "vpn"}, p) || p == "postgres" && provider == "volcengine"
@@ -70,6 +71,12 @@ func (r *reader) extended(on map[string]bool) {
 	}
 	if on["interconnect"] {
 		r.interconnect()
+	}
+	if on["scaling"] {
+		r.scaling()
+	}
+	if on["mongo"] {
+		r.mongodb()
 	}
 	if on["kafka"] {
 		r.kafka()
@@ -277,7 +284,7 @@ func (r *reader) resolveExtended() {
 	}
 	for _, a := range r.items {
 		switch a.Kind {
-		case "edge.waf", "edge.cdn", "lb.listener":
+		case "edge.waf", "edge.cdn", "lb.listener", "compute.scaling":
 			for _, k := range []string{"cert_ref", "cert_refs", "certs"} {
 				for _, id := range many(a.Fields[k]) {
 					if cert := r.items[key("tls.certificate", "", str(id))]; cert != nil {
@@ -285,7 +292,11 @@ func (r *reader) resolveExtended() {
 					}
 				}
 			}
-			if a.Kind == "edge.waf" {
+			if a.Kind == "edge.waf" || a.Kind == "compute.scaling" {
+				relation := "防护负载均衡"
+				if a.Kind == "compute.scaling" {
+					relation = "关联负载均衡"
+				}
 				for _, id := range many(a.Fields["lb_refs"]) {
 					if str(id) == "" {
 						continue
@@ -293,9 +304,9 @@ func (r *reader) resolveExtended() {
 					candidates := lbs[str(id)]
 					if len(candidates) == 1 {
 						lb := candidates[0]
-						a.link("防护负载均衡", lb.Kind, lb.Parent, lb.ID())
+						a.link(relation, lb.Kind, lb.Parent, lb.ID())
 					} else {
-						a.Links = append(a.Links, Link{Relation: "防护负载均衡", Target: key("lb.instance", "", str(id)), Reason: "目标缺失或跨产品标识冲突"})
+						a.Links = append(a.Links, Link{Relation: relation, Target: key("lb.instance", "", str(id)), Reason: "目标缺失或跨产品标识冲突"})
 					}
 				}
 			}

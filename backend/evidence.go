@@ -15,6 +15,7 @@ type observedEdge struct {
 func (observedEdge) TableName() string { return "edges" }
 
 var references = map[string][]string{
+	"伸缩主机": {"instance_ref"}, "关联负载均衡": {"lb_refs"},
 	"边界实例": {"native_id"}, "绑定防火墙": {"firewall_ref"},
 	"所属专线": {"circuit_ref"}, "接入专线网关": {"gateway_ref", "native_id"}, "所属云企业网": {"cen_ref"}, "接入私有网络": {"native_id"},
 	"保护网关": {"nat_ref"}, "使用证书": {"cert_ref", "cert_refs", "certs"}, "防护负载均衡": {"lb_refs"}, "回源存储桶": {"bucket_refs"},

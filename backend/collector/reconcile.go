@@ -42,7 +42,7 @@ func reconcile(items map[string]*Asset) {
 			}
 			reason := ""
 			switch l.Relation {
-			case "所属子网", "使用路由表", "绑定网络 ACL", "防护负载均衡", "保护网关":
+			case "关联负载均衡", "所属子网", "使用路由表", "绑定网络 ACL", "防护负载均衡", "保护网关":
 				if different("vpc_ref") {
 					reason = "两端 VPC 不一致"
 				}
@@ -53,6 +53,13 @@ func reconcile(items map[string]*Asset) {
 						if left != "" && right != "" && left != right {
 							reason = "路由表与网关 VPC 不一致"
 						}
+					}
+				}
+			case "伸缩主机":
+				if group := items[key("compute.scaling", "", a.Parent)]; group != nil {
+					vpc := str(group.Fields["vpc_ref"])
+					if vpc != "" && str(b.Fields["vpc_ref"]) != "" && vpc != str(b.Fields["vpc_ref"]) {
+						reason = "伸缩组与主机 VPC 不一致"
 					}
 				}
 			case "节点池成员":

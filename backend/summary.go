@@ -69,6 +69,9 @@ func summarize(resources []Resource, edges map[Edge]bool) {
 		}
 		switch r.Kind {
 		case "compute.instance":
+			for _, member := range in[key{r.ID, "伸缩主机"}] {
+				emit("弹性伸缩", chain(member, "所属伸缩组")...)
+			}
 			for _, node := range in[key{r.ID, "运行于"}] {
 				emit("容器归属", chain(node, "所属集群", "所属节点池")...)
 			}

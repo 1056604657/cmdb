@@ -91,7 +91,7 @@ func TestPlatform(t *testing.T) {
 		call("POST", "auth/login", "", M{"name": "missing-1"}, 401)
 	})
 	var staleTag Resource
-	must(db.Where("scope=1 AND native='i-demo-01'").Take(&staleTag).Error)
+	must(db.Where("scope=1 AND kind='compute.instance' AND native='i-demo-01'").Take(&staleTag).Error)
 	must(db.Exec("update resources set sources=jsonb_set(sources,'{tags,retained}','true') where id=?", staleTag.ID).Error)
 	options := call("GET", "resources?options=1&scope=1", admin, nil, 200)
 	if strings.Contains(encoded(options), "service=api-gateway") || !strings.Contains(encoded(options), "BCC") {
@@ -199,12 +199,25 @@ func TestPlatform(t *testing.T) {
 		}
 	}
 	var hosts []Resource
-	must(db.Where("native=?", "i-demo-01").Order("scope").Find(&hosts).Error)
+	must(db.Where("kind='compute.instance' and native=?", "i-demo-01").Order("scope").Find(&hosts).Error)
 	if len(hosts) != 2 {
 		t.Fatal("identity")
 	}
 	own, other := "resources/"+hosts[0].ID, "resources/"+hosts[1].ID
 	for _, h := range hosts {
+		if h.PathCounts["伸缩成员"] != 1 {
+			t.Fatal("wrong scaling membership", h.Native, h.PathCounts)
+		}
+		var group Resource
+		must(db.Where("scope=? AND kind='compute.scaling'", h.Scope).Take(&group).Error)
+		if group.PathCounts["伸缩接入"] != 1 || group.PathCounts["伸缩成员"] != 1 {
+			t.Fatal(group.PathCounts)
+		}
+		var mongo Resource
+		must(db.Where("scope=? AND kind='data.mongodb'", h.Scope).Take(&mongo).Error)
+		if mongo.PathCounts["实例与节点"] != 1 || mongo.PathCounts["网络归属"] != 1 {
+			t.Fatal(mongo.PathCounts)
+		}
 		counts := map[string]int{}
 		for _, path := range h.Paths {
 			counts[path.Title]++
@@ -290,7 +303,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
 		t.Fatal("coverage leak")
 	}
-	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 65 {
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 70 {
 		t.Fatal("coverage missing")
 	}
 	assignment := own + "/assignment"
@@ -354,7 +367,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
 		t.Fatal("lost ownership")
 	}
-	if n != 167 {
+	if n != 175 {
 		t.Fatal(n)
 	}
 	// Even repeated detail failures must not archive prior inventory.

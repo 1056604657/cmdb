@@ -50,6 +50,20 @@ const topics = [
     prefer: "容器归属",
     hint: "从集群查到节点池、容器节点与承载节点的云服务器。",
   },
+  {
+    label: "哪些主机会自动伸缩",
+    icon: "server",
+    kind: "compute.scaling",
+    prefer: "伸缩成员",
+    hint: "查看伸缩组管理的主机，以及关联的负载均衡。",
+  },
+  {
+    label: "MongoDB 节点在哪里",
+    icon: "disk",
+    kind: "data.mongodb",
+    prefer: "实例与节点",
+    hint: "按实例查看节点角色、可用区和所在网络。",
+  },
 ];
 const live = computed(() => props.nodes.filter((n) => !n.paused && !n.missing));
 const index = computed(() => new Map(live.value.map((n) => [n.id, n])));
@@ -197,6 +211,12 @@ const networks = computed(() => {
   return groups;
 });
 const explanation: Record<string, string> = {
+  伸缩成员:
+    "伸缩组按容量策略增减成员。成员记录与实际云服务器分别展示，可点击查看缩容保护和主机配置。",
+  伸缩接入:
+    "伸缩组关联的负载均衡。具体哪些主机正在接收请求，还需要核对转发规则和健康检查。",
+  实例与节点:
+    "查看数据库包含的节点。点击节点可查看已采到的角色、可用区和组件信息。",
   负载转发:
     "按箭头从监听端口读到后端。服务器组和 IP 组决定请求可以发往哪些目标。",
   监听规则: "监听器按条件匹配请求，未画出转发目标的规则需要检查其动作。",

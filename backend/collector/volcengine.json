@@ -1717,5 +1717,84 @@
         }
       ]
     }
+  },
+  "vas": {
+    "Result": {
+      "PageNumber": 1,
+      "TotalCount": 1,
+      "ScalingGroups": [
+        {
+          "ScalingGroupId": "asg-1",
+          "ScalingGroupName": "cn-web-autoscale",
+          "LifecycleState": "Active",
+          "MinInstanceNumber": 1,
+          "MaxInstanceNumber": 4,
+          "DesireInstanceNumber": 1,
+          "TotalInstanceCount": 1,
+          "VpcId": "vpc-core",
+          "SubnetIds": [
+            "subnet-app"
+          ],
+          "ServerGroupAttributes": [
+            {
+              "LoadBalancerId": "lb-web",
+              "Port": 80
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "vasnodes/asg-1": {
+    "Result": {
+      "PageNumber": 1,
+      "TotalCount": 1,
+      "ScalingInstances": [
+        {
+          "ScalingGroupId": "asg-1",
+          "InstanceId": "i-demo-01",
+          "Status": "InService",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vmongo": {
+    "Result": {
+      "Total": 1,
+      "DBInstances": [
+        {
+          "InstanceId": "mongo-1",
+          "InstanceName": "cn-catalog-mongo",
+          "InstanceStatus": "Running",
+          "DBEngineVersion": "6.0",
+          "VpcId": "vpc-core",
+          "SubnetId": "subnet-app",
+          "ZoneId": "cn-beijing-a"
+        }
+      ]
+    }
+  },
+  "vmongoinfo/mongo-1": {
+    "Result": {
+      "DBInstance": {
+        "InstanceId": "mongo-1",
+        "InstanceName": "cn-catalog-mongo",
+        "InstanceStatus": "Running",
+        "DBEngineVersion": "6.0",
+        "VpcId": "vpc-core",
+        "SubnetId": "subnet-app",
+        "ZoneId": "cn-beijing-a",
+        "Nodes": [
+          {
+            "NodeId": "member-1",
+            "NodeStatus": "Running",
+            "NodeRole": "Primary",
+            "ZoneId": "cn-beijing-a",
+            "TotalStorageGB": 100
+          }
+        ]
+      }
+    }
   }
 }

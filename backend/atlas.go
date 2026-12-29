@@ -79,6 +79,8 @@ func assignment(c *gin.Context) {
 }
 
 var required = map[string][]string{
+	"compute.scaling": {"name", "state", "vpc_ref", "min_nodes", "max_nodes"}, "compute.scaling_member": {"state", "instance_ref"},
+	"data.mongodb": {"name", "engine_version", "vpc_ref", "state"}, "data.mongo_node": {"state", "zone"},
 	"policy.boundary": {"state", "region", "boundary_type"},
 	"storage.bucket":  {"region", "created_at"}, "tls.certificate": {"domain", "expires_at"},
 	"edge.cdn": {"domain", "state", "cname"}, "edge.waf": {"domain", "protection"},
