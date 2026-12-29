@@ -255,6 +255,32 @@ with sync_playwright() as p:
             assert disk in isolated.nth(i).locator('..').inner_text()
         assert not errors, errors
         print('Evidence, regions, reconciliation and isolated resources PASS')
+        # Synthetic partial publication followed by a failed job.
+        def stale_inventory(route):
+            original = route.fetch()
+            data = original.json()
+            data['coverage'].update(published_failures=['云服务器'],last=999998,status='failed')
+            vm = next(n for n in data['nodes'] if n['kind']=='compute.instance')
+            data['nodes'].extend([
+                dict(vm,id='old',native_id='old-id',paused=True,observed_batch=21),
+                dict(vm,id='lost',native_id='missing-id',missing=1,observed_batch=22),
+                dict(vm,id='duplicate')])
+            route.fulfill(response=original,json=data)
+        page.locator('aside').get_by_text('资产台账',exact=True).click()
+        page.route('**/scopes/1/atlas',stale_inventory)
+        page.locator('aside').get_by_text('账号全景',exact=True).click()
+        warning = page.locator('.freshness').first
+        warning.locator('summary').click()
+        text = warning.inner_text()
+        assert '999998' in text and '采集不完整' in text and '上次采到 #21' in text and '上次采到 #22' in text,text
+        warning.get_by_text('查看采集核查 ›',exact=True).click()
+        page.get_by_text('独立清单对账',exact=False).first.click()
+        field=page.get_by_label('云端清单').first
+        field.fill('old-id\nmissing-id\nunknown-id')
+        text=field.locator('..').inner_text()
+        assert '仅云端 1 项' in text and '云端存在但本批次未确认 2 项' in text and '需按产品或父资源核查 1 项' in text,text
+        page.unroute('**/scopes/1/atlas',stale_inventory)
+        print('Retained inventory and ambiguous IDs PASS')
         page.locator('aside').get_by_text('采集管理', exact=True).click()
         page.get_by_text('定时采集日报',exact=True).wait_for()
         page.locator('.sync .primary').first.click()

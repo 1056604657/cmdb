@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.19.0
+  version: 0.19.1
 servers:
 - url: /api/v1
 security:
@@ -361,6 +361,7 @@ paths:
                     properties:
                       last: {type: integer}
                       published: {type: string, format: date-time, nullable: true}
+                      published_failures: {type: array, items: {type: string}, description: 已发布批次采集失败的分组名称，仅 coverage.read 可见}
                       status: {type: string}
                       error: {type: string}
                       operations:
@@ -1030,6 +1031,7 @@ components:
     AtlasNode:
       type: object
       properties:
+        observed_batch: {type: integer, description: 此资产上次从清单采到的批次}
         id: {type: string}
         name: {type: string}
         kind: {type: string}

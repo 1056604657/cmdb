@@ -107,7 +107,7 @@ var required = map[string][]string{
 func gaps(a Resource) []string {
 	out := []string{}
 	if a.Paused {
-		return []string{"产品采集已暂停"}
+		return []string{"本次未更新，保留上次清单"}
 	}
 	if a.Missing > 0 {
 		return []string{"清单未返回，待复核"}
@@ -198,7 +198,7 @@ func atlas(c *gin.Context) {
 		}
 		nodes := []M{}
 		for _, r := range rows {
-			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "paused": r.Paused, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
+			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "paused": r.Paused, "observed_batch": r.Batch, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
 			if r.Missing > 0 || r.Paused || r.Sources["tags"]["retained"] == true {
 				delete(n, "tags")
 			}
@@ -242,7 +242,15 @@ func atlas(c *gin.Context) {
 				ops = append(ops, info)
 			}
 			sort.Slice(ops, func(i, j int) bool { return txt(ops[i]["id"]) < txt(ops[j]["id"]) })
-			result["coverage"] = M{"operations": ops, "status": last.displayStatus(), "error": last.Error, "last": last.ID, "published": success.Finished}
+			// A subsequent failed or pending job does not replace the published inventory.
+			failures := []string{}
+			for _, v := range success.Results {
+				if v.Status == "failed" {
+					failures = append(failures, v.Label)
+				}
+			}
+			sort.Strings(failures)
+			result["coverage"] = M{"published_failures": failures, "operations": ops, "status": last.displayStatus(), "error": last.Error, "last": last.ID, "published": success.Finished}
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})

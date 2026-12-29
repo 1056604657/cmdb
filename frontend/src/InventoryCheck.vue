@@ -16,6 +16,15 @@ const result = computed(() => {
   const actual = new Set(
     rows.filter((n) => !n.missing && !n.paused).map((n) => n.native_id),
   );
+  const pending = new Set(
+    rows.filter((n) => n.paused || n.missing).map((n) => n.native_id),
+  );
+  const ambiguous = new Set<string>(),
+    seen = new Set<string>();
+  for (const n of rows) {
+    if (seen.has(n.native_id)) ambiguous.add(n.native_id);
+    seen.add(n.native_id);
+  }
   const expected = new Set(
     input.value
       .split(/\r?\n/)
@@ -26,8 +35,12 @@ const result = computed(() => {
     expected: expected.size,
     actual: actual.size,
     pending: rows.filter((n) => n.missing || n.paused).length,
-    absent: [...expected].filter((id) => !actual.has(id)),
-    extra: [...actual].filter((id) => !expected.has(id)),
+    uncertain: [...expected].filter(
+      (id) => pending.has(id) && !ambiguous.has(id),
+    ),
+    ambiguous: [...ambiguous],
+    absent: [...expected].filter((id) => !seen.has(id)),
+    extra: [...actual].filter((id) => !expected.has(id) && !ambiguous.has(id)),
   };
 });
 </script>
@@ -91,10 +104,12 @@ const result = computed(() => {
     <template v-else-if="result.expected || empty">
       <p>
         独立清单 {{ result.expected }} 项 · 批次 #{{ batch }} 当前记录
-        {{ result.actual }} 项 · 暂停或待复核 {{ result.pending }} 条已排除
+        {{ result.actual }} 项 · 未更新或待复核 {{ result.pending }} 条
       </p>
       <div
         v-for="[title, list] in [
+          ['云端存在但本批次未确认', result.uncertain],
+          ['同一 ID 多条记录，需按产品或父资源核查', result.ambiguous],
           ['仅云端', result.absent],
           ['仅本批次', result.extra],
         ] as const"

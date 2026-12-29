@@ -375,6 +375,29 @@ func TestPlatform(t *testing.T) {
 		}
 		must(err)
 	}
+	verifyAtlas := func(status string, failed bool) {
+		atlas := call("GET", "scopes/1/atlas", admin, nil, 200)
+		coverage := atlas["coverage"].(M)
+		failures := coverage["published_failures"].([]any)
+		if coverage["status"] != status || failed && (len(failures) != 1 || failures[0] != "RDS 数据库") || !failed && len(failures) != 0 {
+			t.Fatal(coverage["status"], failures)
+		}
+		for _, raw := range atlas["nodes"].([]any) {
+			node := raw.(M)
+			if node["id"] == saved.ID {
+				if node["paused"] != failed || failed && txt(node["observed_batch"]) != txt(saved.Batch) || !failed && node["observed_batch"] != atlas["batch"] {
+					t.Fatal("incorrect last observation")
+				}
+				return
+			}
+		}
+		t.Fatal("missing retained database")
+	}
+	verifyAtlas("partial", true)
+	if _, err := syncScope(db, live, func(string, M) (M, error) { return nil, fmt.Errorf("failed") }, "test"); err == nil {
+		t.Fatal("accepted failed run")
+	}
+	verifyAtlas("failed", true)
 	var paused Resource
 	must(db.Where("id=?", saved.ID).Take(&paused).Error)
 	if !paused.Paused || paused.Missing != 0 || len(paused.Paths) != 0 {
@@ -382,6 +405,7 @@ func TestPlatform(t *testing.T) {
 	}
 	_, err = syncScope(db, s, collector.Replay("baidu"), "test")
 	must(err)
+	verifyAtlas("complete", false)
 	var resumed Resource
 	must(db.Where("id=?", saved.ID).Take(&resumed).Error)
 	if resumed.Paused || resumed.PathCounts["连接端点"] == 0 {

@@ -20,6 +20,7 @@ type Node = {
   cidr?: string;
   missing: number;
   paused: boolean;
+  observed_batch?: number;
   issues?: string[];
   assignment?: { service: string; team: string; owner: string };
 };
@@ -46,6 +47,7 @@ type Atlas = {
   after?: string;
   coverage?: {
     published?: string;
+    published_failures?: string[];
     operations: Op[];
     status: string;
     error: string;
@@ -104,7 +106,10 @@ const visible = computed(() =>
       (!selected.value || m.scope === selected.value),
   ),
 );
-const all = computed(() => visible.value.flatMap((m) => m.nodes));
+const current = (n: Node) => !n.missing && !n.paused;
+const all = computed(() =>
+  visible.value.flatMap((m) => m.nodes.filter(current)),
+);
 const keys = computed(() =>
   Array.from(
     new Set([
@@ -231,9 +236,11 @@ function regionStatus(m: Atlas) {
   );
 }
 function build(m: Atlas) {
-  const idx = new Map(m.nodes.map((n) => [n.id, n]));
+  const fresh = m.nodes.filter(current);
+  const stale = m.nodes.filter((n) => !current(n));
+  const idx = new Map(fresh.map((n) => [n.id, n]));
   const incoming = new Map<string, Map<string, Node[]>>();
-  for (const n of m.nodes)
+  for (const n of fresh)
     for (const [rel, targets] of Object.entries(n.refs || {}))
       for (const t of targets) {
         if (!incoming.has(t)) incoming.set(t, new Map());
@@ -299,6 +306,9 @@ function build(m: Atlas) {
   });
   return {
     m,
+    stale,
+    observed: fresh.length,
+    paused: stale.filter((n) => n.paused).length,
     networks,
     related,
     products: groupsByProduct(m.nodes),
@@ -316,8 +326,11 @@ function build(m: Atlas) {
 const diagrams = computed(() => visible.value.map(build));
 const stats = computed(() => [
   ["范围", visible.value.length],
-  ["资产", all.value.length],
-  ["云服务器", all.value.filter((r) => r.kind === "compute.instance").length],
+  ["发布清单资产", all.value.length],
+  [
+    "发布清单云服务器",
+    all.value.filter((r) => r.kind === "compute.instance").length,
+  ],
   ["业务 / 标签值", services.value.length],
 ]);
 </script>
@@ -390,6 +403,9 @@ const stats = computed(() => [
       class="panel account"
       v-for="{
         m,
+        stale,
+        observed,
+        paused,
         networks,
         related,
         inventory,
@@ -408,7 +424,55 @@ const stats = computed(() => [
             {{ m.batch ? "批次 #" + m.batch : "暂无成功批次" }}</small
           >
         </div>
-        <span>{{ m.nodes.length }} 项资产</span>
+        <span
+          >已采到 {{ observed }} 项 · 未更新 {{ paused }} 项 · 待复核
+          {{ stale.length - paused }} 项</span
+        >
+      </div>
+      <div
+        class="freshness"
+        v-if="
+          stale.length ||
+          m.coverage?.published_failures?.length ||
+          (m.coverage?.last && m.coverage.last !== m.batch)
+        "
+      >
+        <p v-if="m.coverage?.last && m.coverage.last !== m.batch">
+          最近任务 #{{ m.coverage.last }}
+          {{ statusText(m.coverage.status) }}，{{
+            m.batch ? "当前展示已发布批次 #" + m.batch : "尚无已发布清单"
+          }}。
+        </p>
+        <p v-if="m.coverage?.published_failures?.length">
+          批次 #{{ m.batch }} 采集不完整 ·
+          {{
+            m.coverage.published_failures.join("、")
+          }}。相关资源和关系可能缺失。
+        </p>
+        <details v-if="stale.length">
+          <summary>未计入架构的历史记录 · {{ stale.length }} 项</summary>
+          <div class="retained">
+            <button
+              v-for="n in stale"
+              :key="n.id"
+              class="finding"
+              @click="emit('preview', n.id)"
+            >
+              {{ n.paused ? "未更新" : "待复核" }} · {{ n.product }} ·
+              {{ n.name || n.native_id }}
+              <small v-if="n.observed_batch"
+                >上次采到 #{{ n.observed_batch }}</small
+              >
+            </button>
+          </div>
+        </details>
+        <button
+          v-if="m.coverage && tab !== '采集核查'"
+          class="link"
+          @click="tab = '采集核查'"
+        >
+          查看采集核查 ›
+        </button>
       </div>
       <ArchitectureGuide
         v-if="tab === '架构导览'"
@@ -542,9 +606,6 @@ const stats = computed(() => [
             {{ m.coverage.operations.length }}
             项已接入接口。未调用可能因没有上游对象。实际账号资源总数仍需独立清单核对。
           </p>
-          <p v-if="m.batch && m.batch !== m.coverage.last">
-            最近任务未发布，下方资产仍来自发布批次 #{{ m.batch }}
-          </p>
           <details open>
             <summary>最近任务 · 产品与地域覆盖</summary>
             <p>{{ regionStatus(m) }}。可用地域不代表该账号拥有资源。</p>
@@ -565,7 +626,7 @@ const stats = computed(() => [
             <div class="coverage-grid">
               <div v-for="[name, count] in products">
                 <strong>{{ name }}</strong><small
-                  >采到 {{ count.observed }} · 暂停或待复核
+                  >采到 {{ count.observed }} · 未更新或待复核
                   {{ count.pending }}</small
                 >
               </div>
@@ -585,7 +646,13 @@ const stats = computed(() => [
             >
               {{ n.name }} · {{ n.issues?.map(issue).join("、") }}
             </button>
-            <p v-if="m.batch && !issues.length">
+            <p
+              v-if="
+                m.batch &&
+                !issues.length &&
+                !m.coverage.published_failures?.length
+              "
+            >
               本批次未发现缺少关键字段、未解析引用、沿用旧值或待复核的记录。
             </p>
           </details>
@@ -638,6 +705,30 @@ const stats = computed(() => [
   </div>
 </template>
 <style scoped>
+.freshness {
+  padding: 12px 20px;
+  background: #fff7e6;
+  color: #794614;
+  border-left: 3px solid #db9426;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.atlas .freshness p {
+  color: inherit;
+  margin: 3px 0 7px;
+}
+.freshness summary {
+  cursor: pointer;
+}
+.retained {
+  max-height: 260px;
+  overflow: auto;
+  background: white;
+}
+.freshness .link {
+  margin-top: 6px;
+}
+
 .atlas {
   display: grid;
   gap: 16px;
