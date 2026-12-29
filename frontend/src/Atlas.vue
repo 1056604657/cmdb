@@ -5,6 +5,7 @@ import { kinds, labels } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountKey } from "./api";
 import InventoryCheck from "./InventoryCheck.vue";
+import ArchitectureGuide from "./ArchitectureGuide.vue";
 import Icon from "./Icon.vue";
 type Node = {
   id: string;
@@ -325,7 +326,7 @@ const stats = computed(() => [
     <div class="panel toolbar">
       <div class="controls">
         <button
-          v-for="t in ['全局架构', '业务视图', '采集核查']"
+          v-for="t in ['全局架构', '架构导览', '业务视图', '采集核查']"
           v-show="t !== '采集核查' || maps.some((m) => m.coverage)"
           :class="{ chosen: tab === t }"
           @click="tab = t"
@@ -409,6 +410,14 @@ const stats = computed(() => [
         </div>
         <span>{{ m.nodes.length }} 项资产</span>
       </div>
+      <ArchitectureGuide
+        v-if="tab === '架构导览'"
+        :nodes="m.nodes"
+        :batch="m.batch"
+        :scope="m.scope"
+        @preview="emit('preview', $event)"
+        @graph="emit('graph', $event)"
+      />
       <template v-if="tab === '全局架构'">
         <div v-if="!networks.length" class="pad">
           当前范围没有已确认的 VPC。
