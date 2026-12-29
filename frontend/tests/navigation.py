@@ -112,9 +112,13 @@ with sync_playwright() as pw:
     data = preview.value.json()
     drawer = page.locator("dialog[open]")
     drawer.get_by_text("打开完整详情", exact=True).wait_for()
-    assert drawer.locator(".facts").count() == len(data["fields"])
-    assert drawer.locator("nav").count() == 0
-    assert drawer.get_by_text("打开拓扑", exact=True).count() == 0
+    assert drawer.locator(".facts").count() == sum(v is not None for v in data["fields"].values())
+    assert drawer.locator(".preview-tab").inner_text() == "详情"
+    assert drawer.get_by_text("关联资源", exact=True).count() == 0
+    assert drawer.get_by_text("影响分析", exact=True).count() == 0
+    assert drawer.locator("pre, .api-response").count() == 0
+    assert "env=prod" in drawer.locator(".facts").filter(has_text="云标签").inner_text()
+    assert drawer.get_by_text("打开拓扑", exact=True).is_visible()
     assert page.evaluate("calls") == [data["id"]]
     page.get_by_label("关闭侧栏").click()
     assert page.locator(".overview .metrics").is_visible()
