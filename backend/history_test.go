@@ -65,11 +65,11 @@ func TestHistory(t *testing.T) {
 		return n
 	}
 	b.Demo = false
-	for _, products := range []string{"rds,redis,dns,vpn", "redis,dns,vpn", "rds,redis,dns,vpn", "empty", "empty", "empty", "rds,redis,dns,vpn"} {
+	for _, products := range []string{"rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "empty", "empty", "empty", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka"} {
 		f := collector.Replay(b.Provider)
 		t.Setenv("WORKER_PRODUCTS", products)
 		if products == "empty" {
-			t.Setenv("WORKER_PRODUCTS", "rds,redis,dns,vpn")
+			t.Setenv("WORKER_PRODUCTS", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka")
 			orig := f
 			f = func(k string, p M) (M, error) {
 				if k == "brds" {

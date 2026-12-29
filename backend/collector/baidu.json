@@ -1,4 +1,182 @@
 {
+  "bboundary/eip": {
+    "isTruncated": false,
+    "instances": []
+  },
+  "bboundary/nat": {
+    "isTruncated": false,
+    "instances": [
+      {
+        "instanceId": "nat-1",
+        "instanceName": "egress",
+        "cfwId": "cfw-1",
+        "region": "bj",
+        "status": "protected",
+        "vpcId": "vpc-core"
+      }
+    ]
+  },
+  "bboundary/etGateway": {
+    "isTruncated": false,
+    "instances": []
+  },
+  "bboundary/peerconn": {
+    "isTruncated": false,
+    "instances": []
+  },
+  "bboundary/csn": {
+    "isTruncated": false,
+    "instances": []
+  },
+  "bboundary/ipv6Gateway": {
+    "isTruncated": false,
+    "instances": []
+  },
+  "bbuckets": {
+    "buckets": [
+      {
+        "name": "demo-archive-bj",
+        "location": "bj",
+        "creationDate": "2026-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "bcdn": {
+    "domains": [
+      {
+        "name": "assets.example.com"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bcdninfo": {
+    "domain": "assets.example.com",
+    "cname": "assets.cdn.example.com",
+    "status": "RUNNING",
+    "origin": [
+      {
+        "peer": "demo-archive-bj.bj.bcebos.com"
+      }
+    ],
+    "https": {
+      "enabled": true,
+      "certId": "cert-1"
+    }
+  },
+  "bcert": {
+    "certs": [
+      {
+        "certId": "cert-1",
+        "certName": "assets-tls",
+        "certCommonName": "assets.example.com",
+        "certStopTime": "2027-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "bwaf": {
+    "result": {
+      "result": [
+        {
+          "uuid": "site-1",
+          "subdomain": "api.example.com",
+          "wafType": "saas",
+          "instanceID": "waf-1",
+          "defenseSwitch": 1,
+          "cname": "api.waf.example.com"
+        }
+      ],
+      "tableCount": 1
+    },
+    "success": true
+  },
+  "bcfw": {
+    "cfws": [
+      {
+        "cfwId": "cfw-1",
+        "name": "border"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bcfwinfo": {
+    "cfwId": "cfw-1",
+    "name": "border",
+    "border": 1,
+    "bindInstanceNum": 1,
+    "cfwRules": [
+      {
+        "cfwId": "cfw-1",
+        "cfwRuleId": "rule-01",
+        "protocol": "TCP",
+        "direction": "in",
+        "destPort": "443",
+        "action": "allow",
+        "priority": 100
+      }
+    ]
+  },
+  "bet": {
+    "ets": [
+      {
+        "Id": "dc-1",
+        "name": "bj-office",
+        "status": "active",
+        "isp": "isp"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bchannel": {
+    "etChannels": [
+      {
+        "id": "channel-1",
+        "name": "office-link",
+        "status": "active",
+        "vlanId": 14,
+        "bgpStatus": "up"
+      }
+    ]
+  },
+  "bpeer": {
+    "peerConns": [
+      {
+        "peerConnId": "peer-1",
+        "role": "acceptor",
+        "localVpcId": "vpc-core",
+        "peerVpcId": "remote-vpc",
+        "peerRegion": "gz",
+        "localRegion": "bj",
+        "status": "active"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bkafka": {
+    "clusters": [
+      {
+        "clusterId": "kafka-1",
+        "name": "bj-events",
+        "state": "RUNNING",
+        "kafkaVersion": "3.6"
+      }
+    ],
+    "isTruncated": false
+  },
+  "bkafkainfo": {
+    "cluster": {
+      "clusterId": "kafka-1",
+      "provisioned": {
+        "vpcId": "vpc-core",
+        "subnetIds": [
+          "subnet-app"
+        ],
+        "securityGroupIds": [
+          "sg-web"
+        ],
+        "numberOfBrokerNodes": 3
+      }
+    }
+  },
   "bregions": {
     "regions": [
       {

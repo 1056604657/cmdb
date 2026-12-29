@@ -549,16 +549,14 @@ const stats = computed(() => [
               </div>
             </div>
             <p>
-              尚未接入的产品包括对象存储、CDN、云防火墙、WAF
-              和专线。接口调用数不代表资源总数。
+              账号级产品仅在归属地域采集。对象存储统计存储桶，不枚举文件。接口调用数不代表资源总数。
             </p>
           </details>
           <details v-if="m.batch">
             <summary>已入库产品 · 批次 #{{ m.batch }} · 含规则和子资源</summary>
             <div class="coverage-grid">
               <div v-for="[name, count] in products">
-                <strong>{{ name }}</strong
-                ><small
+                <strong>{{ name }}</strong><small
                   >采到 {{ count.observed }} · 暂停或待复核
                   {{ count.pending }}</small
                 >

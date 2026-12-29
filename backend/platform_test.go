@@ -290,7 +290,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
 		t.Fatal("coverage leak")
 	}
-	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 52 {
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 65 {
 		t.Fatal("coverage missing")
 	}
 	assignment := own + "/assignment"
@@ -354,7 +354,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
 		t.Fatal("lost ownership")
 	}
-	if n != 144 {
+	if n != 167 {
 		t.Fatal(n)
 	}
 	// Turning an optional API off cannot archive its inventory.
@@ -603,7 +603,7 @@ func TestPlatform(t *testing.T) {
 	must(checkAccount(db, otherAccount, digest("example-c")))
 	t.Run("credentials", func(t *testing.T) {
 		t.Setenv("CMDB_CREDENTIAL_KEY", strings.Repeat("ab", 32))
-		data := M{"provider": "baidu", "account": "test-managed", "region": "bj", "name": "Synthetic", "access": "test-access-abc", "secret": "test-secret-xyz", "products": []string{"rds", "dns"}}
+		data := M{"provider": "baidu", "account": "test-managed", "region": "bj", "name": "Synthetic", "access": "test-access-abc", "secret": "test-secret-xyz", "products": []string{"rds", "dns", "object", "cert", "cdn", "firewall", "kafka"}}
 		const save = "iam/credentials/save"
 		call("POST", save, admin, data, 403)
 		t.Setenv("CMDB_DEMO", "0")
@@ -656,7 +656,7 @@ func TestPlatform(t *testing.T) {
 		})
 		var run Run
 		must(db.Where("scope=?", scope.ID).First(&run).Error)
-		if !invoked || run.Status != "complete" {
+		if !invoked || run.Status != "complete" || run.Counts["bbuckets"] == nil || run.Counts["bcfw"] == nil || run.Counts["bcdninfo"] == nil {
 			t.Fatal("managed run", run.Status, run.Error)
 		}
 		second := Scope{Provider: "baidu", Account: scope.Account, Region: "gz", Name: "test region"}
@@ -668,7 +668,7 @@ func TestPlatform(t *testing.T) {
 		managedPass(key, func(w collector.Worker) collector.Fetch { return collector.Replay(w.Provider) })
 		run = Run{}
 		must(db.Where("scope=?", second.ID).First(&run).Error)
-		if run.Status != "complete" || run.Trigger != "scheduled" || run.Counts["bzones"] != nil {
+		if run.Status != "complete" || run.Trigger != "scheduled" || run.Counts["bzones"] != nil || run.Counts["bbuckets"] != nil || run.Counts["bcfw"] != nil || run.Counts["bcdn"] != nil || run.Counts["bcert"] != nil || run.Counts["bkafka"] == nil {
 			t.Fatal("second region", run.Status, run.Error)
 		}
 		call("POST", "iam/credentials/remove", admin, data, 409)

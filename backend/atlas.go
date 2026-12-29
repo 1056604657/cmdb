@@ -79,7 +79,14 @@ func assignment(c *gin.Context) {
 }
 
 var required = map[string][]string{
-	"net.vpc": {"cidr"}, "net.eip": {"address"}, "net.vpn": {"state", "vpc_ref"},
+	"policy.boundary": {"state", "region", "boundary_type"},
+	"storage.bucket":  {"region", "created_at"}, "tls.certificate": {"domain", "expires_at"},
+	"edge.cdn": {"domain", "state", "cname"}, "edge.waf": {"domain", "protection"},
+	"policy.firewall": {"name", "state|border"}, "policy.firewall_rule": {"protocol", "direction", "action"},
+	"net.circuit": {"name", "state"}, "net.interface": {"state", "vlan"}, "net.dc_gateway": {"name", "state"},
+	"net.peer": {"vpc_ref", "peer_vpc", "state"}, "net.cen": {"name", "state"}, "net.cen_attachment": {"region", "type", "cen_ref"},
+	"mq.kafka": {"name", "state", "engine_version", "vpc_ref", "subnet_ref"},
+	"net.vpc":  {"cidr"}, "net.eip": {"address"}, "net.vpn": {"state", "vpc_ref"},
 	"net.route_table": {"vpc_ref"}, "net.snat": {"source", "pool"}, "net.dnat": {"public_ip", "private_ip", "protocol"},
 	"storage.snapshot": {"state", "volume_ref"}, "image.machine": {"name", "state"}, "spec.instance": {"cpu_limit"},
 	"k8s.cluster": {"name", "phase", "vpc_ref", "version"}, "k8s.pool": {"name", "cluster_ref"},

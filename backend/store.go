@@ -195,10 +195,12 @@ func executeProducts(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, produ
 	var c map[string]M
 	var e error
 	if s.Demo {
-		a, c, e = collector.Collect(s.Provider, fetch)
-	} else {
-		a, c, e = collector.CollectSelected(s.Provider, fetch, products)
+		products = collector.DemoProducts
+		if s.Provider == "volcengine" {
+			products += ",postgres"
+		}
 	}
+	a, c, e = collector.CollectRegion(s.Provider, s.Region, fetch, products)
 	var held map[string]bool
 	if e == nil && !s.Demo {
 		held, e = verifyMissing(db, s, fetch, a, c)
@@ -206,9 +208,6 @@ func executeProducts(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, produ
 	now := time.Now()
 	run.Finished = &now
 	run.Counts = c
-	if s.Demo {
-		products = "rds,redis,postgres,dns,vpn"
-	}
 	run.Selected = &products
 	if e == nil {
 		e = db.Transaction(func(tx *gorm.DB) error {
@@ -242,9 +241,13 @@ func recreated(a, b string) bool {
 	return xe == nil && ye == nil && !x.Equal(y)
 }
 func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[string]bool) error {
-	if run.Counts["bzones"] != nil || run.Counts["vzones"] != nil {
-		if err := home(tx, run.Scope); err != nil {
-			return err
+	for op := range run.Counts {
+		spec := collector.Ops[op]
+		if collector.Global(spec.Provider, spec.Product) {
+			if err := home(tx, run.Scope); err != nil {
+				return err
+			}
+			break
 		}
 	}
 

@@ -79,11 +79,11 @@ var accessPattern = regexp.MustCompile("^[A-Za-z0-9_-]{6,128}$")
 var secretPattern = regexp.MustCompile("^[!-~]{8,512}$")
 
 func (in credentialInput) valid(action string) bool {
-	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 || len(in.Products) > 5 {
+	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 || len(in.Products) > 13 {
 		return false
 	}
 	for _, v := range in.Products {
-		if !slices.Contains([]string{"rds", "redis", "dns", "vpn"}, v) && !(v == "postgres" && in.Provider == "volcengine") {
+		if !collector.Supported(in.Provider, v) {
 			return false
 		}
 	}
@@ -196,7 +196,7 @@ func (in credentialInput) change(tx *gorm.DB, a cipher.AEAD, remove bool) error 
 			return conflict
 		}
 	}
-	if slices.Contains(in.Products, "dns") {
+	if collector.HasGlobal(in.Provider, in.Products) {
 		var dns DNSHome
 		if err := tx.Where(where, s.Provider, s.Account).Find(&dns).Error; err != nil {
 			return err
@@ -259,14 +259,14 @@ func managedPass(a cipher.AEAD, fetch func(collector.Worker) collector.Fetch) {
 			continue
 		}
 		products := strings.Split(v.Products, ",")
-		if slices.Contains(products, "dns") {
+		if collector.HasGlobal(s.Provider, products) {
 			var dns DNSHome
 			if db.Where("provider=? AND account=?", s.Provider, s.Account).Take(&dns).Error != nil {
-				db.Model(&run).Updates(M{"status": "failed", "error": "DNS 归属不可用", "finished": time.Now().UTC()})
+				db.Model(&run).Updates(M{"status": "failed", "error": "账号级产品归属不可用", "finished": time.Now().UTC()})
 				continue
 			}
 			if dns.Scope != s.ID {
-				products = slices.DeleteFunc(products, func(p string) bool { return p == "dns" })
+				products = slices.DeleteFunc(products, func(p string) bool { return collector.Global(s.Provider, p) })
 			}
 		}
 		w := collector.Worker{Provider: s.Provider, Region: s.Region, Access: k.Access, Secret: k.Secret}

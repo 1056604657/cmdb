@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// DNS has one inventory per account. Serialize competing region registrations.
+// Account-wide products share the existing DNS home scope. Serialize competing region registrations.
 type DNSHome struct {
 	Provider string `gorm:"primaryKey"`
 	Account  string `gorm:"primaryKey"`
@@ -29,7 +29,7 @@ func home(tx *gorm.DB, scope uint) error {
 		return err
 	}
 	if actual.Scope != scope {
-		return errors.New("DNS 已在其他地域登记")
+		return errors.New("账号级产品已在其他地域登记")
 	}
 	return nil
 }

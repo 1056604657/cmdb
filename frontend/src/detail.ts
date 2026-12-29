@@ -47,6 +47,21 @@ const terms: Record<string, string> = {
 export const term = (v: string) =>
   Object.hasOwn(terms, v.toLowerCase()) ? terms[v.toLowerCase()] : v;
 const keys: Record<string, string[]> = {
+  "storage.bucket": ["region", "created_at", "project", "multi_az"],
+  "tls.certificate": ["domain", "expires_at", "issuer", "state"],
+  "edge.cdn": ["state", "cname", "origins", "tls"],
+  "edge.waf": ["protection", "type", "cname", "state"],
+  "policy.boundary": ["state", "region", "boundary_type", "firewall_ref"],
+  "policy.firewall": ["state", "region", "border", "bound_count"],
+  "policy.firewall_rule": ["action", "direction", "protocol", "port_expr"],
+  "net.circuit": ["state", "carrier", "bandwidth", "access_point"],
+  "net.interface": ["state", "vlan", "route_type", "peer_ip"],
+  "net.dc_gateway": ["state", "asn", "created_at"],
+  "net.peer": ["state", "vpc_ref", "peer_vpc", "peer_region"],
+  "net.cen": ["state", "project", "created_at"],
+  "net.cen_attachment": ["type", "region", "state", "cen_ref"],
+  "mq.kafka": ["state", "engine_version", "node_count", "sku"],
+
   "data.database": [
     "state",
     "engine_version",

@@ -171,7 +171,16 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		if asset.Paused || asset.Missing != 0 {
 			continue
 		}
-		field := map[string]string{"data.endpoint": "domain", "lb.instance": "dns", "net.eip": "address"}[asset.Kind]
+		if asset.Kind == "storage.bucket" && asset.Product == "BOS" && fresh(asset, "region") != "" {
+			name := canonical(asset.Native + "." + fresh(asset, "region") + ".bcebos.com")
+			k := dnsKey{asset.Scope, asset.Batch, name}
+			if _, found := candidates[k]; found {
+				candidates[k] = nil
+			} else {
+				candidates[k] = asset
+			}
+		}
+		field := map[string]string{"edge.cdn": "cname", "edge.waf": "cname", "storage.bucket": "public_domain", "data.endpoint": "domain", "lb.instance": "dns", "net.eip": "address"}[asset.Kind]
 		if field == "" {
 			continue
 		}
@@ -264,13 +273,52 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		}
 		start := []Step{step(r, "")}
 		switch r.Kind {
+		case "policy.boundary":
+			for _, fw := range next("绑定防火墙") {
+				p := []Step{step(fw, ""), step(r, "关联边界")}
+				if len(next("边界实例")) == 0 {
+					emit("边界防护", p)
+				}
+				for _, dest := range next("边界实例") {
+					emit("边界防护", append(p, step(dest, "对应资源")))
+				}
+			}
+		case "policy.firewall":
+			walk("边界防护", start, hop{"保护网关", "net.nat", "保护"})
+			walk("边界防护", start, hop{"-所属防火墙", "policy.firewall_rule", "配置规则"})
+		case "edge.waf", "edge.cdn":
+			if r.Kind == "edge.cdn" && current(r, "origins") && len(next("回源存储桶")) == 0 {
+				peers, _ := r.Fields["origins"].([]any)
+				for _, raw := range peers {
+					dst := candidates[dnsKey{r.Scope, r.Batch, canonical(txt(raw))}]
+					if dst != nil && dst != r {
+						emit("回源候选", []Step{step(r, ""), step(dst, "源站地址匹配")})
+					}
+				}
+			}
+			walk("边缘服务", start, hop{"使用证书", "tls.certificate", "使用证书"})
+			walk("边缘服务", start, hop{"回源存储桶", "storage.bucket", "回源"})
+			walk("边缘服务", start, hop{"防护负载均衡", "lb.instance", "防护"})
+		case "net.circuit":
+			walk("专线互联", start, hop{"-所属专线", "net.interface", "包含通道"}, hop{"接入专线网关", "net.dc_gateway", "接入"})
+		case "net.cen_attachment":
+			for _, cen := range next("所属云企业网") {
+				p := []Step{step(cen, ""), step(r, "挂载实例")}
+				if len(next("接入专线网关")) > 0 {
+					walk("专线互联", p, hop{"接入专线网关", "net.dc_gateway", "接入"})
+				} else {
+					walk("专线互联", p, hop{"接入私有网络", "net.vpc", "接入"})
+				}
+			}
+		case "net.peer":
+			walk("专线互联", start, hop{"所属网络", "net.vpc", "本端网络"})
 		case "net.vpn":
 			if len(next("所属子网")) > 0 {
 				walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
 			} else {
 				walk("网络归属", start, hop{"所属网络", "net.vpc", "属于"})
 			}
-		case "data.database", "data.cache":
+		case "data.database", "data.cache", "mq.kafka":
 			for _, sub := range next("所属子网") {
 				walk("网络归属", []Step{step(r, ""), step(sub, "位于")}, hop{"所属网络", "net.vpc", "属于"})
 			}
@@ -320,6 +368,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 				}
 			}
 		case "lb.listener":
+			walk("边缘服务", start, hop{"使用证书", "tls.certificate", "使用证书"})
 			for _, lb := range next("所属负载均衡") {
 				heads := [][]Step{{step(lb, ""), step(r, "监听")}}
 				if ips := adj[key{lb.ID, "-绑定对象"}]; len(ips) > 0 {

@@ -1,4 +1,213 @@
 {
+  "vbuckets": {
+    "Buckets": [
+      {
+        "Name": "demo-archive-cn",
+        "Location": "cn-beijing",
+        "CreationDate": "2026-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "vcdn": {
+    "Result": {
+      "Data": [
+        {
+          "Domain": "media.example.com",
+          "Cname": "media.cdn.example.com",
+          "Status": "online",
+          "PrimaryOrigin": [
+            "demo-archive-cn.tos-cn-beijing.volces.com"
+          ]
+        }
+      ],
+      "PageNum": 1,
+      "Total": 1
+    }
+  },
+  "vcdninfo": {
+    "Result": {
+      "DomainConfig": {
+        "Domain": "media.example.com",
+        "HTTPS": {
+          "Switch": "on",
+          "CertInfo": {
+            "CertId": "tls-1"
+          }
+        },
+        "Origin": [
+          {
+            "OriginAction": {
+              "OriginLines": [
+                {
+                  "BucketName": "demo-archive-cn"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "vcert": {
+    "Result": {
+      "Instances": [
+        {
+          "InstanceId": "tls-1",
+          "CommonName": "media.example.com",
+          "NotAfter": "2027-01-01T00:00:00Z",
+          "Status": "Issued"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vwaf": {
+    "Result": {
+      "Data": [
+        {
+          "Domain": "media.example.com",
+          "Region": "cn-beijing",
+          "WafEnable": 1,
+          "VpcID": "vpc-core",
+          "VolcCertificateID": "tls-1",
+          "CloudAccessConfig": [
+            {
+              "InstanceID": "lb-web",
+              "ListenerID": "listener-1"
+            }
+          ]
+        }
+      ],
+      "CurrentPage": 1,
+      "TotalCount": 1
+    }
+  },
+  "vnatfw": {
+    "Result": {
+      "Data": [
+        {
+          "NatFirewallId": "nfw-1",
+          "NatFirewallName": "gateway-protection",
+          "Region": "cn-beijing",
+          "FirewallStatus": "Running",
+          "NatGatewayId": "nat-1",
+          "VpcId": "vpc-core"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vvpcfw": {
+    "Result": {
+      "Data": [
+        {
+          "VpcFirewallId": "vfw-1",
+          "VpcFirewallName": "transit-protection",
+          "Region": "cn-beijing",
+          "FirewallStatus": "Running",
+          "TransitRouterId": "tr-1"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vdc": {
+    "Result": {
+      "DirectConnectConnections": [
+        {
+          "DirectConnectConnectionId": "dc-1",
+          "DirectConnectConnectionName": "cn-office",
+          "Status": "Available",
+          "Bandwidth": 100
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vdcgw": {
+    "Result": {
+      "DirectConnectGateways": [
+        {
+          "DirectConnectGatewayId": "dcgw-1",
+          "DirectConnectGatewayName": "corp-gateway",
+          "Status": "Available"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vvif": {
+    "Result": {
+      "VirtualInterfaces": [
+        {
+          "VirtualInterfaceId": "vif-1",
+          "VirtualInterfaceName": "cn-office-link",
+          "DirectConnectConnectionId": "dc-1",
+          "DirectConnectGatewayId": "dcgw-1",
+          "VlanId": 23,
+          "Status": "Available"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vcen": {
+    "Result": {
+      "Cens": [
+        {
+          "CenId": "cen-1",
+          "CenName": "enterprise",
+          "Status": "Available"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vcenattach": {
+    "Result": {
+      "AttachedInstances": [
+        {
+          "CenId": "cen-1",
+          "InstanceRegionId": "cn-beijing",
+          "InstanceId": "vpc-core",
+          "InstanceType": "VPC",
+          "Status": "Available"
+        }
+      ],
+      "PageNumber": 1,
+      "TotalCount": 1
+    }
+  },
+  "vkafka": {
+    "Result": {
+      "InstancesInfo": [
+        {
+          "InstanceId": "kafka-1",
+          "InstanceName": "cn-events",
+          "InstanceStatus": "Running"
+        }
+      ],
+      "Total": 1
+    }
+  },
+  "vkafkainfo": {
+    "Result": {
+      "BasicInstanceInfo": {
+        "InstanceId": "kafka-1",
+        "Version": "3.6",
+        "VpcId": "vpc-core",
+        "SubnetId": "subnet-app",
+        "StorageSpace": 200
+      }
+    }
+  },
   "vregions": {
     "Result": {
       "Regions": [

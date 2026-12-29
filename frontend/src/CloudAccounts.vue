@@ -48,11 +48,32 @@ function record(s: Scope) {
 const prior = computed(() => record(form.value));
 const vendor = (s: Scope) =>
   s.provider === "baidu" ? "百度智能云" : "火山引擎";
-const options = computed(() =>
-  form.value.provider === "baidu"
-    ? ["rds", "redis", "dns", "vpn"]
-    : ["rds", "postgres", "redis", "dns", "vpn"],
-);
+const options = computed<Record<string, string>>(() => {
+  const b = form.value.provider === "baidu";
+  const choices: Record<string, string> = {
+    rds: "RDS",
+    redis: "Redis",
+    dns: "DNS",
+    vpn: "VPN",
+    object: b ? "对象存储 BOS" : "对象存储 TOS",
+    cert: "证书",
+    cdn: "CDN",
+    waf: "WAF 防护域名",
+    firewall: "云防火墙",
+    dedicated: "专线",
+    interconnect: b ? "对等连接" : "云企业网",
+    kafka: "Kafka",
+  };
+  if (!b) choices.postgres = "PostgreSQL";
+  return choices;
+});
+const globalKeys = computed(() => [
+  "dns",
+  "object",
+  "cdn",
+  "cert",
+  form.value.provider === "baidu" ? "firewall" : "interconnect",
+]);
 const same = computed(() =>
   rows.value.filter((r) => accountKey(r) === accountKey(form.value)),
 );
@@ -324,15 +345,15 @@ async function submit(action: "test" | "save" | "remove" | "region") {
             /></label>
             <b>附加采集产品</b>
             <p>默认采集计算、网络、存储和容器等基础资源。</p>
-            <p v-if="products.includes('dns')" class="hint">
-              账号级 DNS 只在
+            <p v-if="products.some((x) => globalKeys.includes(x))" class="hint">
+              账号级产品只在
               {{ dnsRegion || form.region || "首次启用的地域" }}
               采集，遵循该地域授权。
             </p>
             <div class="modes">
-              <label v-for="x in options"
+              <label v-for="(label, x) in options"
                 ><input type="checkbox" v-model="products" :value="x" />{{
-                  x.toUpperCase()
+                  label + (globalKeys.includes(x) ? " · 账号级" : "")
                 }}</label
               >
             </div>

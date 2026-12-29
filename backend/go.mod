@@ -8,6 +8,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.16.0
 	github.com/gin-gonic/gin v1.11.0
 	github.com/google/uuid v1.6.0
+	github.com/volcengine/ve-tos-golang-sdk/v2 v2.9.12
 	github.com/volcengine/volc-sdk-golang v1.0.23
 	golang.org/x/crypto v0.40.0
 	gorm.io/driver/postgres v1.6.0

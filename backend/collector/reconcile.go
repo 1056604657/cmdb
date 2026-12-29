@@ -42,7 +42,7 @@ func reconcile(items map[string]*Asset) {
 			}
 			reason := ""
 			switch l.Relation {
-			case "所属子网", "使用路由表", "绑定网络 ACL":
+			case "所属子网", "使用路由表", "绑定网络 ACL", "防护负载均衡", "保护网关":
 				if different("vpc_ref") {
 					reason = "两端 VPC 不一致"
 				}

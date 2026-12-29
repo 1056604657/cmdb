@@ -26,6 +26,9 @@ const emit = defineEmits<{
 const selected = defineModel<string>({ default: "" });
 const views: Record<string, string[]> = {
   网络架构: ["网络归属"],
+  边缘服务: ["边缘服务", "回源候选"],
+  边界防护: ["边界防护"],
+  专线互联: ["专线互联"],
   资源归属: ["容器归属", "主机配置"],
   入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
   路由与出口: ["路由配置", "路由候选", "SNAT 候选", "地址转换"],
@@ -37,6 +40,7 @@ const views: Record<string, string[]> = {
   直接关系: ["直接关系"],
 };
 const instruction: Record<string, string> = {
+  回源候选: "仅按同批次唯一源站地址匹配，未确认当前流量。",
   解析候选:
     "仅匹配当前范围的唯一地址或端点域名。仍需核实启用状态、线路及 DNS 生效情况。",
   连接端点: "端点来自实例详情，应用是否使用此地址需单独核实。",

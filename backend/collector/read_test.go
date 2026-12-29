@@ -12,6 +12,9 @@ func TestParity(t *testing.T) {
 		w := Worker{p, "bj", "dummy", "dummy", "test"}
 		replay := Replay(p)
 		a, c, e := Collect(p, func(s string, m M) (M, error) {
+			if s == "vbuckets" {
+				return replay(s, m)
+			}
 			r, e := w.request(s, clone(m))
 			if e != nil || r.Header.Get("Authorization") == "" || r.URL.Scheme != "https" {
 				t.Fatal(s, e)
@@ -48,7 +51,7 @@ func TestParity(t *testing.T) {
 				}
 			}
 		}
-		if len(c) != map[string]int{"baidu": 52, "volcengine": 54}[p] || len(a) != map[string]int{"baidu": 66, "volcengine": 78}[p] {
+		if len(c) != map[string]int{"baidu": 65, "volcengine": 68}[p] || len(a) != map[string]int{"baidu": 77, "volcengine": 90}[p] {
 			t.Fatal(p, len(c), len(a))
 		}
 	}
@@ -107,7 +110,7 @@ func TestLinks(t *testing.T) {
 				}
 			}
 		}
-		if count["运行于"] != 3 || count["所属子网"] != map[string]int{"baidu": 18, "volcengine": 18}[p] || count["绑定安全组"] != map[string]int{"baidu": 8, "volcengine": 6}[p] {
+		if count["运行于"] != 3 || count["所属子网"] != map[string]int{"baidu": 19, "volcengine": 19}[p] || count["绑定安全组"] != map[string]int{"baidu": 9, "volcengine": 6}[p] {
 			t.Fatal(p, count)
 		}
 		if p == "baidu" && count["后端主机"] != 3 || p == "volcengine" && count["后端网卡"] != 1 {

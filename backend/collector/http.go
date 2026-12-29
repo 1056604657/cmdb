@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -32,18 +33,33 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	}
 	q := url.Values{}
 	if op.Provider == "baidu" {
-		prefix := map[string]string{"VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
+		prefix := map[string]string{"BOS": "bos", "Kafka": "kafka", "ET": "bcc", "CERT": "certificate", "WAF": "waf", "CFW": "cfw", "CDN": "cdn", "VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
 		if prefix == "" {
 			return nil, bad
 		}
 		host := prefix + "." + w.Region + ".baidubce.com"
-		if op.Service == "DNS" {
-			host = "dns.baidubce.com"
+		switch op.Service {
+		case "DNS", "CFW", "CDN", "CERT":
+			host = prefix + ".baidubce.com"
+		case "BOS":
+			host = w.Region + ".bcebos.com"
+		case "WAF":
+			switch w.Region {
+			case "bj":
+			case "su", "fwh", "bd", "cd", "yq", "nj", "hkg":
+				host = "bss.wf." + w.Region + ".baidubce.com"
+			default:
+				return nil, invalid("此地域 WAF 服务地址未核实")
+			}
 		}
 		path, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(op.Operation, "GET "), "POST "), "?")
 		for _, m := range arg.FindAllStringSubmatch(path, -1) {
 			v := str(p[m[1]])
-			if m[1] == "zoneName" {
+			if m[1] == "domain" {
+				if !validZone(strings.TrimPrefix(v, "*.")) {
+					return nil, bad
+				}
+			} else if m[1] == "zoneName" {
 				if !validZone(v) {
 					return nil, bad
 				}
@@ -56,11 +72,16 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		var raw bce.Request
 		method := "GET"
 		var body io.Reader
-		if source == "bregions" {
+		if strings.HasPrefix(op.Operation, "POST ") {
 			method = "POST"
-			body = strings.NewReader("{}")
+			payload, err := json.Marshal(p)
+			if err != nil {
+				return nil, err
+			}
+			body = bytes.NewReader(payload)
+			p = nil
 			raw.SetHeader("Content-Type", "application/json")
-			raw.SetHeader("Content-Length", "2")
+			raw.SetHeader("Content-Length", strconv.Itoa(len(payload)))
 		}
 		raw.SetMethod(method)
 		raw.SetUri(path)
@@ -81,7 +102,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		return req, nil
 	}
 	host := strings.ReplaceAll(op.Service, "_", "-") + "." + w.Region + ".volcengineapi.com"
-	if op.Service == "storage_ebs" || op.Service == "vpn" {
+	if op.Service == "storage_ebs" || op.Service == "vpn" || extraProduct(op.Product) {
 		host = "open.volcengineapi.com"
 	}
 	if op.Service == "dns" {
@@ -91,7 +112,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	q.Set("Version", op.Version)
 	method := "GET"
 	var body []byte
-	if source == "vdisk" || op.Service == "vke" || (op.Product != "" && source != "vvpn") {
+	if source == "vdisk" || op.Service == "vke" || (op.Product != "" && source != "vvpn" && op.Service != "directconnect" && op.Service != "cen") {
 		method = "POST"
 		body, _ = json.Marshal(p)
 	} else {
@@ -110,6 +131,9 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	return cred.Sign(req), nil
 }
 func (w Worker) Fetch(s string, p M) (M, error) {
+	if s == "vbuckets" {
+		return w.tosBuckets()
+	}
 	client := http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for i := 0; i < 3; i++ {
 		time.Sleep(time.Second / 4 << i)

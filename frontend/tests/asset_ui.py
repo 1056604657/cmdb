@@ -206,6 +206,13 @@ with sync_playwright() as p:
         proof.locator('summary').click()
         assert 'volume.attachments[].instanceId' in proof.inner_text()
         assert '两端一致' in proof.inner_text()
+        openname('cn-office-link')
+        assert 'corp-gateway' in page.locator('.overview').inner_text()
+        graph()
+        view('专线互联')
+        assert 'corp-gateway' in page.locator('.map').inner_text()
+        openname('bj-events')
+        assert 'core-network' in page.locator('.overview').inner_text()
         page.locator('aside').get_by_text('账号全景', exact=True).click()
         page.get_by_text('采集核查', exact=True).click()
         page.wait_for_selector('.coverage-grid')
@@ -218,7 +225,10 @@ with sync_playwright() as p:
         result = field.locator('..').inner_text()
         assert '仅云端 1 项' in result and '仅本批次 5 项' in result, result
         assert 'custom-id' in result and 'i-demo-06' in result
-        assert page.get_by_text('未关联资源 · 1', exact=True).count() == 2
+        isolated = page.locator('summary').filter(has_text='未关联资源')
+        assert isolated.count() == 2
+        for i, disk in enumerate(['cds-data-07','ebs-data-07']):
+            assert disk in isolated.nth(i).locator('..').inner_text()
         assert not errors, errors
         print('Evidence, regions, reconciliation and isolated resources PASS')
     b.close()

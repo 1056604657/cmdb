@@ -73,10 +73,10 @@ func str(v any) string {
 }
 
 type reader struct {
-	provider, source string
-	fetch            Fetch
-	counts           map[string]M
-	items            map[string]*Asset
+	provider, source, region string
+	fetch                    Fetch
+	counts                   map[string]M
+	items                    map[string]*Asset
 }
 type invalid string
 
@@ -88,15 +88,18 @@ func check(ok bool) {
 	}
 }
 func Collect(provider string, fetch Fetch) (map[string]*Asset, map[string]M, error) {
-	selected := "rds,redis,dns,vpn"
+	selected := DemoProducts
 	if provider == "volcengine" {
 		selected += ",postgres"
 	}
 	return CollectSelected(provider, fetch, selected)
 }
 
-func CollectSelected(provider string, fetch Fetch, selected string) (assets map[string]*Asset, counts map[string]M, err error) {
-	r := reader{provider: provider, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}}
+func CollectSelected(provider string, fetch Fetch, selected string) (map[string]*Asset, map[string]M, error) {
+	return CollectRegion(provider, "", fetch, selected)
+}
+func CollectRegion(provider, region string, fetch Fetch, selected string) (assets map[string]*Asset, counts map[string]M, err error) {
+	r := reader{provider: provider, region: region, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}}
 	defer func() {
 		if x := recover(); x != nil {
 			if _, ok := x.(invalid); !ok {
@@ -126,7 +129,7 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 		if k == "" {
 			continue
 		}
-		if k != "vpn" && k != "rds" && k != "redis" && k != "dns" && !(k == "postgres" && provider == "volcengine") {
+		if !Supported(provider, k) {
 			panic(invalid("WORKER_PRODUCTS 产品名无效"))
 		}
 		products[k] = true
@@ -134,6 +137,7 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 	r.discoverRegions()
 	r.inventory()
 	r.managed(products)
+	r.extended(products)
 	reconcile(r.items)
 	return r.items, r.counts, nil
 }
@@ -186,6 +190,13 @@ func (r *reader) rows(s string, args ...M) []M {
 			p["maxKeys"] = 50
 		case "NextToken/MaxResults":
 			p["MaxResults"] = 50
+		case "PageNum/PageSize":
+			p["PageNum"] = page
+			p["PageSize"] = 50
+		case "Page/PageSize":
+			p["Page"] = page
+			p["PageSize"] = 50
+		case "marker":
 		case "PageNumber/PageSize":
 			p["PageNumber"] = page
 			p["PageSize"] = 50
@@ -209,6 +220,9 @@ func (r *reader) rows(s string, args ...M) []M {
 			panic(invalid("请求失败，检查权限或网络"))
 		}
 		check(field(d, "ResponseMetadata.Error") == nil)
+		if s == "bwaf" {
+			check(d["success"] == true)
+		}
 		data := field(d, op.Root)
 		before := len(items)
 		if !op.Array {
@@ -225,7 +239,7 @@ func (r *reader) rows(s string, args ...M) []M {
 		switch op.Paging {
 		case "single":
 			return items
-		case "marker/maxKeys":
+		case "marker/maxKeys", "marker":
 			flag := d["isTruncated"]
 			if v, ok := d["truncated"]; ok {
 				check(flag == nil || flag == v)
@@ -255,6 +269,16 @@ func (r *reader) rows(s string, args ...M) []M {
 				n, num = "totalCount", "pageNo"
 			}
 			info := obj(d[root])
+			switch s {
+			case "vcdn":
+				n, num = "Total", "PageNum"
+			case "vwaf":
+				num = "CurrentPage"
+			case "bwaf":
+				n, num = "tableCount", ""
+			case "vkafka":
+				n, num = "Total", ""
+			}
 			if s == "vrds" || s == "vpg" || s == "vzones" {
 				n = "Total"
 			}

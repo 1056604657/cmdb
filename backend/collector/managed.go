@@ -37,6 +37,9 @@ func (r *reader) managed(enabled map[string]bool) {
 // Tie the optional children to their product's root inventory operation.
 // A disabled product must not be mistaken for an authoritative empty inventory.
 func InventoryOp(product string) string {
+	if op := extraInventory[product]; op != "" {
+		return op
+	}
 	return map[string]string{"BCE VPN": "bvpn", "Volcengine VPN": "vvpn", "RDS": "brds", "SCS": "bredis", "RDS MySQL": "vrds", "RDS PostgreSQL": "vpg", "Redis": "vredis", "Baidu DNS": "bzones", "Volcengine DNS": "vzones"}[product]
 }
 

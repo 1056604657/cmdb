@@ -15,6 +15,9 @@ type observedEdge struct {
 func (observedEdge) TableName() string { return "edges" }
 
 var references = map[string][]string{
+	"边界实例": {"native_id"}, "绑定防火墙": {"firewall_ref"},
+	"所属专线": {"circuit_ref"}, "接入专线网关": {"gateway_ref", "native_id"}, "所属云企业网": {"cen_ref"}, "接入私有网络": {"native_id"},
+	"保护网关": {"nat_ref"}, "使用证书": {"cert_ref", "cert_refs", "certs"}, "防护负载均衡": {"lb_refs"}, "回源存储桶": {"bucket_refs"},
 	"所属网络": {"vpc_ref"}, "所属子网": {"subnet_ref"}, "所属集群": {"cluster_ref"},
 	"绑定安全组": {"groups", "securityGroupIds"}, "绑定企业安全组": {"enterpriseSecurityGroupIds"},
 	"使用镜像": {"image_ref"}, "使用规格": {"sku"}, "挂载网卡": {"attached_nics", "eni_refs"},
@@ -79,7 +82,7 @@ func evidenceFor(a, b Resource, rel string) Evidence {
 		return source(b, "subnet_ids", "反向引用")
 	}
 	// The parent ID was passed to a scoped API, not returned in a child field.
-	if ownedBy(a.Kind, rel) || rel == "所属负载均衡" {
+	if ownedBy(a.Kind, rel) || rel == "所属负载均衡" || rel == "所属专线" {
 		return source(a, "native_id", "父级查询")
 	}
 	return Evidence{Basis: "采集关联"}

@@ -323,3 +323,33 @@ func TestCrossVPCMembershipIsNotPublished(t *testing.T) {
 		t.Fatal(checked)
 	}
 }
+
+func TestExtendedRelations(t *testing.T) {
+	for _, tc := range []struct {
+		p, region string
+		want      map[string]int
+	}{
+		{"baidu", "bj", map[string]int{"所属防火墙": 1, "绑定防火墙": 1, "边界实例": 1, "所属专线": 1, "使用证书": 2}},
+		{"volcengine", "cn-beijing", map[string]int{"所属云企业网": 1, "接入私有网络": 1, "防护负载均衡": 1, "保护网关": 1, "回源存储桶": 1, "接入专线网关": 1}},
+	} {
+		items, _, e := collector.CollectRegion(tc.p, tc.region, collector.Replay(tc.p), collector.DemoProducts)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, a := range items {
+			for _, l := range a.Links {
+				if _, ok := tc.want[l.Relation]; ok {
+					if l.Reason != "" || items[l.Target] == nil {
+						t.Fatal(l)
+					}
+					tc.want[l.Relation]--
+				}
+			}
+		}
+		for k, n := range tc.want {
+			if n != 0 {
+				t.Fatal(k, n)
+			}
+		}
+	}
+}
