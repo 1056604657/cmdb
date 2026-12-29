@@ -186,7 +186,7 @@ async function updateOptions() {
     if (request === optRequest) error.value = "候选值暂不可用，可手动输入。";
   }
 }
-async function list() {
+async function list(signal?: AbortSignal) {
   options.value = { products: [], tags: [] };
   optRequest++;
   const query = new URLSearchParams({
@@ -198,54 +198,138 @@ async function list() {
     page: String(page.value),
     limit: "8",
   });
-  const res = await api<{ counts: Count[]; items: Asset[] }>(
+  return api<{ counts: Count[]; items: Asset[] }>(
     "resources?" + query,
+    "GET",
+    undefined,
+    signal,
   );
-  counts.value = res.counts || [];
-  rows.value = res.items || [];
 }
-async function links(id: string, offset = 0, target = asset.value) {
-  const res = await api<{
-    items: Edge[];
-    more: boolean;
-    profiles?: Record<string, Profile>;
-    batch: number;
-  }>("resources/" + id + "/relations?offset=" + offset);
-  if (target?.id !== id) return;
+type RelationPage = {
+  items: Edge[];
+  more: boolean;
+  profiles?: Record<string, Profile>;
+  batch: number;
+};
+function relations(id: string, offset = 0, signal?: AbortSignal) {
+  return api<RelationPage>(
+    "resources/" + id + "/relations?offset=" + offset,
+    "GET",
+    undefined,
+    signal,
+  );
+}
+function mergeProfiles(target: Asset, res: RelationPage) {
   if (res.batch !== target.batch) throw Error("采集批次已变化，请刷新详情");
   target.profiles = { ...target.profiles, ...res.profiles };
-  edges.value = offset
-    ? [...edges.value, ...(res.items || [])]
-    : res.items || [];
+}
+async function links(id: string, offset: number) {
+  const target = asset.value;
+  const res = await relations(id, offset);
+  if (!target || target !== asset.value || target.id !== id) return;
+  mergeProfiles(target, res);
+  edges.value.push(...(res.items || []));
   more.value = res.more;
 }
-async function load(section: string, id = "") {
+const pending = ref("");
+let navigation: AbortController | undefined;
+// Reads can supersede each other. Only the latest destination may publish.
+async function navigate(
+  label: string,
+  fn: (signal: AbortSignal) => Promise<void>,
+) {
+  navigation?.abort();
+  const current = new AbortController();
+  navigation = current;
+  pending.value = label;
+  error.value = "";
+  try {
+    await fn(current.signal);
+  } catch (e) {
+    if (!current.signal.aborted) error.value = String(e);
+  } finally {
+    if (navigation === current) {
+      navigation = undefined;
+      pending.value = "";
+    }
+  }
+}
+async function load(
+  section: string,
+  id = "",
+  signal?: AbortSignal,
+  refresh = false,
+  restoredCategory?: string,
+) {
   open.value = false;
-
-  asset.value = undefined;
-  edges.value = [];
-  more.value = false;
-  history.value = [];
-  runs.value = [];
-  me.value = await api<Me>("me/permissions");
   if (section === "graph" && !id) throw Error("请先选择资产");
+  const get = <T,>(path: string) => api<T>(path, "GET", undefined, signal);
+  const same = !!id && id === asset.value?.id && !refresh;
+  // Permission checks remain on the server. For a known scope start the
+  // relations page alongside detail and reconcile against fresh grants.
+  const hint =
+    rows.value.find((r) => r.id === id)?.scope ??
+    edges.value.find((r) => r.id === id)?.scope ??
+    (asset.value?.profiles?.[id] || asset.value?.id === id
+      ? asset.value?.scope
+      : undefined);
+  const reuse =
+    same ||
+    (!refresh &&
+      !id &&
+      section === "list" &&
+      view.value === "list" &&
+      !!me.value);
+  const [user, detail, first, listing, jobs] = await Promise.all([
+    reuse ? me.value! : get<Me>("me/permissions"),
+    same ? asset.value : id ? get<Asset>("resources/" + id) : undefined,
+    id && !same && hint && has(hint, "relation.read")
+      ? relations(id, 0, signal).catch((e) => ({ error: e }))
+      : undefined,
+    section === "list" && !id ? list(signal) : undefined,
+    section === "runs" ? get<{ items: Run[] }>("runs") : undefined,
+  ]);
+  if (signal?.aborted) return;
+  let pageData: RelationPage | undefined;
+  if (
+    detail &&
+    !same &&
+    user.permissions[detail.scope]?.includes("relation.read")
+  ) {
+    if (first && "error" in first) throw first.error;
+    pageData = first ?? (await relations(id, 0, signal));
+    mergeProfiles(detail, pageData);
+  }
+  let changes: typeof history.value = [];
+  if (
+    detail &&
+    section === "history" &&
+    user.permissions[detail.scope]?.includes("asset.history.read")
+  ) {
+    changes = (
+      await get<{ items: typeof history.value }>("resources/" + id + "/changes")
+    ).items;
+  }
+  if (signal?.aborted) return;
+  // Commit data and view in the same Vue update. Never render the ledger
+  // or a generic section while replacing one asset with another.
   if (section === "atlas") atlasKey.value++;
   if (section === "accounts") accountVersion.value++;
+  if (listing) {
+    counts.value = listing.counts || [];
+    rows.value = listing.items || [];
+  }
+  if (!same) {
+    edges.value = pageData?.items || [];
+    more.value = !!pageData?.more;
+  }
+  runs.value = jobs?.items || [];
+  history.value = changes;
+  me.value = user;
+  category.value =
+    restoredCategory ?? (id === asset.value?.id ? category.value : "");
+  asset.value = detail;
   view.value = section;
-  if (id) {
-    const a = await api<Asset>("resources/" + id);
-    if (has(a.scope, "relation.read")) await links(id, 0, a);
-    if (has(a.scope, "asset.history.read"))
-      history.value = (
-        await api<{ items: typeof history.value }>(
-          "resources/" + id + "/changes",
-        )
-      ).items;
-    // Publish the new view only when its navigation state is ready.
-    asset.value = a;
-  } else if (section === "list") await list();
-  else if (section === "runs")
-    runs.value = (await api<{ items: Run[] }>("runs")).items;
   window.scrollTo(0, 0);
 }
 const category = ref("");
@@ -299,49 +383,57 @@ function remember(push = false) {
   if (push) window.history.pushState(data, "");
   else window.history.replaceState(data, "");
 }
-async function restore(loc: LocationState) {
+async function restore(loc: LocationState, signal: AbortSignal) {
   [q.value, tag.value, kind.value, account.value, scope.value, page.value] =
     loc.filters;
-  category.value = loc.category;
-  await load(loc.section, loc.id);
-  while (loc.id && edges.value.length < loc.size && more.value)
+  await load(loc.section, loc.id, signal, false, loc.category);
+  if (signal.aborted) return;
+  while (
+    !signal.aborted &&
+    loc.id &&
+    edges.value.length < loc.size &&
+    more.value
+  )
     await links(loc.id, edges.value.length);
   const restored = asset.value;
   if (restored)
     for (const [title, count] of Object.entries(loc.sizes)) {
       while (
+        !signal.aborted &&
         loaded(restored, title) < count &&
         remaining(restored).includes(title)
       )
         await loadPaths(restored, title);
     }
   await nextTick();
-  window.scrollTo(0, loc.scroll);
+  if (!signal.aborted) window.scrollTo(0, loc.scroll);
 }
 window.history.scrollRestoration = "manual";
 window.addEventListener("popstate", (event) => {
   explorer.value?.close();
   const entry = event.state;
   if (!me.value || entry?.loc?.key !== sessionKey) return;
-  run(async () => {
-    trail.value = entry.trail;
-    await restore(entry.loc);
+  navigate("正在返回…", async (signal) => {
+    await restore(entry.loc, signal);
+    if (!signal.aborted) trail.value = entry.trail;
   });
 });
-function go(section: string, id = "") {
-  run(async () => {
-    const from = snapshot();
-    if (me.value) remember();
-    const same = from.id === id && from.section === section;
-    if (!same) category.value = "";
-    await load(section, id);
-    const changed = asset.value?.id !== from.id;
-    if (!asset.value) trail.value = [];
-    else if (changed && from.id)
-      trail.value = [...trail.value, from].slice(-12);
-    else if (changed) trail.value = [];
-    remember(!!asset.value && changed);
-  });
+function go(section: string, id = "", refresh = false) {
+  navigate(
+    id ? "正在打开资源…" : section === "list" ? "正在更新清单…" : "正在加载…",
+    async (signal) => {
+      const from = snapshot();
+      if (me.value) remember();
+      await load(section, id, signal, refresh);
+      if (signal.aborted) return;
+      const changed = id !== from.id;
+      if (!asset.value) trail.value = [];
+      else if (changed && from.id)
+        trail.value = [...trail.value, from].slice(-12);
+      else if (changed) trail.value = [];
+      remember(!!asset.value && changed);
+    },
+  );
 }
 function backTo(i: number) {
   if (busy.value) return;
@@ -370,6 +462,7 @@ function reset(key = "") {
 }
 function logout() {
   run(async () => {
+    navigation?.abort();
     await api("auth/logout", "POST");
     setToken("");
     location.reload();
@@ -468,7 +561,10 @@ if (mock) go("list");
         </button>
       </div>
     </header>
-    <main>
+    <main :aria-busy="!!pending">
+      <div v-if="pending" role="status" class="loading-route">
+        {{ pending }}
+      </div>
       <div v-if="asset" class="routebar">
         <button
           v-if="trail.length"
@@ -509,8 +605,8 @@ if (mock) go("list");
           <button
             v-if="view !== 'admin'"
             class="primary"
-            :disabled="busy"
-            @click="go(view, asset?.id)"
+            :disabled="busy || !!pending"
+            @click="go(view, asset?.id, true)"
           >
             <Icon name="reload" />刷新
           </button>
@@ -839,3 +935,19 @@ if (mock) go("list");
     </main>
   </div>
 </template>
+<style scoped>
+.loading-route {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #174ba6;
+  color: white;
+  font-size: 13px;
+  z-index: 50;
+  pointer-events: none;
+  box-shadow: 0 3px 14px #15365c22;
+}
+</style>

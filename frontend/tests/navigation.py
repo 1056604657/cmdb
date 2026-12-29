@@ -1,0 +1,80 @@
+"""Exercise live demo navigation under delayed and failed responses."""
+import os
+
+from playwright.sync_api import sync_playwright
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
+    page = browser.new_page(viewport={"width": 1440, "height": 950})
+    page.set_default_timeout(10000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(os.getenv("CMDB_UI_URL", "http://127.0.0.1:5173/"))
+    page.fill("[name=username]", "ops")
+    page.fill("[name=password]", os.environ["CMDB_BOOTSTRAP"])
+    page.click(".login .primary")
+    page.wait_for_selector("tr[data-open]")
+    page.evaluate("""() => {
+        const fetch = window.fetch;
+        window.calls = [];
+        window.titles = [];
+        window.fetch = async (url, init) => {
+            const path = url.split('?')[0].split('/').pop();
+            calls.push(path);
+            if (window.failNext && path === 'relations') {
+                window.failNext = false;
+                return new Response('', {status: 503});
+            }
+            await new Promise(resolve => setTimeout(resolve, 200));
+            return fetch(url, init);
+        };
+        new MutationObserver(() => {
+            const title = document.querySelector('h1')?.textContent;
+            if (titles.at(-1) !== title) titles.push(title);
+        }).observe(document.querySelector('main'),
+            {childList:true, subtree:true, characterData:true});
+    }""")
+    kind = page.get_by_label("资源类型", exact=True)
+    host = "bj-api-gateway-01"
+    row = page.locator("tr[data-open]").filter(has_text=host).first
+    kind.select_option("compute.instance")
+    page.wait_for_selector("main[aria-busy=false]")
+    assert page.evaluate("calls") == ["resources"]
+    # Clicking an existing row during another list read must supersede that read.
+    kind.select_option("")
+    row.click()
+    page.get_by_role("heading", name=host, exact=True).first.wait_for()
+    page.evaluate("titles=[];window.failNext=true")
+    jump = page.locator("main button").filter(has_text="egress").first
+    jump.click()
+    page.locator(".note.danger").wait_for()
+    assert page.locator("h1").inner_text() == host
+    jump.click()
+    page.wait_for_selector('h1:text-is("egress")')
+    page.locator("button.back").first.click()
+    page.wait_for_selector('h1:text-is("bj-api-gateway-01")')
+    assert "changes" not in page.evaluate("calls")
+    page.evaluate("calls=[]")
+    page.locator(".tabs").get_by_text("关系拓扑").click()
+    page.wait_for_selector(".architecture")
+    assert page.evaluate("calls") == []
+    assert set(page.evaluate("titles")) == {host, "egress"}
+    page.locator(".tabs").get_by_text("变更记录").click()
+    page.locator(".tabs").get_by_text("资源详情").click()
+    page.wait_for_selector(".overview .metrics")
+    page.wait_for_timeout(400)
+    assert "changes" in page.evaluate("calls")
+    assert page.locator(".overview .metrics").is_visible()
+    page.locator(".tabs").get_by_text("关系拓扑").click()
+    page.locator(".switches").get_by_text("路由与出口").click()
+    page.locator(".vertex").filter(has_text="egress").first.click()
+    page.locator("dialog.resource-preview").get_by_text("完整详情", exact=True).click()
+    page.wait_for_selector('h1:text-is("egress")')
+    page.go_back()
+    page.wait_for_selector(".map .switches .on")
+    assert page.locator(".switches .on").inner_text() == "路由与出口"
+    assert set(page.evaluate("titles")) == {host, "egress"}
+    assert not errors, errors
+    browser.close()
+    print("Navigation, delayed requests, cancellation and failure recovery PASS")

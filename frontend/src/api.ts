@@ -160,11 +160,13 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   if (mock && method !== "GET") throw Error("离线演示只读");
   if (mock) return fixture(path) as T;
   const r = await fetch("/api/v1/" + path, {
     method,
+    signal,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
