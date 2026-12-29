@@ -886,22 +886,9 @@ if (mock) go("list");
                     >
                   </td>
                   <td>
-                    <button
-                      v-if="has(r.scope, 'relation.read')"
-                      class="link"
-                      style="margin-right: 10px"
-                      @click.stop="go('graph', r.id)"
-                    >
-                      <Icon name="graph" />拓扑
-                    </button>
-                    <button
-                      class="link"
-                      style="margin-right: 10px"
-                      @click.stop="explorer?.preview(r.id)"
-                    >
+                    <button class="link" @click.stop="explorer?.preview(r.id)">
                       预览
                     </button>
-                    <button class="link">详情 <Icon name="right" /></button>
                   </td>
                 </tr>
               </tbody>
