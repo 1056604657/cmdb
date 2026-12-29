@@ -26,7 +26,9 @@ const emit = defineEmits<{ permissionsChanged: [] }>();
 const data = ref<Config>(),
   tab = ref("用户管理"),
   msg = ref(""),
-  saving = ref(false);
+  saving = ref(false),
+  loading = ref(true),
+  loadError = ref("");
 const original = ref(""),
   dirty = computed(
     () => !!data.value && JSON.stringify(data.value.policy) !== original.value,
@@ -79,6 +81,8 @@ function label(id: number) {
 }
 async function load() {
   const d = await api<Config>("iam");
+  if (!d?.policy || !Array.isArray(d.actions))
+    throw new Error("接口未返回完整的权限配置");
   d.policy.Grants ??= [];
   d.policy.Groups ??= {};
   d.policy.Roles ??= {};
@@ -173,12 +177,24 @@ function grant() {
     ? "新增 " + changed + " 条授权，保存后生效"
     : "授权已存在，修改期限请先移除原授权";
 }
-onMounted(() => load().catch((e) => (msg.value = String(e))));
+async function loadPage() {
+  loading.value = true;
+  loadError.value = "";
+  try {
+    await load();
+  } catch (e) {
+    loadError.value = "权限管理加载失败 · " + String(e);
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(loadPage);
 </script>
 <template>
   <section class="panel iam">
     <div class="tabs">
-      <a
+      <button
+        type="button"
         v-for="x in [
           '用户管理',
           '用户组',
@@ -186,19 +202,27 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
           '云账号登记',
           '账号授权',
         ]"
+        :key="x"
         :class="{ active: x === tab }"
+        :aria-pressed="x === tab"
         @click="
           tab = x;
           msg = '';
         "
-        >{{ x }}</a
       >
+        {{ x }}
+      </button>
     </div>
     <p class="note" v-if="mock">
       管理员演示 · 仅供查看，用户和授权均为模拟数据
     </p>
     <p class="note" role="status" v-if="msg">{{ msg }}</p>
-    <template v-if="data">
+    <p v-if="loading" class="pad" role="status">正在加载权限管理…</p>
+    <div v-else-if="loadError" class="pad">
+      <p role="alert">{{ loadError }}</p>
+      <button type="button" class="btn" @click="loadPage">重新加载</button>
+    </div>
+    <template v-else-if="data">
       <div v-if="!mock" class="spread pad">
         <span>{{
           dirty
@@ -326,8 +350,8 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
         <div v-if="tab === '云账号登记'" class="pad">
           <h2>云账号与采集范围</h2>
           <p>
-            每个账号使用一个固定标识，每个地域单独登记。凭据请在「云账号管理」或公司 Worker 配置，请勿在这里填写
-            AK 或 SK。
+            每个账号使用一个固定标识，每个地域单独登记。凭据请在「云账号管理」或公司
+            Worker 配置，请勿在这里填写 AK 或 SK。
           </p>
           <form v-if="!mock" class="row" @submit.prevent="register">
             <select v-model="registration.provider" aria-label="云厂商">
@@ -422,6 +446,12 @@ onMounted(() => load().catch((e) => (msg.value = String(e))));
             <label><input type="checkbox" v-model="deny" />拒绝</label
             ><button class="btn">添加授权</button>
           </form>
+          <p v-if="!data.scopes.length">
+            暂无云账号范围，请先在「云账号登记」中登记账号和地域。
+          </p>
+          <p v-else-if="!data.policy.Grants.length">
+            暂无授权。选择用户或用户组、角色和云账号后，可添加授权。
+          </p>
           <div class="entry spread" v-for="(g, i) in data.policy.Grants">
             <strong>{{ g.User || "组 · " + g.Group }}</strong><span>{{
               g.Role

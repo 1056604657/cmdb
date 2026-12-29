@@ -966,7 +966,24 @@ if (mock) go("list");
         @permissions-changed="refreshPermissions"
         v-else-if="view === 'admin' && me.admin"
       />
+      <section
+        v-else-if="view === 'admin' || view === 'accounts'"
+        class="panel pad"
+      >
+        当前用户没有管理权限。
+      </section>
       <section class="panel" v-else>
+        <div v-if="!me.scopes.length" class="pad">
+          <p>当前用户尚未获得任何云账号和地域的资产访问授权。</p>
+          <button
+            v-if="me.admin"
+            type="button"
+            class="btn"
+            @click="go('admin')"
+          >
+            打开权限管理
+          </button>
+        </div>
         <div class="pad" v-for="s in me.scopes">
           <h2>{{ vendor(s.id) }} / {{ s.name }}</h2>
           {{ s.account }} · {{ s.region }}
