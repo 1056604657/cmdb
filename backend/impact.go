@@ -21,7 +21,7 @@ func impact(c *gin.Context) {
 	items := []dependency{}
 	truncated := false
 	hosts := []exposure{}
-	err := db.Transaction(func(tx *gorm.DB) error {
+	err := db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Select("id,scope,batch,kind,name,missing").Where("scope IN ? AND id=?", who(c).scopes("relation.read"), c.Param("id")).Take(&root).Error; err != nil {
 			return err
 		}

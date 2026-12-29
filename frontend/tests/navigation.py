@@ -45,16 +45,21 @@ with sync_playwright() as pw:
     kind.select_option("")
     row.click()
     page.get_by_role("heading", name=host, exact=True).first.wait_for()
-    page.evaluate("titles=[];window.failNext=true")
+    page.get_by_text("正在加载直接关联…").wait_for(state="hidden")
+    page.evaluate("titles=[];window.failNext=true;calls=[]")
     jump = page.locator("main button").filter(has_text="egress").first
     jump.click()
-    page.locator(".note.danger").wait_for()
-    assert page.locator("h1").inner_text() == host
-    jump.click()
     page.wait_for_selector('h1:text-is("egress")')
+    # A failed relations query leaves the new resource overview usable.
+    retry = page.get_by_role("button", name="重试加载关联")
+    retry.wait_for()
+    retry.click()
+    retry.wait_for(state="hidden")
     page.locator("button.back").first.click()
     page.wait_for_selector('h1:text-is("bj-api-gateway-01")')
+    assert "permissions" not in page.evaluate("calls")
     assert "changes" not in page.evaluate("calls")
+    page.get_by_text("正在加载直接关联…").wait_for(state="hidden")
     page.evaluate("calls=[]")
     page.locator(".tabs").get_by_text("关系拓扑").click()
     page.wait_for_selector(".architecture")
@@ -82,9 +87,10 @@ with sync_playwright() as pw:
     assert page.evaluate("calls") == ["impact"]
     assert not page.locator("dialog[open]").count()
     target = page.locator("main .impact-panel .chain button:enabled").first
-    name = target.inner_text()
+    original = page.evaluate("history.state.loc.id")
     target.click()
-    page.wait_for_function("name => document.querySelector('h1')?.innerText === name", arg=name)
+    # A related resource can have the same display name as the host.
+    page.wait_for_function("id => history.state.loc.id !== id", arg=original)
     page.locator("button.back").first.click()
     page.wait_for_selector("main .impact-panel .services")
     assert page.locator("h1").inner_text() == host

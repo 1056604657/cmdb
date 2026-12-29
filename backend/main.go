@@ -128,7 +128,8 @@ func list(c *gin.Context) {
 		fail(c, 400)
 		return
 	}
-	q := db.Model(&Resource{}).Where("scope IN ?", who(c).scopes("asset.read"))
+	tx := db.WithContext(c.Request.Context())
+	q := tx.Model(&Resource{}).Where("scope IN ?", who(c).scopes("asset.read"))
 	provider, account := c.Query("provider"), c.Query("account")
 	if account != "" || provider != "" {
 		if account == "" || provider != "baidu" && provider != "volcengine" {
@@ -140,11 +141,15 @@ func list(c *gin.Context) {
 	if scope != 0 {
 		q = q.Where("scope=?", scope)
 	}
-	if c.Query("options") == "1" {
+	if mode := c.Query("options"); mode == "1" || mode == "products" {
 		var products, tags []string
 		must(q.Session(&gorm.Session{}).Distinct("product").Order("product").Pluck("product", &products).Error)
+		if mode == "products" {
+			c.JSON(200, M{"products": products})
+			return
+		}
 		sub := q.Session(&gorm.Session{}).Select("fields").Where(freshTags + " and jsonb_typeof(fields->'tags')='object'")
-		must(db.Raw("select distinct t.key||'='||t.value as tag from (?) r cross join lateral jsonb_each_text(r.fields->'tags') t order by tag limit 300", sub).Scan(&tags).Error)
+		must(tx.Raw("select distinct t.key||'='||t.value as tag from (?) r cross join lateral jsonb_each_text(r.fields->'tags') t order by tag limit 300", sub).Scan(&tags).Error)
 		c.JSON(200, M{"products": products, "tags": tags})
 		return
 	}
@@ -170,7 +175,19 @@ func list(c *gin.Context) {
 		q = q.Where("kind=?", k)
 	}
 	rows := []Resource{}
-	must(q.Omit("Unresolved", "Summary", "Paths", "PathCounts").Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
+	if c.Query("view") == "ledger" {
+		// The table needs only these summary fields, not provider payloads.
+		q = q.Select(`id,scope,kind,native,name,product,missing,paused,batch,
+			jsonb_strip_nulls(jsonb_build_object(
+				'tags',fields->'tags','private_ip',fields->'private_ip','address',fields->'address',
+				'cidr',fields->'cidr','vcpus',fields->'vcpus','memory',fields->'memory',
+				'state',fields->'state','phase',fields->'phase'
+			)) AS fields,
+			CASE WHEN jsonb_exists(sources,'tags') THEN jsonb_build_object('tags',sources->'tags') END AS sources`)
+	} else {
+		q = q.Omit("Unresolved", "Summary", "Paths", "PathCounts")
+	}
+	must(q.Order("kind,name,id").Limit(limit).Offset((page - 1) * limit).Find(&rows).Error)
 	for i := range rows {
 		markFields(&rows[i])
 		rows[i].Sources = nil
@@ -185,9 +202,14 @@ func detail(c *gin.Context) {
 	} else if strings.HasSuffix(path, "/changes") {
 		action = "asset.history.read"
 	}
+	tx := db.WithContext(c.Request.Context())
 	var a Resource
 	u := who(c)
-	if db.Where("scope IN ? AND id=?", u.scopes(action), c.Param("id")).Take(&a).Error != nil {
+	query := tx.Model(&Resource{})
+	if action == "relation.read" || action == "asset.history.read" {
+		query = query.Select("id,scope,batch")
+	}
+	if query.Where("scope IN ? AND id=?", u.scopes(action), c.Param("id")).Take(&a).Error != nil {
 		fail(c, 404)
 		return
 	}
@@ -195,7 +217,7 @@ func detail(c *gin.Context) {
 	switch action {
 	case "asset.history.read":
 		var changes []Change
-		query := db.Where("resource=?", a.ID)
+		query := tx.Where("resource=?", a.ID)
 		if !slices.Contains(grants, "relation.read") {
 			query = query.Where("NOT jsonb_exists(diff,'target')")
 		}
@@ -217,7 +239,7 @@ func detail(c *gin.Context) {
 			Evidence
 			Scope uint `json:"scope"`
 		}
-		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.basis,e.api,e.field_path,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
+		must(tx.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.basis,e.api,e.field_path,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
 		if len(rows) == 0 {
 			c.JSON(200, M{"items": []M{}, "more": false, "batch": a.Batch})
 			return
@@ -230,7 +252,7 @@ func detail(c *gin.Context) {
 			}
 			ids = append(ids, page[i].ID)
 		}
-		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(db, a, nil, ids)})
+		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(tx, a, nil, ids)})
 	default:
 		markFields(&a)
 		if !slices.Contains(grants, "asset.evidence.read") {
@@ -246,7 +268,7 @@ func detail(c *gin.Context) {
 			a.GraphPending = true
 			a.Paths, a.Summary = nil, nil
 		} else {
-			a.Profiles = profiles(db, a, a.Paths, nil)
+			a.Profiles = profiles(tx, a, a.Paths, nil)
 		}
 		c.JSON(200, a)
 	}

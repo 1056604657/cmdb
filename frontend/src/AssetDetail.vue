@@ -15,6 +15,7 @@ const p = defineProps<{
   asset: Asset;
   edges: Edge[];
   relations: boolean;
+  relationsPending?: boolean;
   more: boolean;
 }>();
 const emit = defineEmits<{
@@ -180,7 +181,7 @@ function scroll(i: number) {
           ><button class="link" @click="emit('graph')">查看拓扑 →</button>
         </div>
       </div>
-      <p v-if="!edges.length">
+      <p v-if="!edges.length && !relationsPending">
         {{ asset.missing ? "待复核，暂不推断关系" : "暂无已确认的直接关联" }}
       </p>
       <div class="links" v-for="[name, list] in groups">

@@ -199,6 +199,7 @@ async function list(signal?: AbortSignal) {
     kind: kind.value,
     page: String(page.value),
     limit: "8",
+    view: "ledger",
   });
   return api<{ counts: Count[]; items: Asset[] }>(
     "resources?" + query,
@@ -256,6 +257,49 @@ async function navigate(
     }
   }
 }
+const relationState = ref("");
+let relationRequest: AbortController | undefined;
+let relationTask: Promise<void> | undefined;
+async function loadFirstRelations(target: Asset) {
+  relationRequest?.abort();
+  const request = new AbortController();
+  relationRequest = request;
+  relationState.value = "正在加载直接关联…";
+  try {
+    const result = await relations(target.id, 0, request.signal);
+    if (request.signal.aborted || asset.value !== target) return;
+    mergeProfiles(target, result);
+    edges.value = result.items || [];
+    more.value = result.more;
+    relationState.value = "";
+  } catch (e) {
+    if (!request.signal.aborted && asset.value === target)
+      relationState.value = "直接关联加载失败 · " + String(e);
+  }
+}
+
+const changesState = ref("");
+let changesRequest: AbortController | undefined;
+async function readChanges(id: string) {
+  const request = new AbortController();
+  changesRequest = request;
+  history.value = [];
+  changesState.value = "正在加载原始变更记录…";
+  try {
+    const result = await api<{ items: typeof history.value }>(
+      "resources/" + id + "/changes",
+      "GET",
+      undefined,
+      request.signal,
+    );
+    if (request.signal.aborted) return;
+    history.value = result.items || [];
+    changesState.value = "";
+  } catch (e) {
+    if (!request.signal.aborted)
+      changesState.value = "原始变更记录加载失败 · " + String(e);
+  }
+}
 async function load(
   section: string,
   id = "",
@@ -267,51 +311,14 @@ async function load(
   if (section === "graph" && !id) throw Error("请先选择资产");
   const get = <T,>(path: string) => api<T>(path, "GET", undefined, signal);
   const same = !!id && id === asset.value?.id && !refresh;
-  // Permission checks remain on the server. For a known scope start the
-  // relations page alongside detail and reconcile against fresh grants.
-  const hint =
-    rows.value.find((r) => r.id === id)?.scope ??
-    edges.value.find((r) => r.id === id)?.scope ??
-    (asset.value?.profiles?.[id] || asset.value?.id === id
-      ? asset.value?.scope
-      : undefined);
-  const reuse =
-    same ||
-    (!refresh &&
-      !id &&
-      section === "list" &&
-      view.value === "list" &&
-      !!me.value);
-  const [user, detail, first, listing, jobs] = await Promise.all([
-    reuse ? me.value! : get<Me>("me/permissions"),
+  const [user, detail, listing, jobs] = await Promise.all([
+    !refresh && (section === "list" || !!id) && me.value
+      ? me.value
+      : get<Me>("me/permissions"),
     same ? asset.value : id ? get<Asset>("resources/" + id) : undefined,
-    id && !same && hint && has(hint, "relation.read")
-      ? relations(id, 0, signal).catch((e) => ({ error: e }))
-      : undefined,
     section === "list" && !id ? list(signal) : undefined,
     section === "runs" ? get<{ items: Run[] }>("runs") : undefined,
   ]);
-  if (signal?.aborted) return;
-  let pageData: RelationPage | undefined;
-  if (
-    detail &&
-    !same &&
-    user.permissions[detail.scope]?.includes("relation.read")
-  ) {
-    if (first && "error" in first) throw first.error;
-    pageData = first ?? (await relations(id, 0, signal));
-    mergeProfiles(detail, pageData);
-  }
-  let changes: typeof history.value = [];
-  if (
-    detail &&
-    section === "history" &&
-    user.permissions[detail.scope]?.includes("asset.history.read")
-  ) {
-    changes = (
-      await get<{ items: typeof history.value }>("resources/" + id + "/changes")
-    ).items;
-  }
   if (signal?.aborted) return;
   // Commit data and view in the same Vue update. Never render the ledger
   // or a generic section while replacing one asset with another.
@@ -322,17 +329,24 @@ async function load(
     rows.value = listing.items || [];
   }
   if (!same) {
-    edges.value = pageData?.items || [];
-    more.value = !!pageData?.more;
+    relationRequest?.abort();
+    relationTask = undefined;
+    edges.value = [];
+    more.value = false;
+    relationState.value = "";
   }
   runs.value = jobs?.items || [];
-  history.value = changes;
   me.value = user;
   category.value =
     restoredCategory ?? (id === asset.value?.id ? category.value : "");
   asset.value = detail;
   view.value = section;
   window.scrollTo(0, 0);
+  if (!same && asset.value && has(asset.value.scope, "relation.read")) {
+    relationTask = loadFirstRelations(asset.value);
+  }
+  changesRequest?.abort();
+  if (detail && section === "history") void readChanges(detail.id);
 }
 const category = ref("");
 const atlasKey = ref(0);
@@ -385,10 +399,17 @@ function remember(push = false) {
   if (push) window.history.pushState(data, "");
   else window.history.replaceState(data, "");
 }
-async function restore(loc: LocationState, signal: AbortSignal) {
+async function restore(
+  loc: LocationState,
+  previousTrail: LocationState[],
+  signal: AbortSignal,
+) {
   [q.value, tag.value, kind.value, account.value, scope.value, page.value] =
     loc.filters;
   await load(loc.section, loc.id, signal, false, loc.category);
+  if (signal.aborted) return;
+  trail.value = previousTrail;
+  if (loc.size && edges.value.length < loc.size) await relationTask;
   if (signal.aborted) return;
   while (
     !signal.aborted &&
@@ -415,10 +436,7 @@ window.addEventListener("popstate", (event) => {
   explorer.value?.close();
   const entry = event.state;
   if (!me.value || entry?.loc?.key !== sessionKey) return;
-  navigate("正在返回…", async (signal) => {
-    await restore(entry.loc, signal);
-    if (!signal.aborted) trail.value = entry.trail;
-  });
+  navigate("正在返回…", (signal) => restore(entry.loc, entry.trail, signal));
 });
 function go(section: string, id = "", refresh = false) {
   navigate(
@@ -654,12 +672,27 @@ if (mock) go("list");
           <p v-if="asset.graph_pending" class="pad">
             本批次使用旧版关联规则，已隐藏旧路径。请在采集管理重新采集本账号和地域，核对更新后的关系。
           </p>
+          <div
+            v-if="relationState && (view === 'list' || view === 'graph')"
+            class="pad"
+            role="status"
+          >
+            {{ relationState }}
+            <button
+              v-if="relationState.startsWith('直接关联加载失败')"
+              class="link"
+              @click="relationTask = loadFirstRelations(asset)"
+            >
+              重试加载关联
+            </button>
+          </div>
           <Topology
             v-if="view === 'graph'"
             v-model="category"
             :asset="asset"
             :edges="edges"
             :more="more"
+            :relations-pending="!!relationState"
             :key="asset.id"
             @load="nextPage"
             @expand="moreEdges"
@@ -677,6 +710,7 @@ if (mock) go("list");
             <History v-if="!mock" :me="me" :seed="asset" :key="asset.id" />
             <details>
               <summary>原始变更记录（含升级前）</summary>
+              <p v-if="changesState" role="status">{{ changesState }}</p>
               <div v-for="h in history" class="pad">
                 <b
                   >批次 #{{ h.batch }} ·
@@ -692,6 +726,7 @@ if (mock) go("list");
             :key="asset.id"
             :edges="edges"
             :more="more"
+            :relations-pending="!!relationState"
             :relations="!!has(asset.scope, 'relation.read')"
             @jump="go('list', $event)"
             @load="nextPage"

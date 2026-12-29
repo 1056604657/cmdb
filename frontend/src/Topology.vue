@@ -17,7 +17,12 @@ import {
   type Step,
 } from "./api";
 import { kinds } from "./labels";
-const p = defineProps<{ asset: Asset; edges: Edge[]; more: boolean }>();
+const p = defineProps<{
+  asset: Asset;
+  edges: Edge[];
+  more: boolean;
+  relationsPending?: boolean;
+}>();
 const emit = defineEmits<{
   jump: [string];
   detail: [string];
@@ -242,7 +247,7 @@ function navigate(id: string, center: boolean) {
       <span>▣ 当前资源</span><span>━━ 已确认配置</span><span>┄┄ 推导候选</span
       ><span>△ 异常或待核实</span>
     </div>
-    <p v-if="!available.length">
+    <p v-if="!available.length && !relationsPending">
       {{
         asset.missing
           ? "资产待复核，暂不展示关系"

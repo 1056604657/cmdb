@@ -147,7 +147,7 @@ watch(
     at.value = "";
     const id = scope.value;
     if (!props.coverage && id)
-      api<Row>("resources?options=1&scope=" + id)
+      api<Row>("resources?options=products&scope=" + id)
         .then((r) => {
           if (scope.value === id) productOptions.value = r.products || [];
         })
