@@ -247,3 +247,20 @@ export async function loadPaths(a: Asset, title: string) {
   a.profiles = { ...a.profiles, ...res.profiles };
   a.paths = [...(a.paths || []), ...res.items];
 }
+
+export type Impact = Business & {
+  truncated: boolean;
+  items: { depth: number; steps: Step[] }[];
+};
+
+export async function readImpact(asset: Asset, signal?: AbortSignal) {
+  const result = await api<Impact>(
+    "resources/" + asset.id + "/impact",
+    "GET",
+    undefined,
+    signal,
+  );
+  if (result.batch !== asset.batch)
+    throw Error("采集批次已变化，请刷新资源后重试");
+  return result;
+}

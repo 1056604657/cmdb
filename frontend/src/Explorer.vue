@@ -8,14 +8,14 @@ import {
   type Asset,
   type Edge,
   type Count,
-  type Step,
+  type Impact,
+  readImpact,
 } from "./api";
 import { ordered } from "./detail";
 import { labels, kinds } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountParams } from "./api";
-import ServiceImpact from "./ServiceImpact.vue";
-import { remaining, type Business } from "./api";
+import ImpactPanel from "./ImpactPanel.vue";
 import Icon from "./Icon.vue";
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ navigate: [string, string] }>();
@@ -27,11 +27,6 @@ type Entry = {
   scroll: number;
   filter: string;
   size: number;
-};
-type Impact = Business & {
-  batch: number;
-  truncated: boolean;
-  items: { depth: number; steps: Step[] }[];
 };
 const modal = ref<HTMLDialogElement>(),
   body = ref<HTMLDivElement>(),
@@ -55,26 +50,6 @@ const canLink = computed(
   () =>
     focus.value &&
     props.me.permissions[focus.value.scope]?.includes("relation.read"),
-);
-const direct = computed(
-  () => impact.value?.items.filter((i) => i.depth === 1) || [],
-);
-const indirect = computed(
-  () => impact.value?.items.filter((i) => i.depth > 1) || [],
-);
-const candidates = computed(
-  () => focus.value?.paths?.filter((p) => p.title.endsWith("候选")) || [],
-);
-const candidateCount = computed(() =>
-  focus.value?.path_counts
-    ? Object.entries(focus.value.path_counts).reduce(
-        (n, [title, total]) => n + (title.endsWith("候选") ? total : 0),
-        0,
-      )
-    : candidates.value.length,
-);
-const contexts = computed(
-  () => focus.value?.paths?.filter((p) => !p.title.endsWith("候选")) || [],
 );
 const shown = computed(() =>
   links.value.filter((l) =>
@@ -195,10 +170,8 @@ async function preview(
     if (version !== request) return;
     focus.value = a;
     if (tab === "impact" && canLink.value) {
-      const result = await api<Impact>("resources/" + id + "/impact");
+      const result = await readImpact(a);
       if (version !== request) return;
-      if (result.batch !== a.batch)
-        throw Error("采集批次已变化，请重新打开影响分析");
       impact.value = result;
     } else if (tab === "links" && canLink.value) {
       do {
@@ -421,85 +394,12 @@ defineExpose({ preview, close });
               加载更多关联
             </button>
           </template>
-          <template v-if="mode === 'impact' && impact">
-            <div class="metrics">
-              <div>
-                <strong>{{ direct.length }}</strong>直接引用
-              </div>
-              <div>
-                <strong>{{ indirect.length }}</strong>间接引用
-              </div>
-              <div>
-                <strong>{{ candidateCount }}</strong>待核实路径
-              </div>
-            </div>
-            <p>
-              沿配置引用反查最多三跳，每项展示一条最短路径。变更前请核查这些资源，实际业务影响取决于运行状态和冗余配置。
-            </p>
-            <p v-if="focus.graph_pending">
-              请重新采集后核对路径和业务归属，已隐藏旧版多跳路径。
-            </p>
-            <ServiceImpact
-              :root="focus.id"
-              :data="impact"
-              @jump="preview($event)"
-            />
-            <p v-if="impact.truncated">仅显示前 200 项，范围不完整。</p>
-            <p v-if="focus.missing">待复核资产，暂不推断影响。</p>
-            <template
-              v-for="group in [
-                { title: '直接引用', items: direct },
-                { title: '间接引用', items: indirect },
-              ]"
-            >
-              <h3 v-if="group.items.length">{{ group.title }}</h3>
-              <div class="chain" v-for="row in group.items">
-                <small
-                  >{{ kinds[row.steps[0].kind] }} · {{ row.depth }} 跳</small
-                >
-                <template v-for="step in row.steps"
-                  ><span v-if="step.via"> {{ step.via }} → </span
-                  ><button
-                    :disabled="step.id === focus.id"
-                    @click="preview(step.id)"
-                  >
-                    {{ step.name }}
-                  </button></template
-                >
-              </div>
-            </template>
-            <p v-if="!impact.items.length && !focus.missing">
-              当前范围没有发现引用本资产的资源。
-            </p>
-            <h3 v-if="contexts.length">相关配置路径</h3>
-            <p v-if="contexts.length">
-              用于核对转发、归属及安全策略，不计入引用数量。
-            </p>
-            <p v-if="remaining(focus).length">
-              显示各类路径首页，可打开拓扑分批展开。
-            </p>
-            <div
-              class="chain"
-              v-for="p in [...contexts, ...candidates]"
-              :class="{ candidate: p.title.endsWith('候选') }"
-            >
-              <small
-                >{{ p.title
-                }}{{
-                  p.title.endsWith("候选") ? " · 仅地址匹配，待核实" : ""
-                }}</small
-              >
-              <template v-for="step in p.steps"
-                ><span v-if="step.via"> {{ step.via }} → </span
-                ><button
-                  :disabled="step.id === focus.id"
-                  @click="preview(step.id)"
-                >
-                  {{ step.name }}
-                </button></template
-              >
-            </div>
-          </template>
+          <ImpactPanel
+            v-if="mode === 'impact' && impact"
+            :focus="focus"
+            :initial="impact"
+            @jump="preview($event)"
+          />
         </template>
       </div>
       <footer v-if="focus">
@@ -598,8 +498,7 @@ footer,
   font-size: 21px;
 }
 .identity span,
-.content p,
-.chain span {
+.content p {
   color: var(--muted);
   font-size: 13px;
 }
@@ -655,8 +554,7 @@ nav .chosen {
 .result span:not(.symbol) {
   flex: 1;
 }
-.result small,
-.chain small {
+.result small {
   display: block;
   color: #62748c;
   margin: 3px 0;
@@ -682,69 +580,6 @@ nav .chosen {
 .facts b {
   font-weight: 500;
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 10px;
-}
-.metrics div {
-  background: #eff5ff;
-  color: #335880;
-  border-radius: 8px;
-  padding: 12px;
-  font-size: 13px;
-}
-.metrics strong {
-  display: block;
-  color: #164aa5;
-  font-size: 24px;
-}
-.metrics div:last-child {
-  background: #fff6e8;
-  color: #925813;
-}
-.metrics div:last-child strong {
-  color: #925813;
-}
-.chain {
-  padding: 11px 14px;
-  border-left: 3px solid #95b6ec;
-  background: #f6f8fc;
-  margin: 9px 0;
-  border-radius: 4px;
-  line-height: 1.9;
-}
-.chain span {
-  margin: 0 6px;
-  color: #405979;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.content h3 {
-  margin: 20px 0 9px;
-  font-size: 15px;
-}
-.content p {
-  margin: 12px 0;
-}
-.chain button {
-  color: #1655be;
-  display: inline;
-  text-align: left;
-}
-.chain button:disabled {
-  opacity: 1;
-  color: var(--fg);
-  font-weight: 600;
-}
-.chain button:not(:disabled):hover {
-  text-decoration: underline;
-}
-.candidate {
-  background: #fffaef;
-  border-color: #dc972e;
-}
 footer {
   justify-content: flex-end;
   border-top: 1px solid var(--line);
@@ -769,10 +604,6 @@ footer {
 @media (max-width: 500px) {
   :global(header .sub) {
     display: none;
-  }
-  .metrics div {
-    padding: 8px;
-    font-size: 12px;
   }
 }
 </style>

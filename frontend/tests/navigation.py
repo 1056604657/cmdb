@@ -75,6 +75,32 @@ with sync_playwright() as pw:
     page.wait_for_selector(".map .switches .on")
     assert page.locator(".switches .on").inner_text() == "路由与出口"
     assert set(page.evaluate("titles")) == {host, "egress"}
+    tabs = page.locator(".asset-tabs")
+    page.evaluate("calls=[]")
+    tabs.get_by_text("影响分析").click()
+    page.wait_for_selector("main .impact-panel .services")
+    assert page.evaluate("calls") == ["impact"]
+    assert not page.locator("dialog[open]").count()
+    target = page.locator("main .impact-panel .chain button:enabled").first
+    name = target.inner_text()
+    target.click()
+    page.wait_for_function("name => document.querySelector('h1')?.innerText === name", arg=name)
+    page.locator("button.back").first.click()
+    page.wait_for_selector("main .impact-panel .services")
+    assert page.locator("h1").inner_text() == host
+    assert tabs.locator("[aria-pressed=true]").inner_text() == "影响分析"
+    tabs.get_by_text("资源详情").click()
+    tabs.get_by_text("影响分析").click()
+    tabs.get_by_text("资源详情").click()
+    page.wait_for_timeout(400)
+    assert page.locator(".overview .metrics").is_visible()
+    page.keyboard.press("Control+k")
+    page.locator("dialog input").first.fill(host)
+    page.locator("dialog .result").filter(has_text=host).first.click()
+    page.locator("dialog nav").get_by_text("影响分析").click()
+    page.wait_for_selector("dialog .impact-panel .services")
+    page.get_by_label("关闭侧栏").click()
+    assert page.locator(".overview .metrics").is_visible()
     assert not errors, errors
     browser.close()
     print("Navigation, delayed requests, cancellation and failure recovery PASS")

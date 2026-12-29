@@ -25,6 +25,7 @@ import SyncPanel from "./SyncPanel.vue";
 import Explorer from "./Explorer.vue";
 const explorer = ref<InstanceType<typeof Explorer>>();
 import Atlas from "./Atlas.vue";
+import ImpactPanel from "./ImpactPanel.vue";
 import AssetDetail from "./AssetDetail.vue";
 import AccountSelect from "./AccountSelect.vue";
 import { accounts, accountKey, accountParams } from "./api";
@@ -38,6 +39,7 @@ const me = ref<Me>(),
   open = ref(false),
   busy = ref(false);
 const nav: Record<string, string[]> = {
+  impact: ["影响分析", "graph"],
   history: ["变更记录", "time"],
   list: ["资产台账", "stack"],
   timeline: ["变更中心", "time"],
@@ -507,7 +509,7 @@ if (mock) go("list");
         <div v-if="k === 'access'" class="label">系统管理</div>
         <button
           v-if="
-            k === 'history' || k === 'graph'
+            k === 'history' || k === 'graph' || k === 'impact'
               ? false
               : k === 'admin' || k === 'accounts'
                 ? me.admin
@@ -615,7 +617,7 @@ if (mock) go("list");
       <div class="note danger" v-if="error">{{ error }}</div>
       <template v-if="asset">
         <section class="panel">
-          <div class="tabs">
+          <div class="tabs asset-tabs">
             <button
               type="button"
               :aria-pressed="view === 'list'"
@@ -634,7 +636,9 @@ if (mock) go("list");
             ><button
               type="button"
               v-if="has(asset.scope, 'relation.read')"
-              @click="explorer?.preview(asset.id, 'impact')"
+              :aria-pressed="view === 'impact'"
+              :class="{ active: view === 'impact' }"
+              @click="go('impact', asset.id)"
             >
               影响分析</button
             ><button
@@ -661,6 +665,13 @@ if (mock) go("list");
             @expand="moreEdges"
             @jump="go('graph', $event)"
             @detail="go('list', $event)"
+          />
+          <ImpactPanel
+            v-else-if="view === 'impact' && has(asset.scope, 'relation.read')"
+            class="pad"
+            :key="asset.id"
+            :focus="asset"
+            @jump="go('list', $event)"
           />
           <div v-else-if="view === 'history'" class="pad">
             <History v-if="!mock" :me="me" :seed="asset" :key="asset.id" />
@@ -936,6 +947,20 @@ if (mock) go("list");
   </div>
 </template>
 <style scoped>
+@media (max-width: 520px) {
+  .asset-tabs {
+    justify-content: space-evenly;
+    gap: 0;
+    padding: 0 4px;
+    flex-wrap: wrap;
+  }
+  .asset-tabs button {
+    font-size: 13px;
+    flex: 1;
+    min-width: 56px;
+  }
+}
+
 .loading-route {
   position: fixed;
   top: 10px;

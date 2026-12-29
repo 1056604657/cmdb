@@ -192,10 +192,25 @@ with sync_playwright() as p:
     view('业务依赖')
     page.wait_for_selector('.services summary')
     assert 'api-gateway' in page.locator('.services').inner_text()
-    page.locator('.tabs').get_by_text('影响分析').click()
-    page.wait_for_selector('dialog .services')
-    assert 'api-gateway' in page.locator('dialog .services').inner_text()
-    page.keyboard.press('Escape')
+    tabs = page.locator('.asset-tabs')
+    expected = ['资源详情', '关系拓扑', '影响分析', '变更记录']
+    tabs.get_by_text('影响分析').click()
+    page.wait_for_selector('main .impact-panel .services')
+    assert 'api-gateway' in page.locator('main .impact-panel .services').inner_text()
+    assert not page.locator('dialog[open]').count()
+    assert tabs.locator('button').all_inner_texts() == expected
+    assert tabs.locator('[aria-pressed=true]').inner_text() == '影响分析'
+    page.set_viewport_size(dict(width=390, height=844))
+    assert tabs.evaluate('t=>t.scrollWidth<=t.clientWidth')
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    tabs.get_by_text('变更记录').click()
+    page.get_by_text('原始变更记录（含升级前）').wait_for()
+    tabs.get_by_text('资源详情').click()
+    page.locator('.overview .metrics').wait_for()
+    assert page.locator('h1').inner_text() == 'data-egress'
+    assert tabs.locator('button').all_inner_texts() == expected
+    page.set_viewport_size(dict(width=1440, height=950))
+    print('Stable impact, history and full asset tabs PASS')
     openname('web-access')
     graph()
     view('安全策略')
