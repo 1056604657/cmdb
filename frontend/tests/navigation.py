@@ -103,9 +103,19 @@ with sync_playwright() as pw:
     assert page.locator(".overview .metrics").is_visible()
     page.keyboard.press("Control+k")
     page.locator("dialog input").first.fill(host)
-    page.locator("dialog .result").filter(has_text=host).first.click()
-    page.locator("dialog nav").get_by_text("影响分析").click()
-    page.wait_for_selector("dialog .impact-panel .services")
+    result = page.locator("dialog .result").filter(has_text=host).first
+    result.wait_for()
+    page.evaluate("calls=[]")
+    with page.expect_response(lambda response: "view=fields" in response.url) as preview:
+        result.click()
+    assert preview.value.ok
+    data = preview.value.json()
+    drawer = page.locator("dialog[open]")
+    drawer.get_by_text("打开完整详情", exact=True).wait_for()
+    assert drawer.locator(".facts").count() == len(data["fields"])
+    assert drawer.locator("nav").count() == 0
+    assert drawer.get_by_text("打开拓扑", exact=True).count() == 0
+    assert page.evaluate("calls") == [data["id"]]
     page.get_by_label("关闭侧栏").click()
     assert page.locator(".overview .metrics").is_visible()
     assert not errors, errors

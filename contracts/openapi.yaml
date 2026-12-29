@@ -206,8 +206,8 @@ paths:
           type: string
       - in: query
         name: view
-        description: overview 跳过拓扑节点资料，资源自身信息及已采集路径仍按权限返回
-        schema: {type: string, enum: [overview]}
+        description: overview 跳过拓扑节点资料；fields 仅返回资源自身字段、元数据及已授权的字段来源
+        schema: {type: string, enum: [overview, fields]}
   /resources/{id}/relations:
     get:
       summary: 单跳反查，每页 100 条。out 表示从当前节点指向邻居

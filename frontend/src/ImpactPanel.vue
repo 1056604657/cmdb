@@ -4,17 +4,15 @@ import { readImpact, remaining, type Asset, type Impact } from "./api";
 import { kinds } from "./labels";
 import ServiceImpact from "./ServiceImpact.vue";
 
-const props = defineProps<{ focus: Asset; initial?: Impact }>();
+const props = defineProps<{ focus: Asset }>();
 const emit = defineEmits<{ jump: [string] }>();
 const impact = ref<Impact>();
 const error = ref("");
-// The search drawer supplies its own result so it can restore scroll after loading.
 watch(
   () => props.focus,
   async (asset, _, cleanup) => {
     error.value = "";
-    impact.value = props.initial;
-    if (props.initial) return;
+    impact.value = undefined;
     const controller = new AbortController();
     cleanup(() => controller.abort());
     try {

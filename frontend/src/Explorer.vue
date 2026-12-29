@@ -8,18 +8,14 @@ import {
   type Asset,
   type Edge,
   type Count,
-  type Impact,
-  readImpact,
 } from "./api";
-import { ordered } from "./detail";
 import { labels, kinds } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountParams } from "./api";
-import ImpactPanel from "./ImpactPanel.vue";
 import Icon from "./Icon.vue";
 const props = defineProps<{ me: Me }>();
 const emit = defineEmits<{ navigate: [string, string] }>();
-type Mode = "search" | "info" | "links" | "impact";
+type Mode = "search" | "info" | "links";
 type Entry = {
   mode: Mode;
   id: string;
@@ -39,8 +35,7 @@ const mode = ref<Mode>("search"),
   rows = ref<Asset[]>([]);
 const focus = ref<Asset>(),
   links = ref<Edge[]>([]),
-  more = ref(false),
-  impact = ref<Impact>();
+  more = ref(false);
 const history = ref<Entry[]>([]),
   loading = ref(false),
   error = ref(""),
@@ -61,8 +56,11 @@ const shown = computed(() =>
 );
 let request = 0,
   timer: number | undefined;
+let previewRequest: AbortController | undefined;
 function clear() {
   request++;
+  previewRequest?.abort();
+  previewRequest = undefined;
   window.clearTimeout(timer);
   loading.value = false;
   error.value = "";
@@ -163,17 +161,19 @@ async function preview(
   filter.value = previous?.filter || "";
   focus.value = undefined;
   links.value = [];
-  impact.value = undefined;
   more.value = false;
+  const controller = new AbortController();
+  previewRequest = controller;
   try {
-    const a = await api<Asset>("resources/" + id);
+    const a = await api<Asset>(
+      "resources/" + id + "?view=fields",
+      "GET",
+      undefined,
+      controller.signal,
+    );
     if (version !== request) return;
     focus.value = a;
-    if (tab === "impact" && canLink.value) {
-      const result = await readImpact(a);
-      if (version !== request) return;
-      impact.value = result;
-    } else if (tab === "links" && canLink.value) {
+    if (tab === "links" && canLink.value) {
       do {
         await loadLinks();
       } while (
@@ -202,6 +202,9 @@ async function loadLinks() {
         focus.value!.id +
         "/relations?offset=" +
         links.value.length,
+      "GET",
+      undefined,
+      previewRequest?.signal,
     );
     if (version !== request) return;
     links.value.push(...(res.items || []));
@@ -228,19 +231,9 @@ function full(view: string) {
   close();
   emit("navigate", view, id);
 }
-function display(k: string, v: unknown) {
-  if (k === "tags")
-    return (
-      (staleTags(focus.value!) ? "上次有效值 · " : "") +
-      (tags(focus.value!).join(" · ") || "空标签集")
-    );
-  return Array.isArray(v)
-    ? v.join("、")
-    : typeof v === "boolean"
-      ? v
-        ? "是"
-        : "否"
-      : String(v ?? "—");
+function display(v: unknown) {
+  if (typeof v === "string") return v === "" ? '""' : v;
+  return JSON.stringify(v, null, 2);
 }
 defineExpose({ preview, close });
 </script>
@@ -261,7 +254,11 @@ defineExpose({ preview, close });
           <Icon name="arrow" />返回 {{ history.at(-1)?.title }}
         </button>
         <strong v-else>{{
-          mode === "search" ? "全局搜索" : "资产预览"
+          mode === "search"
+            ? "全局搜索"
+            : mode === "links"
+              ? "直接关联"
+              : "资产预览"
         }}</strong>
         <button aria-label="关闭侧栏" class="dismiss" @click="close">×</button>
       </div>
@@ -293,20 +290,6 @@ defineExpose({ preview, close });
           >{{ kinds[focus.kind] }} · {{ focus.product }} ·
           {{ focus.native_id }}</span
         >
-        <nav>
-          <button
-            v-for="(label, key) in {
-              info: '详情',
-              links: '关联资源',
-              impact: '影响分析',
-            }"
-            v-show="key === 'info' || canLink"
-            :class="{ chosen: mode === key }"
-            @click="preview(focus.id, key, false)"
-          >
-            {{ label }}
-          </button>
-        </nav>
       </div>
       <div ref="body" class="content">
         <p v-if="error" role="alert">{{ error }}</p>
@@ -366,13 +349,26 @@ defineExpose({ preview, close });
         <template v-else-if="focus">
           <template v-if="mode === 'info'">
             <p v-if="focus.missing">待复核资产，当前显示上次采集信息。</p>
-            <div class="facts" v-for="k in ordered(focus)" :key="k">
-              <span>{{ labels[k] || k }}</span><b
-                >{{ display(k, focus.fields[k]) }}
-                {{ focus.field_meta?.[k]?.unit }}
-                {{ focus.field_meta?.[k]?.retained ? "（上次有效值）" : "" }}</b
-              >
+            <p v-if="!Object.keys(focus.fields || {}).length">暂无采集字段</p>
+            <div class="facts" v-for="(value, k) in focus.fields" :key="k">
+              <span :title="k">{{ labels[k] || k }}</span>
+              <div>
+                <pre>{{ display(value) }}</pre>
+                <small
+                  v-if="
+                    focus.field_meta?.[k]?.unit ||
+                    focus.field_meta?.[k]?.retained
+                  "
+                >
+                  {{ focus.field_meta?.[k]?.unit }}
+                  {{ focus.field_meta?.[k]?.retained ? "（上次有效值）" : "" }}
+                </small>
+              </div>
             </div>
+            <details class="api-response">
+              <summary>API 响应 JSON</summary>
+              <pre>{{ JSON.stringify(focus, null, 2) }}</pre>
+            </details>
           </template>
           <template v-if="mode === 'links'">
             <input
@@ -394,16 +390,14 @@ defineExpose({ preview, close });
               加载更多关联
             </button>
           </template>
-          <ImpactPanel
-            v-if="mode === 'impact' && impact"
-            :focus="focus"
-            :initial="impact"
-            @jump="preview($event)"
-          />
         </template>
       </div>
       <footer v-if="focus">
-        <button class="btn" v-if="canLink" @click="full('graph')">
+        <button
+          class="btn"
+          v-if="mode === 'links' && canLink"
+          @click="full('graph')"
+        >
           <Icon name="graph" />打开拓扑</button
         ><button class="primary" @click="full('list')">打开完整详情</button>
       </footer>
@@ -489,7 +483,7 @@ footer,
   flex: none;
 }
 .identity {
-  padding: 19px 24px 0;
+  padding: 19px 24px 14px;
   background: linear-gradient(#f3f7ff, #fff);
   border-bottom: 1px solid var(--line);
 }
@@ -501,20 +495,6 @@ footer,
 .content p {
   color: var(--muted);
   font-size: 13px;
-}
-nav {
-  display: flex;
-  gap: 24px;
-  margin-top: 14px;
-}
-nav button {
-  padding: 8px 0 11px;
-  border-bottom: 2px solid transparent;
-}
-nav .chosen {
-  border-color: var(--blue);
-  color: var(--blue);
-  font-weight: 600;
 }
 .content {
   flex: 1;
@@ -568,7 +548,7 @@ nav .chosen {
 }
 .facts {
   display: grid;
-  grid-template-columns: 32% 1fr;
+  grid-template-columns: 32% minmax(0, 1fr);
   gap: 14px;
   padding: 11px 0;
   border-bottom: 1px solid var(--line);
@@ -577,8 +557,17 @@ nav .chosen {
 .facts span {
   color: var(--muted);
 }
-.facts b {
-  font-weight: 500;
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.api-response {
+  margin-top: 14px;
+}
+.api-response pre {
+  padding: 8px 0;
 }
 footer {
   justify-content: flex-end;

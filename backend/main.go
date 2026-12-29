@@ -207,7 +207,10 @@ func detail(c *gin.Context) {
 	u := who(c)
 	query := tx.Model(&Resource{})
 	includePaths := action == "relation.read" && c.Query("include_path_profiles") == "1"
-	if includePaths {
+	fieldsOnly := action == "asset.read" && c.Query("view") == "fields"
+	if fieldsOnly {
+		query = query.Omit("Unresolved", "Summary", "Paths", "PathCounts")
+	} else if includePaths {
 		query = query.Select("id,scope,batch,paths,path_counts,missing")
 	} else if action == "relation.read" || action == "asset.history.read" {
 		query = query.Select("id,scope,batch")
@@ -268,6 +271,10 @@ func detail(c *gin.Context) {
 		markFields(&a)
 		if !slices.Contains(grants, "asset.evidence.read") {
 			a.Sources = nil
+		}
+		if fieldsOnly {
+			c.JSON(200, a)
+			return
 		}
 		if !slices.Contains(grants, "relation.read") {
 			a.Unresolved = nil

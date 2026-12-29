@@ -242,6 +242,15 @@ func TestPlatform(t *testing.T) {
 		t.Fatal("tag scope")
 	}
 	full := call("GET", own, token, nil, 200)
+	fields := call("GET", own+"?view=fields", token, nil, 200)
+	if encoded(fields["fields"]) != encoded(full["fields"]) || encoded(fields["field_meta"]) != encoded(full["field_meta"]) {
+		t.Fatal("field preview altered resource fields or metadata")
+	}
+	for _, key := range []string{"paths", "profiles", "path_counts", "summary", "unresolved", "graph_pending", "sources"} {
+		if fields[key] != nil {
+			t.Fatal("field preview returned unexpected data", key)
+		}
+	}
 	overview := call("GET", own+"?view=overview", token, nil, 200)
 	deferred := call("GET", own+"/relations?include_path_profiles=1", token, nil, 200)
 	if overview["profiles"] != nil || encoded(overview["paths"]) != encoded(full["paths"]) || deferred["batch"] != overview["batch"] {
