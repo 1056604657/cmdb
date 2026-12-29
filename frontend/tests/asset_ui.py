@@ -1,4 +1,4 @@
-"""Browser checks against the synthetic v0.14 snapshot or the local demo stack."""
+"""Browser checks against the generated synthetic snapshot or the local demo stack."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
@@ -22,13 +22,11 @@ with sync_playwright() as p:
         page.click('.primary')
     else:
         page.context.set_offline(True)
-        page.set_content(Path(os.environ.get('CMDB_UI_FIXTURE', 'docs/demo/cmdb-v0.14.html')).read_text())
+        snapshot = Path(os.getenv('CMDB_UI_FIXTURE', 'cmdb-offline.html'))
+        if not snapshot.is_file():
+            raise SystemExit('Provide a generated CMDB_UI_FIXTURE or use live for the demo stack')
+        page.set_content(snapshot.read_text())
     page.wait_for_selector('tbody tr')
-
-    def snap(name):
-        page.wait_for_timeout(300)
-        if not live and os.getenv('CMDB_CAPTURE') == '1':
-            page.screenshot(path='docs/demo/' + name + '13.png')
 
     def openname(name):
         if page.locator('button.back').count():
@@ -51,19 +49,18 @@ with sync_playwright() as p:
         page.locator('.tabs').get_by_text('关系拓扑').click()
         page.wait_for_selector('.map')
         page.wait_for_timeout(250)
-    if live or "v0.13" not in os.getenv("CMDB_UI_FIXTURE",""):
-        for name, port in [('bj-orders-mysql', '3306'), ('cn-orders-postgres', '5432'), ('cn-orders-redis', '6379')]:
-            openname(name)
-            assert port in block('连接端点').inner_text()
-            graph()
-            assert port in page.locator('.map').inner_text()
-        openname('bj-orders-redis')
-        assert 'orders-node-4' in block('服务节点').inner_text()
-        openname('db.example.com')
+    for name, port in [('bj-orders-mysql', '3306'), ('cn-orders-postgres', '5432'), ('cn-orders-redis', '6379')]:
+        openname(name)
+        assert port in block('连接端点').inner_text()
         graph()
-        assert 'bj-orders-mysql' in page.locator('.map').inner_text()
-        assert page.locator('.map .inferred').count() > 0
-        print('Managed service views PASS')
+        assert port in page.locator('.map').inner_text()
+    openname('bj-orders-redis')
+    assert 'orders-node-4' in block('服务节点').inner_text()
+    openname('db.example.com')
+    graph()
+    assert 'bj-orders-mysql' in page.locator('.map').inner_text()
+    assert page.locator('.map .inferred').count() > 0
+    print('Managed service views PASS')
     for name in ['cds-data-07', 'ebs-data-07']:
         openname(name)
         assert '未挂载' in page.locator('.intro').inner_text()
@@ -72,11 +69,9 @@ with sync_playwright() as p:
         assert '没有已确认' in page.locator('.map').inner_text()
     openname('web-access')
     assert block('入站规则').is_visible() and block('出站规则').is_visible()
-    snap('policy')
     openname('gateway-public')
     txt = block('负载均衡与入口').inner_text()
     assert '8443' in txt and '9443' not in txt and ('api.example.com' in txt), txt
-    snap('blb')
     openname('prod-web')
     assert 'web-workers' in block('集群节点').inner_text()
     openname('data-egress')
@@ -144,7 +139,6 @@ with sync_playwright() as p:
     assert page.locator('.technical').filter(has_text='完整字段与来源').locator('dt').count() >= 22
     page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()
     page.evaluate('window.scrollTo(0,0)')
-    snap('detail')
     page.set_viewport_size(dict(width=390, height=844))
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.set_viewport_size(dict(width=1440, height=950))
@@ -177,14 +171,11 @@ with sync_playwright() as p:
     view('入口与转发')
     assert '8443' in graphblock('负载转发').inner_text()
     assert '9443' not in graphblock('负载转发').inner_text()
-    snap('entry')
     view('路由与出口')
     assert '路由候选' in page.locator('.map').inner_text()
     assert graphblock('SNAT 候选').locator('.inferred').count() == 1
-    snap('route')
     graphblock('SNAT 候选').locator('.vertex').filter(has_text='egress').click()
-    if live or page.locator('dialog.resource-preview').count():
-        page.locator('dialog.resource-preview').get_by_text('完整详情', exact=True).click()
+    page.locator('dialog.resource-preview').get_by_text('完整详情', exact=True).click()
     page.wait_for_selector('h1:text("egress")')
     page.wait_for_timeout(350)
     page.go_back()
@@ -201,7 +192,6 @@ with sync_playwright() as p:
     view('业务依赖')
     page.wait_for_selector('.services summary')
     assert 'api-gateway' in page.locator('.services').inner_text()
-    snap('services')
     page.locator('.tabs').get_by_text('影响分析').click()
     page.wait_for_selector('dialog .services')
     assert 'api-gateway' in page.locator('dialog .services').inner_text()
