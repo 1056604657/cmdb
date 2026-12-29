@@ -10,12 +10,10 @@ import {
 } from "./api";
 import { details, ordered, raw } from "./detail";
 import { kinds, labels } from "./labels";
-import Assignment from "./Assignment.vue";
 import Icon from "./Icon.vue";
 const p = defineProps<{
   asset: Asset;
   edges: Edge[];
-  write: boolean;
   relations: boolean;
   more: boolean;
 }>();
@@ -77,22 +75,7 @@ function scroll(i: number) {
       }}
     </div>
     <div class="intro">
-      <div class="spread">
-        <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
-        <div class="tagbox">
-          <strong v-if="staleTags(asset) && asset.fields.tags"
-            >上次有效值</strong
-          >
-          <button
-            v-for="t in tags(asset)"
-            :disabled="staleTags(asset)"
-            @click="emit('tag', t)"
-          >
-            {{ t }}</button><small v-if="!tags(asset).length">{{
-            asset.fields.tags ? "空标签集" : "未获取云标签"
-          }}</small>
-        </div>
-      </div>
+      <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
       <div class="metrics">
         <div v-for="(x, i) in data.metrics">
           <small><Icon :name="icons[i]" />{{ x.sub }}</small
@@ -110,7 +93,24 @@ function scroll(i: number) {
         </template>
       </div>
     </div>
-    <Assignment :asset="asset" :write="write" />
+    <section class="pad" aria-label="资源标签">
+      <h2>资源标签</h2>
+      <div class="tagbox">
+        <strong v-if="staleTags(asset) && asset.fields.tags">上次有效值</strong>
+        <button
+          v-for="t in tags(asset)"
+          :key="t"
+          :disabled="staleTags(asset)"
+          title="在资产台账中筛选此标签"
+          @click="emit('tag', t)"
+        >
+          {{ t }}
+        </button>
+        <small v-if="!tags(asset).length">{{
+          asset.fields.tags ? "暂无标签" : "未获取云标签"
+        }}</small>
+      </div>
+    </section>
     <div class="bar" v-if="data.sections.length">
       <button v-for="(s, i) in data.sections" @click="scroll(i)">
         {{ s.title }} <em>{{ s.rows.length }}</em>
@@ -305,6 +305,9 @@ p {
   padding: 6px 10px;
 }
 .tagbox button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   background: #e8f7f5;
   color: #127368;
 }

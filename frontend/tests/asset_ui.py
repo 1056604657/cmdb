@@ -75,6 +75,7 @@ with sync_playwright() as p:
     openname('prod-web')
     assert 'web-workers' in block('集群节点').inner_text()
     openname('data-egress')
+    assert '未获取云标签' in page.locator('.overview .tagbox').inner_text()
     assert '198.51.100.40' in block('DNAT 规则').inner_text()
     if live:
         for name in ['cn-analytics-04', 'bj-analytics-04']:
@@ -132,6 +133,9 @@ with sync_playwright() as p:
     openname('cn-api-gateway-01')
     assert '32768 MiB' in page.locator('.metrics').inner_text()
     openname('bj-api-gateway-01')
+    tags = page.get_by_role('region', name='资源标签')
+    assert sorted(tags.locator('button').all_inner_texts()) == ['env=prod', 'service=api-gateway']
+    assert '业务归属' not in page.locator('.overview').inner_text()
     assert '32 GB' in page.locator('.metrics').inner_text()
     assert 'prod-web' in page.locator('.intro').inner_text()
     assert '10.20.1.11' in page.locator('.intro').inner_text()

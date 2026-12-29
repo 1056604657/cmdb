@@ -692,7 +692,6 @@ if (mock) go("list");
             :key="asset.id"
             :edges="edges"
             :more="more"
-            :write="!!has(asset.scope, 'asset.owner.write')"
             :relations="!!has(asset.scope, 'relation.read')"
             @jump="go('list', $event)"
             @load="nextPage"
