@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -148,7 +149,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 	sort.Slice(ordered, func(i, j int) bool { return less(ordered[i], ordered[j]) })
 	type hop struct{ rel, kind, label string }
 	// Build paths once and index them on every participant. Keep direct relations separately paginated.
-	emit := func(title string, steps []Step) {
+	indexPath := func(title string, steps []Step) {
 		if len(steps) < 2 {
 			return
 		}
@@ -173,6 +174,54 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			s.Warning = "下一跳未解析"
 		}
 		return s
+	}
+	// Gateway protection is a configuration relationship, never a traffic hop.
+	// Extend only paths that already reached a NAT in this publication.
+	emit := func(title string, steps []Step) {
+		indexPath(title, steps)
+		if title != "路由配置" && title != "路由候选" && title != "SNAT 候选" && title != "DNAT 候选" {
+			return
+		}
+		for _, n := range steps {
+			if n.Kind != "net.nat" {
+				continue
+			}
+			label := "网关防护"
+			if strings.HasSuffix(title, "候选") {
+				label += "候选"
+			}
+			bind := func(boundary, fw *Resource) {
+				if fw.Kind != "policy.firewall" {
+					return
+				}
+				path := slices.Clone(steps)
+				if title == "DNAT 候选" {
+					head := []Step{step(fw, "")}
+					if boundary != nil {
+						head = append(head, step(boundary, "关联边界"))
+					}
+					path[0].Via = "防护对象"
+					path = append(head, path...)
+				} else {
+					if boundary != nil {
+						path = append(path, step(boundary, "对应边界"))
+					}
+					path = append(path, step(fw, "受其防护"))
+				}
+				indexPath(label, path)
+			}
+			for _, fw := range adj[key{n.ID, "-保护网关"}] {
+				bind(nil, fw)
+			}
+			for _, boundary := range adj[key{n.ID, "-边界实例"}] {
+				if boundary.Kind != "policy.boundary" {
+					continue
+				}
+				for _, fw := range adj[key{boundary.ID, "绑定防火墙"}] {
+					bind(boundary, fw)
+				}
+			}
+		}
 	}
 	// DNS values identify candidates only within one release and scope.
 	type dnsKey struct {

@@ -22,6 +22,7 @@ let observer: ResizeObserver;
 function draw() {
   const root = svg.value!.parentElement!;
   const box = root.getBoundingClientRect();
+  const scale = box.width / root.offsetWidth || 1;
   const cards = new Map(
     Array.from(
       root.querySelectorAll<HTMLElement>("[data-resource]"),
@@ -42,13 +43,13 @@ function draw() {
     if (!from || !to || used.has(from.id) || used.has(to.id)) continue;
     const a = cards.get(from.id),
       b = cards.get(to.id);
-    if (!a || !b || b.left - a.right < 48) continue;
+    if (!a || !b || b.left - a.right < 48 * scale) continue;
     const ay = (a.top + a.bottom) / 2,
       by = (b.top + b.bottom) / 2;
-    const x1 = a.right - box.left,
-      x2 = b.left - box.left;
-    const y1 = ay - box.top,
-      y2 = by - box.top;
+    const x1 = (a.right - box.left) / scale,
+      x2 = (b.left - box.left) / scale;
+    const y1 = (ay - box.top) / scale,
+      y2 = (by - box.top) / scale;
     const mid = (x1 + x2) / 2;
     if (
       [...cards.values()].some(

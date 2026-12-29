@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { highlightKey } from "./highlight";
+import { computed, ref, watch, provide } from "vue";
 import { api, loadPaths, type Asset, type Step } from "./api";
 import { kinds } from "./labels";
+import Diagram from "./Diagram.vue";
 import Branch from "./Branch.vue";
 import Icon from "./Icon.vue";
 type Item = Pick<
@@ -147,6 +149,26 @@ const visible = computed(() =>
     .slice(page.value * chunk, (page.value + 1) * chunk)
     .map((p) => p.steps),
 );
+const selectedNode = ref("");
+const peers = computed(
+  () =>
+    new Set(
+      visible.value
+        .filter((row) => row.some((n) => n.id === selectedNode.value))
+        .flat()
+        .map((n) => n.id),
+    ),
+);
+provide(highlightKey, (id) =>
+  !selectedNode.value
+    ? undefined
+    : id === selectedNode.value
+      ? "selected"
+      : peers.value.has(id)
+        ? "linked"
+        : "muted",
+);
+watch(visible, () => (selectedNode.value = ""));
 const inferred = computed(
   () =>
     title.value.endsWith("候选") ||
@@ -406,11 +428,22 @@ const inventory = computed(() => {
               :key="root.id + title + page"
               :class="{ candidate: inferred }"
             >
-              <Branch
-                :routes="visible"
-                :focus="root.id"
-                @jump="emit('preview', $event)"
-              />
+              <button
+                v-if="selectedNode"
+                class="link"
+                @click="selectedNode = ''"
+              >
+                清除高亮 ×
+              </button>
+              <Diagram :title="title"
+                ><Branch
+                  :routes="visible"
+                  :focus="root.id"
+                  @jump="
+                    selectedNode = $event;
+                    emit('preview', $event);
+                  "
+              /></Diagram>
             </div>
             <div class="paging">
               <small>点击资源查看详情。配置关系不保证流量实际可达。</small>
@@ -524,7 +557,6 @@ p,
   --w: 134px;
   --tone: #316ab4;
   overflow: auto;
-  max-height: 62vh;
 }
 .candidate {
   --tone: #a86711;

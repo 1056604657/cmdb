@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useHighlight } from "./highlight";
 const highlight = useHighlight();
-import { computed } from "vue";
+import FlowBoard from "./FlowBoard.vue";
+import { portReview } from "./portReview";
+import { computed, ref } from "vue";
 import type { Asset } from "./api";
 import { networkModel, networkTitles } from "./network";
 import NetworkZone from "./NetworkZone.vue";
@@ -18,13 +20,16 @@ const more = computed(() =>
       (p.asset.paths || []).filter((r) => r.title === title).length,
   ),
 );
+const checks = computed(() => portReview(p.asset));
+const unfolded = ref(new Set<string>());
+const expanded = ref(new Set<string>());
 const groups = computed(() =>
   [
     {
-      key: "entry",
-      name: "公网绑定与转发",
-      icon: "graph",
-      items: model.value.ingress,
+      key: "guard",
+      name: "网关与防火墙",
+      icon: "shield",
+      items: model.value.guards,
     },
     {
       key: "security",
@@ -47,6 +52,17 @@ const groups = computed(() =>
       <b>网络架构</b> 边框表示包含关系 · 点击资源预览配置
       <span>虚线框为候选配置，实际流量待核实</span>
     </div>
+    <FlowBoard :paths="asset.paths || []" @jump="emit('jump', $event)" />
+    <details v-if="checks.length" class="checks">
+      <summary>
+        端口核查 · {{ checks.length }} 项 ·
+        {{ checks.find((x) => x.includes("未见同端口")) || checks[0] }}
+      </summary>
+      <p v-for="note in checks" :key="note">{{ note }}</p>
+      <small
+        >仅比对当前已加载的端口号码。目标网卡不明确时合并主机已关联的入站规则。需另核对协议、来源、动作、优先级和实际可达性。</small
+      >
+    </details>
     <div class="layout" :class="{ wide: !model.routing.length }">
       <NetworkLinks :paths="asset.paths || []" />
       <div class="zones">
@@ -61,12 +77,28 @@ const groups = computed(() =>
       <div
         v-for="group in groups"
         :key="group.key"
-        :class="['panel', group.key]"
+        :class="['panel', group.key, { unfolded: unfolded.has(group.key) }]"
       >
         <strong><Icon :name="group.icon" />{{ group.name }}</strong>
+        <button
+          v-if="group.key !== 'guard'"
+          class="compact"
+          :aria-expanded="unfolded.has(group.key)"
+          @click="
+            unfolded.has(group.key)
+              ? unfolded.delete(group.key)
+              : unfolded.add(group.key)
+          "
+        >
+          {{ unfolded.has(group.key) ? "收起" : "查看" }}
+          {{ group.items.length }} 项配置
+        </button>
         <div class="cards">
           <button
-            v-for="{ node, labels, candidate } in group.items"
+            v-for="{ node, labels, candidate } in group.items.slice(
+              0,
+              expanded.has(group.key) ? undefined : 4,
+            )"
             :key="node.id"
             :data-resource="node.id"
             :data-highlight="highlight(node.id)"
@@ -81,19 +113,52 @@ const groups = computed(() =>
             <small v-if="node.warning">△ {{ node.warning }}</small>
           </button>
         </div>
+        <button
+          class="reveal"
+          v-if="group.items.length > 4"
+          @click="
+            expanded.has(group.key)
+              ? expanded.delete(group.key)
+              : expanded.add(group.key)
+          "
+        >
+          {{
+            expanded.has(group.key)
+              ? "收起"
+              : "展开其余 " + (group.items.length - 4) + " 项"
+          }}
+        </button>
       </div>
     </div>
     <div class="foot">
-      独立云防火墙尚未采集，无法判断是否启用。<button
-        v-for="title in more"
-        @click="emit('load', title)"
+      <span v-if="model.guards.length"
+        >防护对象来自网关配置，候选表示当前主机与网关的关联尚未确认。</span
       >
+      <span v-else
+        >已加载的路径中没有关联的网关防火墙记录，无法判断是否启用。</span
+      ><button v-for="title in more" @click="emit('load', title)">
         加载更多{{ title }}
       </button>
     </div>
   </div>
 </template>
 <style scoped>
+.checks {
+  margin-top: 10px;
+  background: #fff8e9;
+  border: 1px solid #ecd9b0;
+  color: #794a0d;
+  padding: 12px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.checks summary {
+  cursor: pointer;
+}
+.reveal {
+  margin-top: 10px;
+  color: #1959aa;
+}
 .architecture {
   overflow-wrap: anywhere;
   border: 1px solid #d8e3ef;
@@ -149,7 +214,7 @@ const groups = computed(() =>
   background: #f1f5fa;
   min-width: 0;
 }
-.entry {
+.guard {
   grid-column: 1/-1;
   grid-row: 1;
   color: #21579b;
@@ -165,7 +230,7 @@ const groups = computed(() =>
   grid-row: 1 / span 2;
   color: #245279;
 }
-.layout:has(.entry) .exit {
+.layout:has(.guard) .exit {
   grid-row: 2 / span 2;
 }
 .layout:has(.exit) .security {
@@ -218,7 +283,21 @@ strong {
   font-size: 12px;
   color: #465a74;
 }
+.compact {
+  display: none;
+}
 @container (max-width:760px) {
+  .panel .compact {
+    display: block;
+    color: #1959aa;
+    padding: 8px 0;
+  }
+  .panel:not(.unfolded).security .cards,
+  .panel:not(.unfolded).exit .cards button:not(:first-child),
+  .panel:not(.unfolded) .reveal {
+    display: none;
+  }
+
   .architecture {
     padding: 10px;
   }
@@ -230,8 +309,8 @@ strong {
   .zones {
     align-self: stretch;
   }
-  .entry {
-    order: -1;
+  .guard {
+    order: 0;
   }
   .guide span {
     margin: 0;

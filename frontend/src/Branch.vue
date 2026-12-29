@@ -8,6 +8,7 @@ import Icon from "./Icon.vue";
 const p = defineProps<{ routes: Step[][]; focus: string }>();
 const emit = defineEmits<{ jump: [string] }>();
 const closed = ref(new Set<string>());
+const limit = ref(6);
 const branches = computed(() => {
   const groups = new Map<string, { node: Step; children: Step[][] }>();
   for (const [node, ...tail] of p.routes) {
@@ -33,7 +34,7 @@ const icons: Record<string, string> = {
 <template>
   <div class="fork">
     <div
-      v-for="{ node, children } in branches"
+      v-for="{ node, children } in branches.slice(0, limit)"
       :key="node.id + node.via"
       class="limb"
     >
@@ -74,9 +75,32 @@ const icons: Record<string, string> = {
         @jump="emit('jump', $event)"
       />
     </div>
+    <button
+      v-if="branches.length > limit"
+      class="more-branches"
+      @click="limit += 12"
+    >
+      展开同级资源 · 还有 {{ branches.length - limit }} 项
+    </button>
   </div>
 </template>
 <style scoped>
+.more-branches {
+  color: #1758ac;
+  background: #edf5ff;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.vertex[data-highlight="muted"] {
+  opacity: 0.4;
+}
+.vertex[data-highlight="linked"] {
+  border-color: #137bbc;
+}
+.vertex[data-highlight="selected"] {
+  outline: 3px solid #008d83;
+}
 .fork {
   display: flex;
   flex-direction: column;

@@ -12,7 +12,7 @@ x-db: &database
   CMDB_EXTERNAL_PG: "1"
   CMDB_DEMO: "0"
 x-app: &app
-  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.21.0}"
+  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.22.0}"
   pull_policy: never
   volumes:
     - type: bind
@@ -40,7 +40,7 @@ services:
       CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_ADDR: "0.0.0.0:9361"
   frontend:
-    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.21.0}"
+    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.22.0}"
     pull_policy: never
     restart: unless-stopped
     depends_on: [api]

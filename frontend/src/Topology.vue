@@ -4,6 +4,7 @@ import TopologyPreview from "./TopologyPreview.vue";
 import { highlightKey } from "./highlight";
 import { networkTitles } from "./network";
 import NetworkMap from "./NetworkMap.vue";
+import Diagram from "./Diagram.vue";
 import Branch from "./Branch.vue";
 import ServiceImpact from "./ServiceImpact.vue";
 import {
@@ -27,7 +28,7 @@ const selected = defineModel<string>({ default: "" });
 const views: Record<string, string[]> = {
   网络架构: ["网络归属"],
   边缘服务: ["边缘服务", "回源候选"],
-  边界防护: ["边界防护"],
+  边界防护: ["边界防护", "网关防护", "网关防护候选"],
   专线互联: ["专线互联"],
   资源归属: ["容器归属", "主机配置", "伸缩成员", "伸缩接入"],
   入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
@@ -42,6 +43,9 @@ const views: Record<string, string[]> = {
   直接关系: ["直接关系"],
 };
 const instruction: Record<string, string> = {
+  网关防护: "按已配置路由查找网关防护关系，防火墙并非下一跳。",
+  网关防护候选:
+    "主机与网关仅为候选关联，防护对象来自云端配置。不能据此确认实际流量。",
   伸缩成员: "组内成员与云主机按实例 ID 关联。",
   伸缩接入: "伸缩组关联的负载均衡，实际转发目标还需查看监听规则。",
   回源候选: "仅按同批次唯一源站地址匹配，未确认当前流量。",
@@ -248,12 +252,9 @@ function navigate(id: string, center: boolean) {
     <p v-if="asset.unresolved?.length" class="alert">
       △ {{ asset.unresolved.length }} 项引用未解析，详见图下方。
     </p>
-    <NetworkMap
-      v-if="active === '网络架构'"
-      :asset="asset"
-      @jump="jump"
-      @load="emit('load', $event)"
-    />
+    <Diagram v-if="active === '网络架构'" title="网络架构" fluid
+      ><NetworkMap :asset="asset" @jump="jump" @load="emit('load', $event)"
+    /></Diagram>
     <template v-if="active === '业务依赖'">
       <ServiceImpact
         v-if="business"
@@ -297,7 +298,9 @@ function navigate(id: string, center: boolean) {
               '), 174px)',
           }"
         >
-          <Branch :routes="g.rows" :focus="asset.id" @jump="jump" />
+          <Diagram :title="g.title" :tone="g.tone"
+            ><Branch :routes="g.rows" :focus="asset.id" @jump="jump"
+          /></Diagram>
         </div>
         <button
           v-if="g.rows.length < g.total"

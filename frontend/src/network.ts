@@ -2,6 +2,8 @@ import type { Route, Step } from "./api";
 
 export const networkTitles = [
   "网络归属",
+  "网关防护",
+  "网关防护候选",
   "公网绑定",
   "负载转发",
   "安全策略",
@@ -25,7 +27,7 @@ export interface Related {
 export function networkModel(paths: Route[]) {
   const nodes = new Map<string, Placement>();
   const parents = new Map<string, Set<string>>();
-  const ingress = new Map<string, Related>();
+  const guards = new Map<string, Related>();
   const protection = new Map<string, Related>();
   const routing = new Map<string, Related>();
   const unplaced: Placement[] = [];
@@ -69,13 +71,21 @@ export function networkModel(paths: Route[]) {
       if (!group.has(node.id))
         group.set(node.id, { node, labels: new Set(), candidate });
       const entry = group.get(node.id)!;
-      entry.labels.add((candidate ? "候选 · " : "") + label);
+      if (!candidate) entry.labels.delete("候选 · " + label);
+      if (!candidate || !entry.labels.has(label))
+        entry.labels.add((candidate ? "候选 · " : "") + label);
       if (!candidate) entry.candidate = false;
     }
     const nic = steps.find((s) => s.kind === "net.eni");
     const gateway = steps.find((s) => s.kind === "net.nat");
     const table = steps.find((s) => s.kind === "net.route_table");
-    const host = steps.find((s) => s.kind === "compute.instance");
+
+    if (title.startsWith("网关防护") && gateway) {
+      for (const n of steps)
+        if (n.kind === "policy.firewall" || n.kind === "policy.boundary")
+          add(guards, n, "防护对象 · " + gateway.name);
+      continue;
+    }
     for (const [i, node] of steps.entries()) {
       const prev = steps[i - 1],
         next = steps[i + 1];
@@ -88,13 +98,6 @@ export function networkModel(paths: Route[]) {
         case "policy.acl_rule":
         case "policy.rule":
           if (prev) add(protection, node, "适用 " + prev.name);
-          break;
-        case "net.eip":
-          if (next) add(ingress, node, "绑定 → " + next.name);
-          break;
-        case "lb.instance":
-          if (title === "负载转发" && (nic || host))
-            add(ingress, node, "转发 → " + (nic || host)!.name);
           break;
         case "net.route_table":
           if (prev) add(routing, node, prev.name + " · " + node.via);
@@ -128,8 +131,11 @@ export function networkModel(paths: Route[]) {
   return {
     roots,
     unplaced,
-    ingress: [...ingress.values()],
+    guards: [...guards.values()],
     protection: [...protection.values()],
-    routing: [...routing.values()],
+    routing: [...routing.values()].sort(
+      (a, b) =>
+        Number(b.node.kind === "net.nat") - Number(a.node.kind === "net.nat"),
+    ),
   };
 }

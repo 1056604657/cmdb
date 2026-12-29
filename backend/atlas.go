@@ -159,6 +159,13 @@ func gaps(a Resource) []string {
 	return out
 }
 
+// Return each flow from one anchor only. Keep the same per-title page limit
+// as asset detail, even for gateways shared by hundreds of hosts.
+var flowAnchors = map[string]string{
+	"公网绑定": "net.eip", "负载转发": "lb.instance", "边界防护": "policy.firewall",
+	"路由配置": "net.nat", "路由候选": "net.nat", "SNAT 候选": "net.nat", "DNAT 候选": "net.nat", "地址转换": "net.nat",
+}
+
 func atlas(c *gin.Context) {
 	u := who(c)
 	var scope Scope
@@ -201,11 +208,39 @@ func atlas(c *gin.Context) {
 			}
 			refs[e.Src][e.Relation] = append(refs[e.Src][e.Relation], e.Dst)
 		}
+		anchors := []string{}
+		for _, r := range rows {
+			if !r.Paused && r.Missing == 0 && r.PathCounts != nil && (r.Kind == "net.eip" || r.Kind == "lb.instance" || r.Kind == "net.nat" || r.Kind == "policy.firewall") {
+				anchors = append(anchors, r.ID)
+			}
+		}
+		var projection []Resource
+		if len(anchors) > 0 {
+			if err := tx.Select("id,kind,paths").Where("scope=? AND id IN ?", scope.ID, anchors).Find(&projection).Error; err != nil {
+				return err
+			}
+		}
+		flows := map[string][]Path{}
+		for _, a := range projection {
+			for _, path := range a.Paths {
+				if flowAnchors[path.Title] == a.Kind {
+					flows[a.ID] = append(flows[a.ID], path)
+				}
+			}
+		}
 		nodes := []M{}
 		for _, r := range rows {
 			n := M{"id": r.ID, "name": r.Name, "kind": r.Kind, "native_id": r.Native, "product": r.Product, "missing": r.Missing, "paused": r.Paused, "observed_batch": r.Batch, "refs": refs[r.ID], "tags": r.Fields["tags"], "address": r.Fields["private_ip"], "cidr": r.Fields["cidr"], "state": r.Fields["state"]}
 			if r.Missing > 0 || r.Paused || r.Sources["tags"]["retained"] == true {
 				delete(n, "tags")
+			}
+			if paths := flows[r.ID]; len(paths) > 0 {
+				n["flows"] = paths
+				for title, total := range r.PathCounts {
+					if flowAnchors[title] == r.Kind && total > pathSize {
+						n["flow_more"] = true
+					}
+				}
 			}
 			if v, ok := assigned[r.ID]; ok {
 				n["assignment"] = v

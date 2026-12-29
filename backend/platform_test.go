@@ -276,6 +276,39 @@ func TestPlatform(t *testing.T) {
 			t.Fatal("missing historical evidence")
 		}
 	}
+	for _, scope := range []string{"1", "2"} {
+		board := call("GET", "scopes/"+scope+"/atlas", admin, nil, 200)
+		found := map[string]bool{}
+		for _, raw := range board["nodes"].([]any) {
+			node := raw.(M)
+			paths, _ := node["flows"].([]any)
+			for _, value := range paths {
+				title := txt(value.(M)["title"])
+				if flowAnchors[title] != node["kind"] {
+					t.Fatal("wrong anchor", title)
+				}
+				found[title] = true
+			}
+			if node["name"] == map[string]string{"1": "bj-api-gateway-01", "2": "cn-api-gateway-01"}[scope] {
+				paths := call("GET", "resources/"+txt(node["id"]), admin, nil, 200)["paths"].([]any)
+				for _, raw := range paths {
+					path := raw.(M)
+					if path["title"] == "网关防护候选" {
+						for _, st := range path["steps"].([]any) {
+							if st.(M)["kind"] == "policy.firewall" {
+								found["host-firewall"] = true
+							}
+						}
+					}
+				}
+			}
+		}
+		for _, key := range []string{"负载转发", "边界防护", "SNAT 候选", "DNAT 候选", "host-firewall"} {
+			if !found[key] {
+				t.Fatal(scope, key, found)
+			}
+		}
+	}
 	// Simulate an upgrade with a v0.10 path cache until the next publication.
 	must(db.Exec("UPDATE resources SET path_counts=NULL WHERE id=?", hosts[0].ID).Error)
 	legacy := call("GET", own, token, nil, 200)

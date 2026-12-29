@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.21.0
+  version: 0.22.0
 servers:
 - url: /api/v1
 security:
@@ -1031,6 +1031,11 @@ components:
     AtlasNode:
       type: object
       properties:
+        flows:
+          type: array
+          description: 当前批次按公网 IP、负载均衡、网关或防火墙汇总的配置路径，每类前 12 条
+          items: {$ref: '#/components/schemas/Route'}
+        flow_more: {type: boolean, description: 存在更多路径，可打开该资源拓扑继续加载}
         observed_batch: {type: integer, description: 此资产上次从清单采到的批次}
         id: {type: string}
         name: {type: string}

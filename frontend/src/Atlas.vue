@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { api, statusText, type Me, type Scope } from "./api";
+import Diagram from "./Diagram.vue";
+import FlowBoard from "./FlowBoard.vue";
+import { type Route, api, statusText, type Me, type Scope } from "./api";
 import { kinds, labels } from "./labels";
 import AccountSelect from "./AccountSelect.vue";
 import { accountKey } from "./api";
@@ -8,6 +10,8 @@ import InventoryCheck from "./InventoryCheck.vue";
 import ArchitectureGuide from "./ArchitectureGuide.vue";
 import Icon from "./Icon.vue";
 type Node = {
+  flows?: Route[];
+  flow_more?: boolean;
   id: string;
   native_id: string;
   name: string;
@@ -250,6 +254,26 @@ function build(m: Atlas) {
       }
   const children = (id: string, rel: string) =>
     incoming.get(id)?.get(rel) || [];
+  const flows = fresh.flatMap((n) =>
+    (n.flows || []).filter((r) =>
+      r.steps.every(
+        (step) =>
+          idx.get(step.id)?.observed_batch === m.batch && idx.has(step.id),
+      ),
+    ),
+  );
+  const clusters = new Map<string, string[]>();
+  for (const node of fresh.filter((n) => n.kind === "k8s.node")) {
+    for (const host of node.refs?.["运行于"] || []) {
+      const names = (node.refs?.["所属集群"] || [])
+        .map((id) => idx.get(id)?.name)
+        .filter((x): x is string => !!x);
+      clusters.set(
+        host,
+        Array.from(new Set([...(clusters.get(host) || []), ...names])),
+      );
+    }
+  }
   const networks = m.nodes
     .filter((n) => n.kind === "net.vpc" && !n.missing && !n.paused)
     .map((vpc) => {
@@ -306,6 +330,9 @@ function build(m: Atlas) {
   });
   return {
     m,
+    flows,
+    clusters,
+    moreFlows: fresh.filter((n) => n.flow_more),
     stale,
     observed: fresh.length,
     paused: stale.filter((n) => n.paused).length,
@@ -323,6 +350,7 @@ function build(m: Atlas) {
     issues: m.nodes.filter((n) => n.issues?.length),
   };
 }
+const opened = ref(new Set<string>());
 const diagrams = computed(() => visible.value.map(build));
 const stats = computed(() => [
   ["范围", visible.value.length],
@@ -403,6 +431,9 @@ const stats = computed(() => [
       class="panel account"
       v-for="{
         m,
+        flows,
+        clusters,
+        moreFlows,
         stale,
         observed,
         paused,
@@ -483,6 +514,40 @@ const stats = computed(() => [
         @graph="emit('graph', $event)"
       />
       <template v-if="tab === '全局架构'">
+        <div class="overview-board">
+          <Diagram v-if="flows.length" title="地域网络全景" fluid
+            ><FlowBoard :paths="flows" account @jump="emit('preview', $event)"
+          /></Diagram>
+          <p v-else>
+            本批次未发现可绘制的入口、网关或防护路径。请核对采集范围。
+          </p>
+          <div v-if="moreFlows.length">
+            以下资源仅展示每类前 12 条路径，打开拓扑可继续加载
+            <button
+              class="link"
+              v-for="anchor in moreFlows"
+              :key="anchor.id"
+              @click="emit('graph', anchor.id)"
+            >
+              {{ anchor.name }} ›
+            </button>
+          </div>
+          <details v-if="isolated.length || issues.length">
+            <summary>
+              未关联 {{ isolated.length }} 项{{
+                m.coverage ? " · 采集质量待核查 " + issues.length + " 项" : ""
+              }}
+            </summary>
+            <div class="pills">
+              <button v-for="n in isolated" @click="emit('preview', n.id)">
+                {{ n.product }} · {{ n.name }}
+              </button>
+            </div>
+            <button class="link" v-if="m.coverage" @click="tab = '采集核查'">
+              查看采集核查 ›
+            </button>
+          </details>
+        </div>
         <div v-if="!networks.length" class="pad">
           当前范围没有已确认的 VPC。
         </div>
@@ -508,7 +573,7 @@ const stats = computed(() => [
             <div class="hosts">
               <button
                 class="machine"
-                v-for="n in hosts"
+                v-for="n in hosts.slice(0, opened.has(sub.id) ? undefined : 6)"
                 @click="emit('preview', n.id)"
               >
                 <span
@@ -523,6 +588,43 @@ const stats = computed(() => [
                 ><b>{{ n.name }}</b
                 ><small>{{ addr(n) }}</small
                 ><em v-if="service(n)">{{ service(n) }}</em>
+              </button>
+            </div>
+            <button
+              class="link"
+              v-if="hosts.length > 6"
+              @click="
+                opened.has(sub.id) ? opened.delete(sub.id) : opened.add(sub.id)
+              "
+            >
+              {{
+                opened.has(sub.id)
+                  ? "收起主机"
+                  : "展开其余 " + (hosts.length - 6) + " 台主机"
+              }}
+            </button>
+            <div
+              class="pills"
+              v-if="
+                other.some(
+                  (n) =>
+                    n.kind.startsWith('data.') ||
+                    n.kind === 'storage.mount' ||
+                    n.kind.startsWith('mq.'),
+                )
+              "
+            >
+              <button
+                v-for="n in other.filter(
+                  (n) =>
+                    n.kind.startsWith('data.') ||
+                    n.kind === 'storage.mount' ||
+                    n.kind.startsWith('mq.'),
+                )"
+                :key="n.id"
+                @click="emit('preview', n.id)"
+              >
+                {{ kinds[n.kind] }} · {{ n.name }}
               </button>
             </div>
             <details v-if="other.length">
@@ -705,6 +807,17 @@ const stats = computed(() => [
   </div>
 </template>
 <style scoped>
+.overview-board {
+  padding: 0 16px 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.overview-board details {
+  margin-top: 10px;
+}
+.overview-board summary {
+  cursor: pointer;
+}
 .freshness {
   padding: 12px 20px;
   background: #fff7e6;
@@ -972,6 +1085,17 @@ const stats = computed(() => [
 </style>
 
 <style scoped>
+.overview-board {
+  padding: 0 16px 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.overview-board details {
+  margin-top: 10px;
+}
+.overview-board summary {
+  cursor: pointer;
+}
 .coverage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
