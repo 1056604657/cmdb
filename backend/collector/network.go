@@ -128,7 +128,7 @@ func (r *reader) routes(t *Asset, source, arg string) {
 		}
 		r.add(a)
 		a.link("所属路由表", t.Kind, "", t.ID())
-		k := map[string]string{"nat": "net.nat", "natgw": "net.nat", "natgateway": "net.nat", "eni": "net.eni", "networkinterface": "net.eni", "bcc": vm, "ecs": vm, "instance": vm}[strings.ToLower(str(a.Fields["hop_type"]))]
+		k := map[string]string{"vpn": "net.vpn", "vpngateway": "net.vpn", "vpn_gateway": "net.vpn", "nat": "net.nat", "natgw": "net.nat", "natgateway": "net.nat", "eni": "net.eni", "networkinterface": "net.eni", "bcc": vm, "ecs": vm, "instance": vm}[strings.ToLower(str(a.Fields["hop_type"]))]
 		if k != "" {
 			a.link("下一跳", k, "", a.Fields["hop_id"])
 		}

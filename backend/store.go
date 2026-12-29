@@ -84,6 +84,7 @@ type Edge struct {
 	Relation string
 }
 type Run struct {
+	Selected *string      `json:"-"`
 	Trigger  string       `json:"trigger"`
 	Finished *time.Time   `json:"finished,omitempty"`
 	ID       uint         `json:"batch"`
@@ -110,7 +111,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &Edge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, ddl := range []string{
@@ -205,6 +206,10 @@ func executeProducts(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, produ
 	now := time.Now()
 	run.Finished = &now
 	run.Counts = c
+	if s.Demo {
+		products = "rds,redis,postgres,dns,vpn"
+	}
+	run.Selected = &products
 	if e == nil {
 		e = db.Transaction(func(tx *gorm.DB) error {
 			var hold Run
@@ -377,7 +382,7 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 			r.Name = r.Native
 		}
 		for _, l := range a.Links {
-			if dst := ids[l.Target]; dst != "" {
+			if dst := ids[l.Target]; dst != "" && l.Reason == "" {
 				edges[Edge{r.Scope, r.ID, dst, l.Relation}] = true
 			} else {
 				r.Unresolved = append(r.Unresolved, l)
@@ -449,11 +454,17 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 		return err
 	}
 	var links []Edge
+	var observed []observedEdge
+	byID := map[string]*Resource{}
+	for i := range resources {
+		byID[resources[i].ID] = &resources[i]
+	}
 	for l := range edges {
+		observed = append(observed, observedEdge{l, evidenceFor(*byID[l.Src], *byID[l.Dst], l.Relation)})
 		links = append(links, l)
 	}
 	if len(links) > 0 {
-		if err := tx.CreateInBatches(links, 500).Error; err != nil {
+		if err := tx.CreateInBatches(observed, 500).Error; err != nil {
 			return err
 		}
 	}

@@ -64,8 +64,8 @@ const routes = computed(() => {
       "直接关系",
       p.edges.map((e) =>
         e.out
-          ? [center, { ...e, via: e.relation }]
-          : [e, { ...center, via: e.relation }],
+          ? [center, { ...e, via: e.relation, note: e.basis }]
+          : [e, { ...center, via: e.relation, note: e.basis }],
       ),
     );
   return byTitle;

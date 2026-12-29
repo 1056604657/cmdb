@@ -63,6 +63,13 @@ func routes() *gin.Engine {
 	v.GET("/runs", func(c *gin.Context) {
 		var rows []Run
 		must(db.Where("scope IN ?", who(c).scopes("coverage.read")).Order("id DESC").Limit(100).Find(&rows).Error)
+		for _, r := range rows {
+			if !slices.Contains(who(c).Perm[r.Scope], "asset.evidence.read") {
+				for _, stats := range r.Counts {
+					delete(stats, "url")
+				}
+			}
+		}
 		c.JSON(200, M{"items": rows})
 	})
 	v.POST("/scopes/:id/replay", func(c *gin.Context) {
@@ -188,17 +195,21 @@ func detail(c *gin.Context) {
 			Native   string `json:"native_id"`
 			Relation string `json:"relation"`
 			Outgoing bool   `json:"out"`
-			Scope    uint   `json:"scope"`
+			Evidence
+			Scope uint `json:"scope"`
 		}
-		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
+		must(db.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.basis,e.api,e.field_path,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
 		if len(rows) == 0 {
 			c.JSON(200, M{"items": []M{}, "more": false, "batch": a.Batch})
 			return
 		}
 		page := rows[:min(len(rows), 100)]
 		ids := []string{}
-		for _, v := range page {
-			ids = append(ids, v.ID)
+		for i := range page {
+			if !slices.Contains(grants, "asset.evidence.read") {
+				page[i].redact()
+			}
+			ids = append(ids, page[i].ID)
 		}
 		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(db, a, nil, ids)})
 	default:

@@ -183,10 +183,26 @@ function scroll(i: number) {
         <div>
           <button v-for="x in list" @click="emit('jump', x.id)">
             {{ kinds[x.kind] }} · {{ x.name }}
+            <small>{{ x.basis || "历史记录 · 等待重采" }}</small>
           </button>
         </div>
       </div>
     </div>
+    <details
+      class="block technical"
+      v-if="relations && edges.some((e) => e.api)"
+    >
+      <summary>关系来源 · 批次 #{{ asset.batch }}</summary>
+      <p>
+        已加载的直接关联按云端配置展示。父级查询表示通过指定父资源查询子资源，字段路径指向返回的子资源标识。实际网络连通性需另行验证。
+      </p>
+      <dl>
+        <div v-for="x in edges.filter((e) => e.api)">
+          <dt>{{ x.out ? "→" : "←" }} {{ x.relation }} · {{ x.name }}</dt>
+          <dd>{{ x.basis }} · {{ x.api }} · {{ x.field_path }}</dd>
+        </div>
+      </dl>
+    </details>
     <details class="block technical">
       <summary>完整字段与来源 · {{ Object.keys(asset.fields).length }}</summary>
       <input

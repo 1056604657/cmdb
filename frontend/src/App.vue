@@ -155,6 +155,14 @@ async function login() {
     remember();
   });
 }
+function targetLabel(key: string) {
+  try {
+    const [kind, , id] = JSON.parse(key);
+    return (kinds[kind] || kind) + " · " + id;
+  } catch {
+    return key;
+  }
+}
 function refreshPermissions() {
   run(async () => {
     me.value = await api<Me>("me/permissions");
@@ -399,7 +407,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.17.0</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.18.0</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -588,7 +596,8 @@ if (mock) go("list");
             <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
           <div class="pad" v-for="u in asset.unresolved">
-            待核实 · {{ u.relation }} {{ u.target }}
+            待核实 · {{ u.relation }} · {{ targetLabel(u.target) }} ·
+            {{ u.reason || "本批次未找到目标" }}
           </div>
         </section></template
       >

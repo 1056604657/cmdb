@@ -58,9 +58,12 @@ export interface Asset extends Node {
     string,
     { url: string; unit?: string; path: string; retained?: boolean }
   >;
-  unresolved?: { relation: string; target: string }[];
+  unresolved?: { relation: string; target: string; reason?: string }[];
 }
 export interface Edge extends Node {
+  basis?: string;
+  api?: string;
+  field_path?: string;
   relation: string;
   out: boolean;
 }

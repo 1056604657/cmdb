@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.17.0
+  version: 0.18.0
 servers:
 - url: /api/v1
 security:
@@ -233,6 +233,9 @@ paths:
                           type: string
                         native_id:
                           type: string
+                        basis: {type: string, description: 直接关系核验依据}
+                        api: {type: string, description: 需 asset.evidence.read}
+                        field_path: {type: string, description: 需 asset.evidence.read}
                         relation:
                           type: string
                         out:
@@ -327,6 +330,9 @@ paths:
                         relation: {type: string}
                         out: {type: boolean}
                         retained: {type: boolean}
+                        basis: {type: string}
+                        api: {type: string}
+                        field_path: {type: string}
         default: {description: 请求参数错误或无权访问}
   /scopes/{id}/atlas:
     get:
@@ -369,6 +375,7 @@ paths:
                             stats: {type: object, nullable: true}
                             attempt: {type: object, nullable: true, description: 最近任务调用情况，地域发现接口含 regions 数组}
                             optional: {type: string}
+                            enabled: {type: boolean, description: 本次任务是否启用此可选产品，旧批次未知}
                             url: {type: string}
         '404': {description: 范围不存在或不可见}
   /resources/{id}/assignment:
@@ -1017,6 +1024,7 @@ components:
         native_id: {type: string}
         product: {type: string}
         missing: {type: integer}
+        paused: {type: boolean}
         tags: {type: object, nullable: true}
         address: {nullable: true}
         cidr: {nullable: true}
@@ -1279,5 +1287,6 @@ components:
             properties:
               relation:
                 type: string
+              reason: {type: string}
               target:
                 type: string

@@ -291,13 +291,21 @@ function routes(s?: Row) {
           name: n.name,
           kind: n.kind,
           via: (l.out ? "→ " : "← ") + l.relation,
-          note: n.fields?.port ? "端口 " + n.fields.port : undefined,
+          note: [
+            l.retained ? "待复核" : l.basis,
+            l.api,
+            l.field_path,
+            n.fields?.port ? "端口 " + n.fields.port : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
         },
       ],
     };
     out.set(JSON.stringify([l.id, l.relation, l.out]), {
       route,
       signature: fmt([
+        l.basis,
         n.name,
         Object.entries(n.fields || {}).filter(
           ([k]) =>

@@ -140,9 +140,9 @@ with sync_playwright() as p:
     assert '32 GB' in page.locator('.metrics').inner_text()
     assert 'prod-web' in page.locator('.intro').inner_text()
     assert '10.20.1.11' in page.locator('.intro').inner_text()
-    page.locator('.technical summary').click()
-    assert page.locator('.technical dt').count() >= 22
-    page.locator('.technical summary').click()
+    page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()
+    assert page.locator('.technical').filter(has_text='完整字段与来源').locator('dt').count() >= 22
+    page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()
     page.evaluate('window.scrollTo(0,0)')
     snap('detail')
     page.set_viewport_size(dict(width=390, height=844))
@@ -200,4 +200,25 @@ with sync_playwright() as p:
     assert page.locator('.collapse[aria-expanded=false]').count() > 0
     assert not errors, errors
     print('Topology PASS', live)
+    if live and os.getenv('CMDB_AUDIT_UI') == '1':
+        openname('bj-api-gateway-01')
+        proof = page.locator('.technical').filter(has_text='关系来源')
+        proof.locator('summary').click()
+        assert 'volume.attachments[].instanceId' in proof.inner_text()
+        assert '两端一致' in proof.inner_text()
+        page.locator('aside').get_by_text('账号全景', exact=True).click()
+        page.get_by_text('采集核查', exact=True).click()
+        page.wait_for_selector('.coverage-grid')
+        page.locator('.account').nth(1).locator('.coverage-grid').first.wait_for()
+        assert 'cn-shanghai' in page.locator('main').inner_text()
+        assert 'gz' in page.locator('main').inner_text()
+        page.get_by_text('独立清单对账', exact=False).first.click()
+        field = page.get_by_label('云端清单').first
+        field.fill('i-demo-01\ni-demo-01\ncustom-id')
+        result = field.locator('..').inner_text()
+        assert '仅云端 1 项' in result and '仅本批次 5 项' in result, result
+        assert 'custom-id' in result and 'i-demo-06' in result
+        assert page.get_by_text('未关联资源 · 1', exact=True).count() == 2
+        assert not errors, errors
+        print('Evidence, regions, reconciliation and isolated resources PASS')
     b.close()

@@ -14,6 +14,8 @@ func linkEIP(a *Asset) {
 		kind = vm
 	case "eni", "networkinterface":
 		kind = "net.eni"
+	case "vpn", "vpngateway":
+		kind = "net.vpn"
 	case "nat", "natgateway", "natgw":
 		kind = "net.nat"
 	case "blb", "clb", "clbinstance":

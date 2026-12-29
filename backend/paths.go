@@ -107,7 +107,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 	}
 	for e := range edges {
 		a, b := byID[e.Src], byID[e.Dst]
-		if a == nil || b == nil || a.Scope != e.Scope || b.Scope != e.Scope || a.Missing != 0 || b.Missing != 0 || a.Batch != b.Batch {
+		if a == nil || b == nil || a.Scope != e.Scope || b.Scope != e.Scope || a.Paused || b.Paused || a.Missing != 0 || b.Missing != 0 || a.Batch != b.Batch {
 			continue
 		}
 		for _, pair := range []struct {
@@ -264,6 +264,12 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		}
 		start := []Step{step(r, "")}
 		switch r.Kind {
+		case "net.vpn":
+			if len(next("所属子网")) > 0 {
+				walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
+			} else {
+				walk("网络归属", start, hop{"所属网络", "net.vpc", "属于"})
+			}
 		case "data.database", "data.cache":
 			for _, sub := range next("所属子网") {
 				walk("网络归属", []Step{step(r, ""), step(sub, "位于")}, hop{"所属网络", "net.vpc", "属于"})
@@ -323,6 +329,13 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 					}
 				}
 				for _, head := range heads {
+					if lb.Product == "Classic BLB" {
+						for _, member := range adj[key{lb.ID, "-所属负载均衡"}] {
+							if member.Kind == "lb.member" {
+								backend("负载转发", append(head[:len(head):len(head)], step(member, "后端成员")), member)
+							}
+						}
+					}
 					for _, health := range next("-所属监听") {
 						if health.Kind != "lb.health" {
 							continue
@@ -528,6 +541,11 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 				walk("容器归属", append(p, step(r, "管理节点")), hop{"运行于", "compute.instance", "运行于"})
 			}
 		case "storage.disk":
+			if len(next("挂载主机")) == 0 {
+				for _, host := range next("-挂载云盘") {
+					walk("存储依赖", []Step{step(host, ""), step(r, "挂载云盘")}, hop{"-源云盘", "storage.snapshot", "生成快照"})
+				}
+			}
 			for _, vm := range next("挂载主机") {
 				walk("存储依赖", []Step{step(vm, ""), step(r, "挂载云盘")}, hop{"-源云盘", "storage.snapshot", "生成快照"})
 			}

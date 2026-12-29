@@ -114,6 +114,7 @@ export function networkModel(paths: Route[]) {
                 : gateway.name + " → " + nic.name,
             );
           break;
+        case "net.vpn":
         case "net.nat":
           add(
             routing,

@@ -27,6 +27,7 @@ type Edition struct {
 	LastSeen  uint
 }
 type Dependency struct {
+	Evidence
 	ID       string `json:"id"`
 	Relation string `json:"relation"`
 	Out      bool   `json:"out"`
@@ -193,8 +194,12 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 	}
 	current := map[Edge]bool{}
 	connect := func(e Edge, hold bool) {
-		links[e.Src] = append(links[e.Src], Dependency{e.Dst, e.Relation, true, hold})
-		links[e.Dst] = append(links[e.Dst], Dependency{e.Src, e.Relation, false, hold})
+		proof := Evidence{Basis: "待复核"}
+		if !hold {
+			proof = evidenceFor(live[e.Src], live[e.Dst], e.Relation)
+		}
+		links[e.Src] = append(links[e.Src], Dependency{proof, e.Dst, e.Relation, true, hold})
+		links[e.Dst] = append(links[e.Dst], Dependency{proof, e.Src, e.Relation, false, hold})
 	}
 	for _, e := range edges {
 		current[e] = true
@@ -229,7 +234,7 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 			}
 			if live[id].ID != "" && live[l.ID].ID == "" && ownedBy(live[id].Kind, l.Relation) {
 				// Keep the parent UUID as unconfirmed lineage until the child reappears.
-				links[id] = append(links[id], Dependency{l.ID, l.Relation, true, true})
+				links[id] = append(links[id], Dependency{Evidence{Basis: "待复核"}, l.ID, l.Relation, true, true})
 				continue
 			}
 			if pending || uncertain[id] || uncertain[l.ID] {

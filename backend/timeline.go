@@ -152,6 +152,11 @@ func timeline(c *gin.Context) {
 			if len(ids) > 0 {
 				must(active().Select("resource,data->>'name' as name,data->>'kind' as kind,data->>'product' as product,data->'fields' as fields").Where("resource in ?", ids).Find(&nodes).Error)
 			}
+			if !has("asset.evidence.read") {
+				for i := range v.Links {
+					v.Links[i].redact()
+				}
+			}
 			out["links"] = v.Links
 			out["nodes"] = nodes
 		}

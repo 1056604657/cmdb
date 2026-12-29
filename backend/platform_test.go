@@ -240,6 +240,29 @@ func TestPlatform(t *testing.T) {
 	if call("GET", own, token, nil, 200)["field_meta"].(M)["memory"].(M)["unit"] != "GB" {
 		t.Fatal("unit hidden with source")
 	}
+	for _, session := range []string{admin, token} {
+		found := false
+		for _, raw := range call("GET", own+"/relations", session, nil, 200)["items"].([]any) {
+			row := raw.(M)
+			if session == token && (row["api"] != nil || row["field_path"] != nil) {
+				t.Fatal("relation source leak")
+			}
+			if row["relation"] == "挂载主机" && row["kind"] == "storage.disk" {
+				found = true
+				if row["basis"] != "两端一致" || session == admin && (row["api"] != "bvolume" || row["field_path"] == nil) {
+					t.Fatal(row)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing attachment")
+		}
+	}
+	for _, raw := range historyAPI(snap)["links"].([]any) {
+		if raw.(M)["basis"] == nil {
+			t.Fatal("missing historical evidence")
+		}
+	}
 	// Simulate an upgrade with a v0.10 path cache until the next publication.
 	must(db.Exec("UPDATE resources SET path_counts=NULL WHERE id=?", hosts[0].ID).Error)
 	legacy := call("GET", own, token, nil, 200)

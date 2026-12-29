@@ -85,7 +85,7 @@ var required = map[string][]string{
 	"k8s.cluster": {"name", "phase", "vpc_ref", "version"}, "k8s.pool": {"name", "cluster_ref"},
 	"policy.group": {"name"}, "policy.enterprise": {"name"}, "policy.acl": {"name", "vpc_ref"},
 	"lb.instance": {"name", "state"}, "lb.group": {"name"}, "lb.ip_group": {"name"},
-	"lb.member": {"weight", "target_ref|address"}, "lb.ip_member": {"address", "port"}, "lb.rule": {"group_ref|target_type|ip_group_ref"},
+	"lb.member": {"weight", "target_ref|address"}, "lb.ip_member": {"address", "port"}, "lb.rule": {"group_ref|target_type|ip_group_ref|forward_groups|action"},
 	"data.database": {"name", "state", "engine_version", "vpc_ref"}, "data.cache": {"name", "state", "engine_version", "vpc_ref"},
 	"data.endpoint": {"port", "domain|address|private_ip"}, "data.node": {"state", "zone"},
 	"dns.zone": {"name"}, "dns.record": {"record_type", "ttl"},
@@ -109,6 +109,9 @@ func gaps(a Resource) []string {
 		out = append(out, "未配置字段核查规则")
 	}
 	for _, k := range required[a.Kind] {
+		if a.Product == "Classic BLB" && k == "target_ref|address" {
+			continue
+		}
 		present := false
 		for _, field := range strings.Split(k, "|") {
 			v := strings.TrimSpace(txt(a.Fields[field]))
@@ -134,7 +137,11 @@ func gaps(a Resource) []string {
 		}
 	}
 	for _, link := range a.Unresolved {
-		out = append(out, "引用未解析 · "+link.Relation)
+		if link.Reason != "" {
+			out = append(out, link.Reason+" · "+link.Relation)
+		} else {
+			out = append(out, "引用未解析 · "+link.Relation)
+		}
 	}
 	sort.Strings(out)
 	return out
@@ -221,6 +228,9 @@ func atlas(c *gin.Context) {
 					return M{"pages": raw["pages"], "records": raw["records"], "status": raw["status"], "regions": raw["regions"]}
 				}
 				info := M{"id": k, "attempt": stats(last), "label": op.Label, "product": op.Service, "optional": op.Product, "operation": op.Operation, "stats": stats(success)}
+				if op.Product != "" && last.Selected != nil {
+					info["enabled"] = slices.ContainsFunc(strings.Split(*last.Selected, ","), func(p string) bool { return strings.TrimSpace(p) == op.Product })
+				}
 				if slices.Contains(u.Perm[scope.ID], "asset.evidence.read") {
 					info["url"] = op.URL
 				}

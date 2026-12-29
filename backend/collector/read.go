@@ -59,6 +59,7 @@ type Asset struct {
 type Link struct {
 	Relation string `json:"relation"`
 	Target   string `json:"target"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 func (a *Asset) ID() string      { return str(a.Fields["native_id"]) }
@@ -106,6 +107,9 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 				if c["pages"].(int) > 0 {
 					c["status"] = "partial"
 				}
+				if fmt.Sprint(x) == "接口限流，重试已耗尽" {
+					c["status"] = "throttled"
+				}
 				if fmt.Sprint(x) == "认证或授权失败" {
 					c["status"] = "denied"
 				}
@@ -130,6 +134,7 @@ func CollectSelected(provider string, fetch Fetch, selected string) (assets map[
 	r.discoverRegions()
 	r.inventory()
 	r.managed(products)
+	reconcile(r.items)
 	return r.items, r.counts, nil
 }
 func obj(v any) M       { m, ok := v.(M); check(ok && m != nil); return m }
@@ -234,9 +239,13 @@ func (r *reader) rows(s string, args ...M) []M {
 			arg = "marker"
 		case "NextToken/MaxResults":
 			next = field(d, "Result.NextToken")
+			if n := field(d, "Result.TotalCount"); n != nil {
+				count, ok := n.(float64)
+				check(ok && count == float64(int(count)) && int(count) >= len(items) && (total < 0 || int(count) == total))
+				total = int(count)
+			}
 			if next == nil || next == "" {
-				n := field(d, "Result.TotalCount")
-				check(n == nil || n == float64(len(items)))
+				check(total < 0 || total == len(items))
 				return items
 			}
 		default:
@@ -390,7 +399,7 @@ func (a *Asset) link(rel, k, parent string, v any) {
 		if x != nil && x != "" {
 			id, ok := x.(string)
 			check(ok)
-			a.Links = append(a.Links, Link{rel, key(k, parent, id)})
+			a.Links = append(a.Links, Link{Relation: rel, Target: key(k, parent, id)})
 		}
 	}
 }

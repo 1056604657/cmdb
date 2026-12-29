@@ -66,7 +66,7 @@ bash company.sh ps
 
 公司内部的资产、网络、自动化、成本和补丁管理平台。百度智能云与火山引擎在同一迭代交付适配器、模型、资产界面和回归用例。平台代码放在 [1056604657/cmdb](https://github.com/1056604657/cmdb)，业务 Playbook 继续保存在公司 GitLab。
 
-**v0.17 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
+**v0.18 使用 Go + Gin + GORM + PostgreSQL，Vue 3 + TypeScript 独立构建。** 核心 API 和采集器无需 Python 或前端文件。当前实现账号权限、双云资产、关系拓扑、采集和变更记录。仅在公开文档与合成数据上验证，未使用公司云凭据。
 
 [v0.11 至 v0.13 双云关系修复、资源详情与拓扑升级](docs/asset-0.13.md) · [v0.10 云账号筛选与管理员权限](docs/account-iam.md) · [v0.9 账号全景、业务归属与采集核查](docs/release-0.9.md) · [v0.8 全局搜索、侧栏预览与影响分析](docs/asset-explorer.md) · [v0.7 手动采集、定时计划和跨资产返回](docs/asset-sync.md) · [v0.6 资产关系图与标签](docs/asset-paths.md) · [OpenAPI](contracts/openapi.yaml)
 
@@ -99,9 +99,9 @@ docker logs --tail 20 cmdb-company-worker-1
 默认延续 v0.13.1 的核心清单。开通对应只读权限后，在首次创建 Worker 时选择下例替代上面的启动命令。已有 Worker 需要先暂停计划、等待任务完成，再停止并移除旧容器后重新创建。不要在同一范围重复启动。
 
 ```bash
-# 百度 RDS、Redis、公网 DNS
+# 百度 RDS、Redis、公网 DNS、VPN 网关
 WORKER_PRODUCTS=rds,redis,dns,vpn bash company.sh worker 1 baidu/prod-main/bj
-# 火山 MySQL、PostgreSQL、Redis、公网 DNS
+# 火山 MySQL、PostgreSQL、Redis、公网 DNS、VPN 网关
 WORKER_PRODUCTS=rds,postgres,redis,dns,vpn bash company.sh worker 2 volcengine/prod-data/cn-beijing
 ```
 
@@ -245,3 +245,14 @@ docker compose -f compose.demo.yaml up --build
 VPN 网关为可选项，在云账号管理勾选 VPN 或为外置 Worker 添加 `vpn`。百度云按 VPC 查询，火山引擎按地域分页。仅采集网关属性，不保存隧道密钥。可选项缺权会阻止整批发布，先核对只读权限。尚未接入 BOS/TOS、CDN、WAF、云防火墙、专线等产品。
 
 独立清单对账使用相同账号、地域、资源类型的唯一原生 ID，每行一个，在浏览器内核对双向差集。暂停及待复核记录单列。对账只说明所选类型的 ID 差异，不证明属性或实际访问关系。云上生产验证仍需在公司环境进行。
+
+### v0.18 关系核验与升级
+
+使用上文公司版升级流程，先备份，再升级 API、Worker 与前端。数据库初始化会扩充 edges 和 runs，已有资产无需重新导入。升级后按地域手动采集一次，旧批次没有保存的关系证据不会被追溯补写。
+
+- 在资产详情查看直接关系与核验依据。两端一致表示两份当前配置相互印证。资源 ID 表示明确的引用。父级查询表示在指定父资源下查到子资源。候选路径仅供核查，不作为已确认的依赖传播。
+- 在账号全景的采集核查中查看单独列出的未关联资产和冲突引用。网卡、云盘、子网、集群等引用出现矛盾时，受影响的引用保留为待核实，不进入已确认路径。未挂载云盘可能是正常库存。
+- 在变更中心按批次查看历史关系。直接关系与历史关系需要 relation.read，接口与字段路径另需 asset.evidence.read，历史快照另需 asset.history.read。
+- 采集核查包含 37 类资源的关键字段检查。只读 API 数据无法证明真实业务访问，跨账号、跨地域依赖需独立核实。
+
+本地回归需独立测试库。后端在 backend 目录设置 TEST_DATABASE_URL 并运行 `CMDB_SCALE_TEST=1 go test -count=1 -tags=nomsgpack ./...`。前端在 frontend 目录运行 `npm ci && npm run build`。仅对已重采双云合成数据的本机演示站设置 CMDB_UI_URL 和临时 CMDB_BOOTSTRAP，在仓库根目录使用装有 Playwright 和 Chromium 的测试环境执行 `CMDB_AUDIT_UI=1 python3 frontend/tests/asset_ui.py live`。

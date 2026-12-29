@@ -24,7 +24,7 @@ func scenario(t *testing.T, provider string, change func(string, M)) ([]Resource
 	for id, a := range items {
 		r := Resource{ID: id, Native: a.ID(), Name: a.ID(), Kind: a.Kind, Product: a.Product, Fields: a.Fields, Sources: a.Sources}
 		for _, l := range a.Links {
-			if items[l.Target] != nil {
+			if items[l.Target] != nil && l.Reason == "" {
 				edges[Edge{0, id, l.Target, l.Relation}] = true
 			} else {
 				r.Unresolved = append(r.Unresolved, l)
@@ -229,5 +229,97 @@ func TestDNSCandidateBoundary(t *testing.T) {
 		if rows[1].PathCounts["解析候选"] != tc.want || rows[1].PathCounts["域名记录"] != 1 {
 			t.Fatal(tc)
 		}
+	}
+}
+
+func TestConflictingOwnership(t *testing.T) {
+	for _, provider := range []string{"baidu", "volcengine"} {
+		rows, edges := scenario(t, provider, func(op string, d M) {
+			switch op {
+			case "benid":
+				if d["eniId"] == "eni-1" {
+					d["instanceId"] = "i-demo-02"
+				}
+			case "venil":
+				for _, v := range d["Result"].(M)["NetworkInterfaceSets"].([]any) {
+					x := v.(M)
+					if x["NetworkInterfaceId"] == "eni-1" {
+						x["Attachment"].(M)["InstanceId"] = "i-demo-02"
+					}
+				}
+			}
+		})
+		found := false
+		for _, r := range rows {
+			if r.Native != "eni-1" {
+				continue
+			}
+			for _, l := range r.Unresolved {
+				if l.Relation == "挂载主机" && l.Reason != "" {
+					found = true
+				}
+			}
+			for e := range edges {
+				if e.Src == r.ID && e.Relation == "挂载主机" || e.Dst == r.ID && e.Relation == "挂载网卡" {
+					t.Fatal(provider, e)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("no conflict reported", provider)
+		}
+	}
+}
+
+func TestClassicAndVPNPaths(t *testing.T) {
+	rows, _ := scenario(t, "baidu", func(string, M) {})
+	seen := map[string]bool{}
+	for _, r := range rows {
+		for _, p := range r.Paths {
+			if r.Product == "Classic BLB" && r.Kind == "lb.instance" && p.Title == "负载转发" && p.Steps[len(p.Steps)-1].Kind == "compute.instance" {
+				seen["classic"] = true
+			}
+			if r.Kind == "net.vpn" && p.Title == "网络归属" && p.Steps[len(p.Steps)-1].Kind == "net.vpc" {
+				seen["vpn"] = true
+			}
+		}
+	}
+	if len(seen) != 2 {
+		t.Fatal(seen)
+	}
+}
+
+func TestRetainedEvidence(t *testing.T) {
+	host := Resource{Native: "i", Fields: M{"volume_refs": []any{"v"}}, Sources: map[string]M{"volume_refs": {"retained": true}}}
+	disk := Resource{Native: "v", Fields: M{"instance_ref": "i"}}
+	if evidenceFor(disk, host, "挂载主机").Basis == "两端一致" {
+		t.Fatal("stale fields corroborated")
+	}
+}
+
+func TestCrossVPCMembershipIsNotPublished(t *testing.T) {
+	rows, edges := scenario(t, "baidu", func(op string, d M) {
+		if op == "bdetail" {
+			d["instance"].(M)["vpcId"] = "other"
+		}
+	})
+	checked := 0
+	for _, r := range rows {
+		if r.Kind != "compute.instance" {
+			continue
+		}
+		for e := range edges {
+			if e.Src == r.ID && e.Relation == "所属子网" {
+				t.Fatal(e)
+			}
+		}
+		for _, l := range r.Unresolved {
+			if l.Relation == "所属子网" && l.Reason != "" {
+				checked++
+			}
+		}
+	}
+	if checked != 6 {
+		t.Fatal(checked)
 	}
 }

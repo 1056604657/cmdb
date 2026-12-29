@@ -259,6 +259,7 @@ func (r *reader) clb() {
 	for _, x := range r.rows("vcgroups") {
 		g := r.add(item("lb.group", "CLB", "").read("vcgroups", x, "target_type=Type"))
 		d := r.detail("vcsgp", "ServerGroupId", g.ID(), "ServerGroupId")
+		g.set("vcsgp", "lb_ref", "Result.LoadBalancerId", d["LoadBalancerId"])
 		g.link("所属负载均衡", "lb.instance", "", d["LoadBalancerId"])
 		for _, v := range array(d["Servers"]) {
 			z := obj(v)

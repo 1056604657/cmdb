@@ -35,6 +35,7 @@ type Op = {
   operation: string;
   url?: string;
   optional?: string;
+  enabled?: boolean;
   stats?: Stats;
   attempt?: Stats;
 };
@@ -120,7 +121,7 @@ const services = computed(() =>
   Array.from(
     new Set(
       all.value
-        .filter((n) => !n.missing)
+        .filter((n) => !n.missing && !n.paused)
         .map(service)
         .filter(Boolean),
     ),
@@ -152,6 +153,16 @@ function groups(nodes: Node[]) {
   }
   return [...data].sort((a, b) => b[1].length - a[1].length);
 }
+function groupsByProduct(nodes: Node[]) {
+  const counts = new Map<string, { observed: number; pending: number }>();
+  for (const n of nodes) {
+    const row = counts.get(n.product) || { observed: 0, pending: 0 };
+    if (n.paused || n.missing) row.pending++;
+    else row.observed++;
+    counts.set(n.product, row);
+  }
+  return [...counts].sort(([a], [b]) => a.localeCompare(b));
+}
 function checkProducts(m: Atlas) {
   const groups = new Map<string, Op[]>();
   for (const o of m.coverage?.operations || []) {
@@ -165,21 +176,23 @@ function checkProducts(m: Atlas) {
       (o) => o.attempt?.status && o.attempt.status !== "ok",
     );
     const called = ops.filter((o) => o.attempt);
-    const status = errors.length
-      ? errors
-          .map((o) => o.label + " · " + failure(o.attempt?.status))
-          .join("、")
-      : !m.coverage?.last
-        ? "未执行"
-        : m.coverage.status !== "complete"
-          ? "未发布"
-          : !called.length
-            ? ops[0].optional
-              ? "未调用 · 可选 " + ops[0].optional
-              : "未调用"
-            : called.length < ops.length
-              ? "部分接口未调用"
-              : "接口已调用";
+    const status = ops.every((o) => o.enabled === false)
+      ? "本地域未启用"
+      : errors.length
+        ? errors
+            .map((o) => o.label + " · " + failure(o.attempt?.status))
+            .join("、")
+        : !m.coverage?.last
+          ? "未执行"
+          : m.coverage.status !== "complete"
+            ? "未发布"
+            : !called.length
+              ? ops[0].optional
+                ? "未调用 · 可选 " + ops[0].optional
+                : "未调用"
+              : called.length < ops.length
+                ? "部分接口未调用"
+                : "接口已调用";
     return {
       name,
       status,
@@ -195,6 +208,8 @@ function failure(s?: string) {
       {
         denied: "认证或授权失败",
         partial: "采集不完整",
+        unconfirmed: "删除待确认",
+        throttled: "限流重试已耗尽",
         failed: "请求失败",
       } as Record<string, string>
     )[s || ""] || "未知"
@@ -231,7 +246,7 @@ function build(m: Atlas) {
   const children = (id: string, rel: string) =>
     incoming.get(id)?.get(rel) || [];
   const networks = m.nodes
-    .filter((n) => n.kind === "net.vpc" && !n.missing)
+    .filter((n) => n.kind === "net.vpc" && !n.missing && !n.paused)
     .map((vpc) => {
       const assigned = children(vpc.id, "所属网络");
       const subs = assigned
@@ -256,6 +271,7 @@ function build(m: Atlas) {
   const roots = m.nodes.filter(
     (n) =>
       !n.missing &&
+      !n.paused &&
       service(n) === (business.value || services.value[0]) &&
       service(n),
   );
@@ -287,7 +303,15 @@ function build(m: Atlas) {
     m,
     networks,
     related,
+    products: groupsByProduct(m.nodes),
     inventory: groups(m.nodes),
+    isolated: m.nodes.filter(
+      (n) =>
+        !n.missing &&
+        !n.paused &&
+        !incoming.has(n.id) &&
+        !Object.values(n.refs || {}).some((ids) => ids.length),
+    ),
     issues: m.nodes.filter((n) => n.issues?.length),
   };
 }
@@ -366,7 +390,15 @@ const stats = computed(() => [
     </div>
     <div
       class="panel account"
-      v-for="{ m, networks, related, inventory, issues } in diagrams"
+      v-for="{
+        m,
+        networks,
+        related,
+        inventory,
+        issues,
+        isolated,
+        products,
+      } in diagrams"
       :key="m.scope"
     >
       <div class="heading-row">
@@ -445,7 +477,8 @@ const stats = computed(() => [
             <summary>{{ kind }} · {{ items.length }}</summary>
             <div class="pills">
               <button v-for="n in items" @click="emit('preview', n.id)">
-                {{ n.name }}{{ n.missing ? " · 待复核" : "" }}
+                {{ n.name
+                }}{{ n.paused ? " · 采集暂停" : n.missing ? " · 待复核" : "" }}
               </button>
             </div>
           </details>
@@ -520,6 +553,18 @@ const stats = computed(() => [
               和专线。接口调用数不代表资源总数。
             </p>
           </details>
+          <details v-if="m.batch">
+            <summary>已入库产品 · 批次 #{{ m.batch }} · 含规则和子资源</summary>
+            <div class="coverage-grid">
+              <div v-for="[name, count] in products">
+                <strong>{{ name }}</strong
+                ><small
+                  >采到 {{ count.observed }} · 暂停或待复核
+                  {{ count.pending }}</small
+                >
+              </div>
+            </div>
+          </details>
           <InventoryCheck
             :nodes="m.nodes"
             :batch="m.batch"
@@ -537,6 +582,21 @@ const stats = computed(() => [
             <p v-if="m.batch && !issues.length">
               本批次未发现缺少关键字段、未解析引用、沿用旧值或待复核的记录。
             </p>
+          </details>
+          <details open>
+            <summary>未关联资源 · {{ isolated.length }}</summary>
+            <p>
+              本批次没有已确认的直接关系。空闲云盘和未绑定的公网 IP
+              可能属于正常情况。
+            </p>
+            <button
+              class="finding"
+              v-for="n in isolated"
+              @click="emit('preview', n.id)"
+            >
+              {{ kinds[n.kind] || n.kind }} · {{ n.name }} ·
+              {{ n.state || "状态未知" }}
+            </button>
           </details>
           <details open>
             <summary>采集接口明细 · 上次成功批次</summary>

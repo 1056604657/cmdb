@@ -142,6 +142,16 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 				if w.Provider == "volcengine" {
 					code = envelope.ResponseMetadata.Error.Code
 				}
+				baseCode, _, _ := strings.Cut(code, ".")
+				switch baseCode {
+				case "AccessDenied", "Forbidden", "UnauthorizedOperation", "InvalidAccessKeyId", "SignatureDoesNotMatch":
+					return nil, invalid("认证或授权失败")
+				case "Throttling", "RequestLimitExceeded", "LimitExceededException", "TooManyRequests":
+					if i == 2 {
+						return nil, invalid("接口限流，重试已耗尽")
+					}
+					continue
+				}
 				switch code {
 				case "ResourceNotFound", "InstanceNotFound", "InvalidInstanceId.NotFound", "InvalidInstance.NotFound", "InvalidVolumeId.NotFound", "InvalidSecurityGroupId.NotFound":
 					return nil, ErrResourceAbsent
