@@ -462,6 +462,9 @@ tr[data-open]:hover {
   font-size: 13.5px;
   white-space: nowrap;
 }
+.pair .ledger-type {
+  display: none;
+}
 .pair .icon {
   border-radius: 8px;
 }
@@ -869,6 +872,12 @@ details summary .pill {
   }
   .pair small {
     font-size: 10px;
+  }
+  .pair .ledger-type {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg);
   }
   td,
   th {

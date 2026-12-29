@@ -125,6 +125,8 @@ const value = (v: unknown) =>
       : v === true
         ? "是"
         : String(v ?? "—");
+const ledgerKind = (kind: string) =>
+  kind === "net.vpc" ? "私有网络（VPC）" : kinds[kind] || kind;
 const state = (r: Asset) =>
   r.paused
     ? "本次未更新"
@@ -791,8 +793,8 @@ if (mock) go("list");
             </select>
             <select aria-label="资源类型" v-model="kind" @change="filter()">
               <option value="">全部资源类型</option>
-              <option v-for="(v, k) in kinds" :value="k">
-                {{ v }}
+              <option v-for="(_, k) in kinds" :value="k">
+                {{ ledgerKind(k) }}
               </option></select
             ><button type="button" class="link" @click="reset()">重置</button>
           </form>
@@ -824,14 +826,16 @@ if (mock) go("list");
                           "
                       /></span>
                       <div>
-                        <strong>{{ r.name }}</strong><small class="mono">{{
-                          r.native_id
+                        <strong>{{ r.name }}</strong>
+                        <small class="ledger-type">{{
+                          ledgerKind(r.kind)
                         }}</small>
+                        <small class="mono">{{ r.native_id }}</small>
                       </div>
                     </button>
                   </td>
                   <td class="wide">
-                    {{ kinds[r.kind] }}<small>{{ r.product }}</small>
+                    {{ ledgerKind(r.kind) }}<small>{{ r.product }}</small>
                     <small
                       v-if="r.kind === 'compute.instance' || r.fields.tags"
                       style="
