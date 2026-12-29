@@ -7,7 +7,7 @@ type Metadata = {
   Provider: string;
   Account: string;
   Revision: string;
-  Products: string;
+
   UpdatedAt: string;
 };
 type Inventory = {
@@ -37,8 +37,7 @@ const blank = (): Scope => ({
 });
 const form = ref(blank());
 const access = ref(""),
-  secret = ref(""),
-  products = ref<string[]>([]);
+  secret = ref("");
 const rows = computed(() => inventory.value?.scopes || []);
 function record(s: Scope) {
   return inventory.value?.records.find(
@@ -48,32 +47,6 @@ function record(s: Scope) {
 const prior = computed(() => record(form.value));
 const vendor = (s: Scope) =>
   s.provider === "baidu" ? "百度智能云" : "火山引擎";
-const options = computed<Record<string, string>>(() => {
-  const b = form.value.provider === "baidu";
-  const choices: Record<string, string> = {
-    rds: "RDS",
-    redis: "Redis",
-    dns: "DNS",
-    vpn: "VPN",
-    object: b ? "对象存储 BOS" : "对象存储 TOS",
-    cert: "证书",
-    cdn: "CDN",
-    waf: "WAF 防护域名",
-    firewall: "云防火墙",
-    dedicated: "专线",
-    interconnect: b ? "对等连接" : "云企业网",
-    kafka: "Kafka",
-  };
-  if (!b) choices.postgres = "PostgreSQL";
-  return choices;
-});
-const globalKeys = computed(() => [
-  "dns",
-  "object",
-  "cdn",
-  "cert",
-  form.value.provider === "baidu" ? "firewall" : "interconnect",
-]);
 const same = computed(() =>
   rows.value.filter((r) => accountKey(r) === accountKey(form.value)),
 );
@@ -102,7 +75,6 @@ function open(s?: Scope, region = false) {
   form.value = s ? { ...s } : blank();
   if (region) form.value.region = "";
   mode.value = region ? "region" : s ? "manage" : "new";
-  products.value = prior.value?.Products.split(",").filter(Boolean) || [];
   access.value = secret.value = "";
   editing.value = true;
   modal.value?.showModal();
@@ -125,7 +97,7 @@ async function submit(action: "test" | "save" | "remove" | "region") {
     action === "save" &&
     prior.value &&
     !confirm(
-      "确认轮换该账号所有地域的凭据和产品设置？请核对新密钥属于同一云账号。",
+      "确认轮换该账号所有地域的凭据？请核对新密钥属于同一云账号。",
     )
   )
     return;
@@ -154,7 +126,6 @@ async function submit(action: "test" | "save" | "remove" | "region") {
           revision: prior.value?.Revision || "",
           access: action === "remove" ? "" : access.value,
           secret: action === "remove" ? "" : secret.value,
-          products: products.value,
         },
       );
       if (action === "test") {
@@ -267,10 +238,7 @@ async function submit(action: "test" | "save" | "remove" | "region") {
               >云厂商<select
                 v-model="form.provider"
                 :disabled="mode !== 'new'"
-                @change="
-                  products = [];
-                  form.region = '';
-                "
+                @change="form.region = ''"
               >
                 <option value="baidu">百度智能云</option>
                 <option value="volcengine">火山引擎</option>
@@ -343,20 +311,14 @@ async function submit(action: "test" | "save" | "remove" | "region") {
                 maxlength="512"
                 placeholder="请输入 Secret Key"
             /></label>
-            <b>附加采集产品</b>
-            <p>默认采集计算、网络、存储和容器等基础资源。</p>
-            <p v-if="products.some((x) => globalKeys.includes(x))" class="hint">
-              账号级产品只在
-              {{ dnsRegion || form.region || "首次启用的地域" }}
-              采集，遵循该地域授权。
+            <b>自动采集全部已接入产品</b>
+            <p class="hint">
+              每个已登记地域分别采集。账号级清单只在
+              {{
+                dnsRegion || same[0]?.region || form.region || "首个登记地域"
+              }}
+              采集，遵循该地域授权。请在采集管理查看各产品执行结果。
             </p>
-            <div class="modes">
-              <label v-for="(label, x) in options"
-                ><input type="checkbox" v-model="products" :value="x" />{{
-                  label + (globalKeys.includes(x) ? " · 账号级" : "")
-                }}</label
-              >
-            </div>
           </template>
         </fieldset>
         <p class="ok" v-if="notice" role="status">{{ notice }}</p>

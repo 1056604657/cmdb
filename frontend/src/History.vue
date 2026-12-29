@@ -439,8 +439,16 @@ async function download(batch: number) {
         </summary>
         <button @click="download(r.batch)">导出脱敏计数</button>
         <p v-for="(v, k) in r.release.products">
-          {{ k }} {{ v.disabled ? "· 未启用" : "" }}　已观测
-          {{ v.observed || 0 }}　暂停 {{ v.paused || 0 }}　待复核
+          {{ k }}
+          {{
+            v.failed
+              ? "· 失败"
+              : v.home
+                ? "· 归属地域采集"
+                : v.disabled
+                  ? "· 未执行"
+                  : ""
+          }}　已观测 {{ v.observed || 0 }}　未更新 {{ v.paused || 0 }}　待复核
           {{ v.review || 0 }}　未解析
           {{ v.unresolved || 0 }}
         </p>
@@ -598,7 +606,7 @@ async function download(batch: number) {
               : s.archived
                 ? "已归档"
                 : s.asset.paused
-                  ? "暂停采集"
+                  ? "本次未更新"
                   : s.asset.missing
                     ? "待复核"
                     : "已观测"

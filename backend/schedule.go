@@ -90,8 +90,15 @@ func syncRequest(c *gin.Context) {
 func lockScope(tx *gorm.DB, id uint) error {
 	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&Scope{}, id).Error
 }
+
+var chinaTime = time.FixedZone("Asia/Shanghai", 8*3600)
+
 func after(now time.Time, minutes int) *time.Time {
 	t := now.Add(time.Duration(minutes) * time.Minute)
+	if minutes == 1440 {
+		d := now.In(chinaTime)
+		t = time.Date(d.Year(), d.Month(), d.Day()+1, 0, 0, 0, 0, chinaTime)
+	}
 	return &t
 }
 func expire(tx *gorm.DB, id uint, now time.Time) error {
@@ -148,7 +155,7 @@ func claimMode(db *gorm.DB, s Scope, now time.Time, managed bool) (Run, error) {
 			return e
 		}
 		allowed := user.ID != 0 && slices.Contains(effective(user.Name, policy)[s.ID], action)
-		if plan.Scope != 0 && (allowed || run.Trigger == "scheduled") {
+		if plan.Scope != 0 && run.Trigger == "scheduled" {
 			plan.Next = after(now, plan.Minutes)
 			if !allowed {
 				plan.Next = nil

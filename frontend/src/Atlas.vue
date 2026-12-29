@@ -34,8 +34,7 @@ type Op = {
   product: string;
   operation: string;
   url?: string;
-  optional?: string;
-  enabled?: boolean;
+  home?: boolean;
   stats?: Stats;
   attempt?: Stats;
 };
@@ -176,20 +175,18 @@ function checkProducts(m: Atlas) {
       (o) => o.attempt?.status && o.attempt.status !== "ok",
     );
     const called = ops.filter((o) => o.attempt);
-    const status = ops.every((o) => o.enabled === false)
-      ? "本地域未启用"
+    const status = ops.every((o) => o.home)
+      ? "由账号归属地域采集"
       : errors.length
         ? errors
             .map((o) => o.label + " · " + failure(o.attempt?.status))
             .join("、")
         : !m.coverage?.last
           ? "未执行"
-          : m.coverage.status !== "complete"
+          : !["complete", "partial"].includes(m.coverage.status)
             ? "未发布"
             : !called.length
-              ? ops[0].optional
-                ? "未调用 · 可选 " + ops[0].optional
-                : "未调用"
+              ? "未调用"
               : called.length < ops.length
                 ? "部分接口未调用"
                 : "接口已调用";
@@ -478,7 +475,9 @@ const stats = computed(() => [
             <div class="pills">
               <button v-for="n in items" @click="emit('preview', n.id)">
                 {{ n.name
-                }}{{ n.paused ? " · 采集暂停" : n.missing ? " · 待复核" : "" }}
+                }}{{
+                  n.paused ? " · 本次未更新" : n.missing ? " · 待复核" : ""
+                }}
               </button>
             </div>
           </details>
@@ -523,19 +522,19 @@ const stats = computed(() => [
             {{ m.coverage.error }}</strong
           >
           <p>
-            上次成功时间
+            最近发布时间
             {{
               m.coverage.published
                 ? new Date(m.coverage.published).toLocaleString()
                 : "暂无"
             }}
-            · 成功批次调用
+            · 发布批次调用
             {{ m.coverage.operations.filter((o) => o.stats).length }} /
             {{ m.coverage.operations.length }}
             项已接入接口。未调用可能因没有上游对象。实际账号资源总数仍需独立清单核对。
           </p>
           <p v-if="m.batch && m.batch !== m.coverage.last">
-            最近任务未发布，下方资产仍来自成功批次 #{{ m.batch }}
+            最近任务未发布，下方资产仍来自发布批次 #{{ m.batch }}
           </p>
           <details open>
             <summary>最近任务 · 产品与地域覆盖</summary>
@@ -597,7 +596,7 @@ const stats = computed(() => [
             </button>
           </details>
           <details open>
-            <summary>采集接口明细 · 上次成功批次</summary>
+            <summary>采集接口明细 · 最近发布批次</summary>
             <div
               class="op"
               v-for="o in m.coverage.operations.filter(
@@ -611,8 +610,8 @@ const stats = computed(() => [
               <span>{{
                 o.stats
                   ? o.stats.pages + " 页 · " + o.stats.records + " 条"
-                  : o.optional
-                    ? "未调用 · 可选 " + o.optional
+                  : o.home
+                    ? "由归属地域采集"
                     : "未调用"
               }}</span><a
                 v-if="o.url"

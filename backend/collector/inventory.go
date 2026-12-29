@@ -17,125 +17,213 @@ func (r *reader) inventory() {
 		}
 		return y
 	}
-	if b {
-		for _, x := range r.rows("blist") {
-			d := r.detail("bdetail", "instanceId", x["id"], "id")
-			r.add(item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion"))
-		}
-		for _, x := range r.rows("bvpcs") {
-			v := r.add(item("net.vpc", "VPC", "").read("bvpcs", x))
-			p := M{"vpcId": v.ID()}
-			for _, sub := range r.rows("bsubnet", p) {
-				check(sub["vpcId"] == v.ID())
-				r.add(item("net.subnet", "VPC", "").read("bsubnet", sub))
-			}
-			for _, nic := range r.rows("benil", p) {
-				d := r.detail("benid", "eniId", nic["eniId"], "eniId")
-				check(d["vpcId"] == v.ID())
-				r.attach(item("net.eni", "ENI", "").read("benid", d))
-			}
-		}
-	} else {
-		for _, x := range r.rows("vlist") {
-			r.add(item(vm, "ECS", "").read("vlist", x, "private_ip=NetworkInterfaces[].PrimaryIpAddress", "subnet_ref=NetworkInterfaces[].SubnetId", "public_ip=EipAddress.IpAddress"))
-		}
-		for _, x := range r.rows("vvpcs") {
-			r.add(item("net.vpc", "VPC", "").read("vvpcs", x))
-		}
-		for _, x := range r.rows("vsubnet") {
-			r.add(item("net.subnet", "VPC", "").read("vsubnet", x, "acl_ref=NetworkAclId", "table_ref=RouteTable.RouteTableId", "ipv6=Ipv6CidrBlock", "project=ProjectName", "state=Status"))
-		}
-		for _, x := range r.rows("venil") {
-			r.attach(item("net.eni", "ENI", "").read("venil", x, "name=NetworkInterfaceName", "state=Status"))
-		}
-	}
-	for _, x := range r.rows(pick("bdisk", "vdisk")) {
+	r.group(pick("BCC", "ECS"), "云服务器", func() {
 		if b {
-			x = r.detail("bvolume", "volumeId", x["id"], "id")
-		}
-		r.attach(item("storage.disk", pick("CDS", "EBS"), "").read(pick("bvolume", "vdisk"), x))
-	}
-	snap := pick("bsnapshot", "vsnapshot")
-	for _, x := range r.rows(snap) {
-		r.add(item("storage.snapshot", pick("CDS", "EBS"), "").read(snap, x))
-	}
-	eip := pick("beip", "veip")
-	for _, x := range r.rows(eip) {
-		a := r.add(item("net.eip", "EIP", "").read(eip, x))
-		linkEIP(a)
-
-	}
-	for _, x := range r.rows(pick("bnat", "vnat")) {
-		a := item("net.nat", "NAT", "")
-		if b {
-			a.read("bnat", x, "native_id=id", "name=name", "state=status", "vpc_ref=vpcId", "pool=bindEips[]")
+			for _, x := range r.rows("blist") {
+				d := r.detail("bdetail", "instanceId", x["id"], "id")
+				r.add(item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion"))
+			}
 		} else {
-			a.read("vnat", x, "native_id=NatGatewayId", "name=NatGatewayName", "state=Status", "vpc_ref=VpcId", "subnet_ref=SubnetId", "pool=EipAddresses[].EipAddress")
-		}
-		r.add(a)
-		for _, t := range []string{"snat", "dnat"} {
-			s := pick("b", "v") + t
-			for _, y := range r.rows(s, M{pick("natId", "NatGatewayId"): a.ID()}) {
-				r.add(item("net."+t, "NAT", a.ID()).read(s, y)).link("所属网关", a.Kind, "", a.ID())
+			for _, x := range r.rows("vlist") {
+				r.add(item(vm, "ECS", "").read("vlist", x, "private_ip=NetworkInterfaces[].PrimaryIpAddress", "subnet_ref=NetworkInterfaces[].SubnetId", "public_ip=EipAddress.IpAddress"))
 			}
 		}
-	}
-	for _, x := range r.rows(pick("bsg", "vsgl")) {
-		s := pick("bsgd", "vsg")
-		id := pick("id", "SecurityGroupId")
-		d := r.detail(s, pick("securityGroupId", id), x[id], id)
-		g := r.add(item("policy.group", "SG", "").read(s, d))
-		for _, v := range array(d[pick("rules", "Permissions")]) {
-			a := item("policy.rule", "SG", g.ID())
+		for _, a := range r.ofKind("compute.instance") {
+			a.link("使用镜像", "image.machine", "", a.Fields["image_ref"])
+			if !b {
+				a.link("使用规格", "spec.instance", "", a.Fields["sku"])
+				continue
+			}
+			ids := []any{}
+			for _, n := range r.rows("beni", M{"instanceId": a.ID()}) {
+				check(n["eniId"] != nil)
+				ids = append(ids, n["eniId"])
+			}
+			a.set("beni", "attached_nics", "enis[].eniId", ids)
+			a.link("挂载网卡", "net.eni", "", ids)
+		}
+	})
+	r.group("VPC", "私有网络", func() {
+		if b {
+			for _, x := range r.rows("bvpcs") {
+				r.add(item("net.vpc", "VPC", "").read("bvpcs", x))
+			}
+		} else {
+			for _, x := range r.rows("vvpcs") {
+				r.add(item("net.vpc", "VPC", "").read("vvpcs", x))
+			}
+		}
+	})
+	r.group("net.subnet", "子网", func() {
+		if b {
+			r.require("VPC")
+			for _, v := range r.ofKind("net.vpc") {
+				p := M{"vpcId": v.ID()}
+				for _, sub := range r.rows("bsubnet", p) {
+					check(sub["vpcId"] == v.ID())
+					r.add(item("net.subnet", "VPC", "").read("bsubnet", sub))
+				}
+			}
+		} else {
+			for _, x := range r.rows("vsubnet") {
+				a := r.add(item("net.subnet", "VPC", "").read("vsubnet", x, "acl_ref=NetworkAclId", "table_ref=RouteTable.RouteTableId", "ipv6=Ipv6CidrBlock", "project=ProjectName", "state=Status"))
+				a.link("使用路由表", "net.route_table", "", a.Fields["table_ref"])
+				a.link("绑定网络 ACL", "policy.acl", "", a.Fields["acl_ref"])
+			}
+		}
+	})
+	r.group("ENI", "弹性网卡", func() {
+		if b {
+			r.require("VPC")
+			for _, v := range r.ofKind("net.vpc") {
+				p := M{"vpcId": v.ID()}
+				for _, nic := range r.rows("benil", p) {
+					d := r.detail("benid", "eniId", nic["eniId"], "eniId")
+					check(d["vpcId"] == v.ID())
+					r.attach(item("net.eni", "ENI", "").read("benid", d))
+				}
+			}
+		} else {
+			for _, x := range r.rows("venil") {
+				r.attach(item("net.eni", "ENI", "").read("venil", x, "name=NetworkInterfaceName", "state=Status"))
+			}
+		}
+		for _, a := range r.ofKind("net.eni") {
+			if !b {
+				d := r.detail("veni", "NetworkInterfaceId", a.ID(), "NetworkInterfaceId")
+				a.read("veni", d, "port_security=PortSecurityEnabled", "primary_ip=PrimaryIpAddress", "ipv6=IPv6Sets[]", "delete_on_release=Attachment.DeleteOnTermination", "eip_ref=AssociatedElasticIp.AllocationId", "created_at=CreatedAt")
+				a.link("关联网卡公网地址", "net.eip", "", a.Fields["eip_ref"])
+			}
+		}
+	})
+	r.group(pick("CDS", "EBS"), "云盘", func() {
+		for _, x := range r.rows(pick("bdisk", "vdisk")) {
 			if b {
-				a.read(s, obj(v), "source_ip=sourceIp", "destination_ip=destIp", "destination_group=destGroupId", "family=ethertype", "action=action", "priority=priority", "remark=remark")
+				x = r.detail("bvolume", "volumeId", x["id"], "id")
+			}
+			r.attach(item("storage.disk", pick("CDS", "EBS"), "").read(pick("bvolume", "vdisk"), x))
+		}
+	})
+	r.group("storage.snapshot", "快照", func() {
+		snap := pick("bsnapshot", "vsnapshot")
+		for _, x := range r.rows(snap) {
+			r.add(item("storage.snapshot", pick("CDS", "EBS"), "").read(snap, x))
+		}
+	})
+	r.group("EIP", "弹性公网 IP", func() {
+		eip := pick("beip", "veip")
+		for _, x := range r.rows(eip) {
+			a := r.add(item("net.eip", "EIP", "").read(eip, x))
+			linkEIP(a)
+		}
+	})
+	r.group("NAT", "NAT 网关及转换规则", func() {
+		for _, x := range r.rows(pick("bnat", "vnat")) {
+			a := item("net.nat", "NAT", "")
+			if b {
+				a.read("bnat", x, "native_id=id", "name=name", "state=status", "vpc_ref=vpcId", "pool=bindEips[]")
 			} else {
-				a.read(s, obj(v), "cidr=CidrIp", "prefix_list=PrefixListId", "remark=Description")
+				a.read("vnat", x, "native_id=NatGatewayId", "name=NatGatewayName", "state=Status", "vpc_ref=VpcId", "subnet_ref=SubnetId", "pool=EipAddresses[].EipAddress")
 			}
 			r.add(a)
-			a.link("所属安全组", g.Kind, "", g.ID())
-			if !b && strings.EqualFold(str(a.Fields["direction"]), "egress") {
-				a.set(s, "destination_group", "Result.Permissions[].SourceGroupId", a.Fields["group_ref"])
-			} else {
-				a.link("引用安全组", g.Kind, "", a.Fields["group_ref"])
-			}
-			a.link("目的安全组", g.Kind, "", a.Fields["destination_group"])
-		}
-	}
-	cluster := pick("bccecluster", "vcluster")
-	prod := pick("CCE", "VKE")
-	for _, x := range r.rows(cluster) {
-		c := r.add(item("k8s.cluster", prod, "").read(cluster, x))
-		p := M{"clusterID": c.ID()}
-		if !b {
-			p = M{"Filter": M{"ClusterIds": []string{c.ID()}}}
-		}
-		for _, s := range []string{pick("bccepool", "vpool"), pick("bccenodes", "vnode")} {
-			for _, y := range r.rows(s, p) {
-				k := "k8s.pool"
-				if s == "vnode" || s == "bccenodes" {
-					k = "k8s.node"
+			for _, t := range []string{"snat", "dnat"} {
+				s := pick("b", "v") + t
+				for _, y := range r.rows(s, M{pick("natId", "NatGatewayId"): a.ID()}) {
+					r.add(item("net."+t, "NAT", a.ID()).read(s, y)).link("所属网关", a.Kind, "", a.ID())
 				}
-				a := item(k, prod, c.ID()).read(s, y, pick("machine_type=spec.machineType", "virtual=IsVirtual"))
-				check(a.Fields["cluster_ref"] == c.ID())
+			}
+		}
+	})
+	r.group("SG", "安全组及规则", func() {
+		for _, x := range r.rows(pick("bsg", "vsgl")) {
+			s := pick("bsgd", "vsg")
+			id := pick("id", "SecurityGroupId")
+			d := r.detail(s, pick("securityGroupId", id), x[id], id)
+			g := r.add(item("policy.group", "SG", "").read(s, d))
+			for _, v := range array(d[pick("rules", "Permissions")]) {
+				a := item("policy.rule", "SG", g.ID())
+				if b {
+					a.read(s, obj(v), "source_ip=sourceIp", "destination_ip=destIp", "destination_group=destGroupId", "family=ethertype", "action=action", "priority=priority", "remark=remark")
+				} else {
+					a.read(s, obj(v), "cidr=CidrIp", "prefix_list=PrefixListId", "remark=Description")
+				}
 				r.add(a)
-				if k == "k8s.node" {
-					a.link("所属节点池", "k8s.pool", c.ID(), a.Fields["pool_ref"])
-					if a.Fields["machine_type"] == "BCC" || a.Fields["virtual"] == false {
-						a.link("运行于", vm, "", a.Fields["instance_ref"])
+				a.link("所属安全组", g.Kind, "", g.ID())
+				if !b && strings.EqualFold(str(a.Fields["direction"]), "egress") {
+					a.set(s, "destination_group", "Result.Permissions[].SourceGroupId", a.Fields["group_ref"])
+				} else {
+					a.link("引用安全组", g.Kind, "", a.Fields["group_ref"])
+				}
+				a.link("目的安全组", g.Kind, "", a.Fields["destination_group"])
+			}
+		}
+	})
+	r.group(pick("CCE", "VKE"), "容器集群及节点", func() {
+		cluster := pick("bccecluster", "vcluster")
+		prod := pick("CCE", "VKE")
+		for _, x := range r.rows(cluster) {
+			c := r.add(item("k8s.cluster", prod, "").read(cluster, x))
+			p := M{"clusterID": c.ID()}
+			if !b {
+				p = M{"Filter": M{"ClusterIds": []string{c.ID()}}}
+			}
+			for _, s := range []string{pick("bccepool", "vpool"), pick("bccenodes", "vnode")} {
+				for _, y := range r.rows(s, p) {
+					k := "k8s.pool"
+					if s == "vnode" || s == "bccenodes" {
+						k = "k8s.node"
+					}
+					a := item(k, prod, c.ID()).read(s, y, pick("machine_type=spec.machineType", "virtual=IsVirtual"))
+					check(a.Fields["cluster_ref"] == c.ID())
+					r.add(a)
+					if k == "k8s.node" {
+						a.link("所属节点池", "k8s.pool", c.ID(), a.Fields["pool_ref"])
+						if a.Fields["machine_type"] == "BCC" || a.Fields["virtual"] == false {
+							a.link("运行于", vm, "", a.Fields["instance_ref"])
+						}
 					}
 				}
 			}
 		}
-	}
+		for _, a := range r.ofKind("k8s.cluster", "k8s.node", "k8s.pool") {
+			switch a.Kind {
+			case "k8s.cluster":
+				if b {
+					d := r.detail("bcceinfo", "clusterID", a.ID(), "spec.clusterID")
+					a.read("bcceinfo", d, "created_at=createdAt", "type=spec.clusterType", "pod_cidr=spec.containerNetworkConfig.clusterPodCIDR", "service_cidr=spec.containerNetworkConfig.clusterIPServiceCIDR", "network_mode=spec.containerNetworkConfig.mode", "proxy_mode=spec.containerNetworkConfig.kubeProxyMode")
+				}
+			case "k8s.node":
+				if b {
+					d := r.rows("bccenode", M{"clusterID": a.Parent, "instanceID": a.ID()})
+					check(len(d) == 1 && field(d[0], "spec.cceInstanceID") == a.ID() && field(d[0], "spec.clusterID") == a.Parent)
+					a.read("bccenode", d[0], "created_at=createdAt", "image_ref=spec.imageID", "node_ip=status.machine.vpcIP", "runtime=spec.runtimeType", "os_name=spec.instanceOS.osName")
+					a.link("使用镜像", "image.machine", "", a.Fields["image_ref"])
+				}
+			case "k8s.pool":
+				if b {
+					ids := []any{}
+					for _, x := range r.rows("bccegroup", M{"clusterID": a.Parent, "instanceGroupID": a.ID()}) {
+						check(field(x, "spec.clusterID") == a.Parent && field(x, "spec.instanceGroupID") == a.ID())
+						ids = append(ids, field(x, "spec.cceInstanceID"))
+					}
+					a.set("bccegroup", "node_ids", "page.list[].spec.cceInstanceID", ids)
+					a.link("节点池成员", "k8s.node", a.Parent, ids)
+				}
+			}
+		}
+	})
 	r.infrastructure()
 	if b {
-		r.blb()
-		r.classic()
+		r.group("BLB", "应用型负载均衡", r.blb)
+		r.group("Classic BLB", "经典型负载均衡", r.classic)
 	} else {
-		r.clb()
-		r.regionalLB("va", "ALB")
-		r.regionalLB("vn", "NLB")
+		r.group("CLB", "负载均衡", r.clb)
+		r.group("ALB", "应用型负载均衡", func() {
+			r.regionalLB("va", "ALB")
+		})
+		r.group("NLB", "网络型负载均衡", func() {
+			r.regionalLB("vn", "NLB")
+		})
 	}
 }
 func (r *reader) attach(a *Asset) { r.add(a); a.link("挂载主机", vm, "", a.Fields["instance_ref"]) }

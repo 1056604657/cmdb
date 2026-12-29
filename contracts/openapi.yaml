@@ -375,7 +375,7 @@ paths:
                             stats: {type: object, nullable: true}
                             attempt: {type: object, nullable: true, description: 最近任务调用情况，地域发现接口含 regions 数组}
                             optional: {type: string}
-                            enabled: {type: boolean, description: 本次任务是否启用此可选产品，旧批次未知}
+                            home: {type: boolean, description: 由账号归属地域采集}
                             url: {type: string}
         '404': {description: 范围不存在或不可见}
   /resources/{id}/assignment:
@@ -533,7 +533,10 @@ paths:
           type: string
   /runs:
     get:
-      summary: 最近 100 次采集
+      summary: 默认最近 100 次采集，可按批次或北京时间自然日查询
+      parameters:
+        - {in: query, name: batch, schema: {type: integer, minimum: 1}, description: 指定批次}
+        - {in: query, name: day, schema: {type: string, format: date}, description: 仅返回当日定时批次，省略 counts，优先于 batch}
       responses:
         '200':
           description: 成功
@@ -565,6 +568,17 @@ paths:
                           type: string
                         error:
                           type: string
+                        results:
+                          type: object
+                          description: 产品分组结果，批次状态 partial 表示部分成功，failed 表示未发布
+                          additionalProperties:
+                            type: object
+                            properties:
+                              label: {type: string}
+                              status: {type: string, enum: [ok, failed, home]}
+                              count: {type: integer}
+                              api: {type: string}
+                              reason: {type: string}
                         counts:
                           type: object
                           additionalProperties:
@@ -857,7 +871,6 @@ paths:
                         Account: {type: string}
                         Revision: {type: string}
                         UpdatedAt: {type: string, format: date-time}
-                        Products: {type: string}
         '403': {description: 仅管理员}
   /iam/credentials/{action}:
     post:
@@ -882,7 +895,6 @@ paths:
                 revision: {type: string, description: 更新、移除或测试已保存凭据时传入当前版本}
                 access: {type: string, writeOnly: true, description: 保存时必填}
                 secret: {type: string, writeOnly: true, description: 保存时必填}
-                products: {type: array, items: {type: string, enum: [rds, redis, postgres, dns, vpn, object, cdn, cert, waf, firewall, dedicated, interconnect, kafka]}}
       responses:
         '200':
           description: 测试结果仅代表实例列表读取

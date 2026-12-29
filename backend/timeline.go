@@ -79,7 +79,7 @@ func timeline(c *gin.Context) {
 				continue
 			}
 			rel := revisions[r.ID]
-			result = append(result, M{"batch": r.ID, "status": r.Status, "started": r.Started, "error": r.Error, "counts": counts, "release": rel})
+			result = append(result, M{"batch": r.ID, "status": r.displayStatus(), "started": r.Started, "error": r.Error, "counts": counts, "release": rel})
 		}
 		c.JSON(200, M{"items": result})
 		return

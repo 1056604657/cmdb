@@ -84,16 +84,16 @@ type Edge struct {
 	Relation string
 }
 type Run struct {
-	Selected *string      `json:"-"`
-	Trigger  string       `json:"trigger"`
-	Finished *time.Time   `json:"finished,omitempty"`
-	ID       uint         `json:"batch"`
-	Scope    uint         `json:"scope"`
-	Started  time.Time    `json:"started"`
-	Status   string       `json:"status"`
-	Counts   map[string]M `json:"counts" gorm:"serializer:json;type:jsonb"`
-	Actor    string       `json:"actor"`
-	Error    string       `json:"error"`
+	Results  collector.Report `json:"results,omitempty" gorm:"serializer:json;type:jsonb"`
+	Trigger  string           `json:"trigger"`
+	Finished *time.Time       `json:"finished,omitempty"`
+	ID       uint             `json:"batch"`
+	Scope    uint             `json:"scope"`
+	Started  time.Time        `json:"started"`
+	Status   string           `json:"status"`
+	Counts   map[string]M     `json:"counts" gorm:"serializer:json;type:jsonb"`
+	Actor    string           `json:"actor"`
+	Error    string           `json:"error"`
 }
 type Change struct {
 	Risk     string    `json:"risk"`
@@ -120,6 +120,7 @@ func bootstrap(db *gorm.DB) error {
 		"CREATE INDEX IF NOT EXISTS release_time ON releases(scope,published DESC)",
 		"CREATE INDEX IF NOT EXISTS event_lookup ON changes(resource,batch)",
 		"CREATE INDEX IF NOT EXISTS event_order ON changes(time DESC,id DESC)",
+		"CREATE INDEX IF NOT EXISTS scheduled_day ON runs(started,scope) WHERE trigger='scheduled'",
 		"CREATE INDEX IF NOT EXISTS run_order ON runs(scope,id DESC)",
 	} {
 		if err := db.Exec(ddl).Error; err != nil {
@@ -188,27 +189,27 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 	return execute(db, s, fetch, run)
 }
 func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
-	return executeProducts(db, s, fetch, run, os.Getenv("WORKER_PRODUCTS"))
-}
-func executeProducts(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, products string) (Run, error) {
+	isHome, e := accountHome(db, s)
 	var a map[string]*collector.Asset
 	var c map[string]M
-	var e error
-	if s.Demo {
-		products = collector.DemoProducts
-		if s.Provider == "volcengine" {
-			products += ",postgres"
-		}
+	if e == nil {
+		a, c, run.Results, e = collector.CollectAll(s.Provider, s.Region, fetch, isHome)
+	} else {
+		e = errors.New("账号级产品归属不可用")
 	}
-	a, c, e = collector.CollectRegion(s.Provider, s.Region, fetch, products)
 	var held map[string]bool
 	if e == nil && !s.Demo {
-		held, e = verifyMissing(db, s, fetch, a, c)
+		held, e = verifyMissing(db, s, fetch, a, c, run.Results)
 	}
 	now := time.Now()
 	run.Finished = &now
 	run.Counts = c
-	run.Selected = &products
+	for _, v := range run.Results {
+		if v.Status == "failed" {
+			run.Error = "部分采集失败，未更新的产品保留上次数据"
+			break
+		}
+	}
 	if e == nil {
 		e = db.Transaction(func(tx *gorm.DB) error {
 			var hold Run
@@ -394,7 +395,7 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 		resources = append(resources, r)
 	}
 	for _, r := range old {
-		if op := collector.InventoryOp(r.Product); op != "" && run.Counts[op] == nil {
+		if op := collector.InventoryOp(r.Product); run.Results.Held(r.Product, r.Kind) || op != "" && run.Counts[op] == nil {
 			if !r.Paused {
 				record(r.ID, M{"event": "暂停采集"})
 			}
@@ -496,4 +497,11 @@ func liveWorker(db *gorm.DB, id string, rotate bool) (Scope, func(Scope) collect
 		}
 		return w.Fetch
 	}, nil
+}
+
+func (r Run) displayStatus() string {
+	if r.Status == "complete" && r.Error != "" {
+		return "partial"
+	}
+	return r.Status
 }

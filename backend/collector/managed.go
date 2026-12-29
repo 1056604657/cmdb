@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-// Optional products have independent IAM requirements. Collection still publishes
-// one atomic snapshot per scope. DNS is enabled on a designated region per account.
 func (r *reader) managed(enabled map[string]bool) {
 	if r.provider == "baidu" {
 		if enabled["rds"] {

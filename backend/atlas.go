@@ -235,16 +235,14 @@ func atlas(c *gin.Context) {
 					return M{"pages": raw["pages"], "records": raw["records"], "status": raw["status"], "regions": raw["regions"]}
 				}
 				info := M{"id": k, "attempt": stats(last), "label": op.Label, "product": op.Service, "optional": op.Product, "operation": op.Operation, "stats": stats(success)}
-				if op.Product != "" && last.Selected != nil {
-					info["enabled"] = slices.ContainsFunc(strings.Split(*last.Selected, ","), func(p string) bool { return strings.TrimSpace(p) == op.Product })
-				}
+				info["home"] = last.Results[op.Product].Status == "home"
 				if slices.Contains(u.Perm[scope.ID], "asset.evidence.read") {
 					info["url"] = op.URL
 				}
 				ops = append(ops, info)
 			}
 			sort.Slice(ops, func(i, j int) bool { return txt(ops[i]["id"]) < txt(ops[j]["id"]) })
-			result["coverage"] = M{"operations": ops, "status": last.Status, "error": last.Error, "last": last.ID, "published": success.Finished}
+			result["coverage"] = M{"operations": ops, "status": last.displayStatus(), "error": last.Error, "last": last.ID, "published": success.Finished}
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})

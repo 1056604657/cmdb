@@ -73,6 +73,8 @@ func str(v any) string {
 }
 
 type reader struct {
+	report                   Report
+	added                    []string
 	provider, source, region string
 	fetch                    Fetch
 	counts                   map[string]M
@@ -106,16 +108,8 @@ func CollectRegion(provider, region string, fetch Fetch, selected string) (asset
 				panic(x)
 			}
 			if c := r.counts[r.source]; c != nil {
-				c["status"] = "failed"
-				if c["pages"].(int) > 0 {
-					c["status"] = "partial"
-				}
-				if fmt.Sprint(x) == "接口限流，重试已耗尽" {
-					c["status"] = "throttled"
-				}
-				if fmt.Sprint(x) == "认证或授权失败" {
-					c["status"] = "denied"
-				}
+				markFailed(c, x.(invalid))
+
 			}
 			assets = nil
 			counts = r.counts
@@ -130,7 +124,7 @@ func CollectRegion(provider, region string, fetch Fetch, selected string) (asset
 			continue
 		}
 		if !Supported(provider, k) {
-			panic(invalid("WORKER_PRODUCTS 产品名无效"))
+			panic(invalid("产品名无效"))
 		}
 		products[k] = true
 	}
@@ -138,6 +132,7 @@ func CollectRegion(provider, region string, fetch Fetch, selected string) (asset
 	r.inventory()
 	r.managed(products)
 	r.extended(products)
+	r.resolveExtended()
 	reconcile(r.items)
 	return r.items, r.counts, nil
 }
@@ -434,5 +429,8 @@ func (r *reader) add(a *Asset) *Asset {
 		a.link(t[1], t[2], "", a.Fields[t[0]])
 	}
 	r.items[a.Key()] = a
+	if r.report != nil {
+		r.added = append(r.added, a.Key())
+	}
 	return a
 }

@@ -20,6 +20,7 @@ import {
 import { kinds, actionNames } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
+import ProductResults from "./ProductResults.vue";
 import SyncPanel from "./SyncPanel.vue";
 import Explorer from "./Explorer.vue";
 const explorer = ref<InstanceType<typeof Explorer>>();
@@ -124,7 +125,7 @@ const value = (v: unknown) =>
         : String(v ?? "—");
 const state = (r: Asset) =>
   r.paused
-    ? "采集暂停"
+    ? "本次未更新"
     : r.missing
       ? "待复核"
       : value(r.fields.state || r.fields.phase);
@@ -407,7 +408,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.18.1</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.18.2</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'access'" class="label">系统管理</div>
@@ -782,7 +783,7 @@ if (mock) go("list");
         </details>
         <SyncPanel :me="me" :runs="runs" @update="runs = $event" />
         <h2 class="pad">采集记录</h2>
-        <details v-for="r in runs">
+        <details v-for="r in runs" :key="r.batch">
           <summary>
             #{{ r.batch }} · {{ vendor(r.scope) }} · {{ at(r.scope)?.name }} ·
             {{
@@ -798,9 +799,11 @@ if (mock) go("list");
             {{ statusText(r.status) }}
             {{ r.error }}
           </summary>
+          <ProductResults :run="r" />
           <table>
             <tbody>
               <tr v-for="c in r.counts">
+                <td>{{ c.status === "ok" ? "成功" : c.status }}</td>
                 <td>
                   <a :href="c.url" target="_blank" rel="noreferrer">{{
                     c.label

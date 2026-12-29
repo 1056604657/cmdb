@@ -12,7 +12,7 @@ x-db: &database
   CMDB_EXTERNAL_PG: "1"
   CMDB_DEMO: "0"
 x-app: &app
-  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.18.1}"
+  image: "${CMDB_BACKEND_IMAGE:-cmdb-backend:v0.18.2}"
   pull_policy: never
   volumes:
     - type: bind
@@ -40,7 +40,7 @@ services:
       CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_ADDR: "0.0.0.0:9361"
   frontend:
-    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.18.1}"
+    image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.18.2}"
     pull_policy: never
     restart: unless-stopped
     depends_on: [api]
@@ -62,7 +62,6 @@ services:
     restart: unless-stopped
     environment:
       <<: *database
-      WORKER_PRODUCTS: ${WORKER_PRODUCTS:-}
       CMDB_MISSING_RUNS: ${CMDB_MISSING_RUNS:-3}
       CMDB_MISSING_MINUTES: ${CMDB_MISSING_MINUTES:-60}
       CMDB_DROP_MIN: ${CMDB_DROP_MIN:-5}

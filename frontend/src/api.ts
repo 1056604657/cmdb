@@ -79,6 +79,7 @@ export function statusText(s: string) {
         queued: "排队中",
         running: "采集中",
         complete: "已完成",
+        partial: "部分成功",
         expired: "已超时",
         cancelled: "已取消",
         failed: "失败",
@@ -87,6 +88,16 @@ export function statusText(s: string) {
   );
 }
 export interface Run {
+  results?: Record<
+    string,
+    {
+      label: string;
+      status: string;
+      count: number;
+      api?: string;
+      reason?: string;
+    }
+  >;
   actor: string;
   trigger: string;
   finished?: string;
@@ -97,7 +108,13 @@ export interface Run {
   error: string;
   counts: Record<
     string,
-    { label: string; url: string; pages: number; records: number }
+    {
+      label: string;
+      url: string;
+      pages: number;
+      records: number;
+      status?: string;
+    }
   >;
 }
 export const mock = (window as Window & { CMDB_MOCK?: Record<string, unknown> })

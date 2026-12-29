@@ -62,8 +62,27 @@ func routes() *gin.Engine {
 	}
 	v.GET("/runs", func(c *gin.Context) {
 		var rows []Run
-		must(db.Where("scope IN ?", who(c).scopes("coverage.read")).Order("id DESC").Limit(100).Find(&rows).Error)
-		for _, r := range rows {
+		q := db.Where("scope IN ?", who(c).scopes("coverage.read")).Order("id DESC")
+		if day := c.Query("day"); day != "" {
+			start, err := time.ParseInLocation("2006-01-02", day, chinaTime)
+			if err != nil {
+				fail(c, 400)
+				return
+			}
+			q = q.Omit("Counts").Where("trigger=? AND started>=? AND started<?", "scheduled", start, start.AddDate(0, 0, 1))
+		} else if batch := c.Query("batch"); batch != "" {
+			id, err := strconv.ParseUint(batch, 10, 63)
+			if err != nil || id == 0 {
+				fail(c, 400)
+				return
+			}
+			q = q.Where("id=?", id)
+		} else {
+			q = q.Limit(100)
+		}
+		must(q.Find(&rows).Error)
+		for i, r := range rows {
+			rows[i].Status = r.displayStatus()
 			if !slices.Contains(who(c).Perm[r.Scope], "asset.evidence.read") {
 				for _, stats := range r.Counts {
 					delete(stats, "url")

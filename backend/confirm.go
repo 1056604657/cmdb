@@ -44,14 +44,14 @@ var probes = map[string][2]string{
 
 // Perform extra network IO before locking the publication. Plain HTTP 404,
 // bad credentials and malformed responses never count as proof of deletion.
-func verifyMissing(db *gorm.DB, s Scope, fetch collector.Fetch, items map[string]*collector.Asset, counts map[string]M) (map[string]bool, error) {
+func verifyMissing(db *gorm.DB, s Scope, fetch collector.Fetch, items map[string]*collector.Asset, counts map[string]M, report collector.Report) (map[string]bool, error) {
 	var rows []Resource
 	if e := db.Select("id,key,kind,product,native,since").Where("scope=? and missing>=? and since is not null", s.ID, setting("MISSING_RUNS", 3, 2)-1).Find(&rows).Error; e != nil {
 		return nil, e
 	}
 	held := map[string]bool{}
 	for _, r := range rows {
-		if items[r.Key] != nil || time.Since(*r.Since) < time.Duration(setting("MISSING_MINUTES", 60, 0))*time.Minute {
+		if report.Held(r.Product, r.Kind) || items[r.Key] != nil || time.Since(*r.Since) < time.Duration(setting("MISSING_MINUTES", 60, 0))*time.Minute {
 			continue
 		}
 		probe := probes[r.Product+"/"+r.Kind]
@@ -83,4 +83,25 @@ func verifyMissing(db *gorm.DB, s Scope, fetch collector.Fetch, items map[string
 		}
 	}
 	return held, nil
+}
+
+// Older accounts may predate global inventory. Prefer the existing binding,
+// otherwise consistently assign the first registered scope, even on concurrent starts.
+func accountHome(db *gorm.DB, s Scope) (bool, error) {
+	var binding DNSHome
+	q := "provider=? AND account=?"
+	if err := db.Where(q, s.Provider, s.Account).Find(&binding).Error; err != nil {
+		return false, err
+	}
+	if binding.Scope == 0 {
+		var first Scope
+		if err := db.Where(q, s.Provider, s.Account).First(&first).Error; err != nil {
+			return false, err
+		}
+		if err := home(db, first.ID); err != nil {
+			return false, err
+		}
+		binding.Scope = first.ID
+	}
+	return binding.Scope == s.ID, nil
 }

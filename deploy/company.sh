@@ -82,14 +82,9 @@ case "$1" in
     [[ $2 =~ ^[1-9][0-9]*$ ]]
     export SCOPE_ID=$2 WORKER_SCOPE=$3
     case "$WORKER_SCOPE" in
-      baidu/*/*) allowed='^(rds|redis|dns|vpn|object|cdn|cert|firewall|waf|interconnect|dedicated|kafka)$' ;;
-      volcengine/*/*) allowed='^(rds|redis|postgres|dns|vpn|object|cdn|cert|firewall|waf|interconnect|dedicated|kafka)$' ;;
+      baidu/*/*|volcengine/*/*) ;;
       *) echo '范围格式应为厂商/账号/地域'; exit 2 ;;
     esac
-    IFS=, read -ra products <<< "${WORKER_PRODUCTS:-}"
-    for product in "${products[@]}"; do
-      [[ $product =~ $allowed ]] || { echo "请检查 WORKER_PRODUCTS 及厂商"; exit 2; }
-    done
     if [[ -z ${WORKER_ACCESS:-} ]]; then read -rsp "只读 AK " WORKER_ACCESS; echo; fi
     if [[ -z ${WORKER_SECRET:-} ]]; then read -rsp "只读 SK " WORKER_SECRET; echo; fi
     export WORKER_ACCESS WORKER_SECRET

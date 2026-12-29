@@ -5,6 +5,7 @@ import (
 	"strings"
 )
 
+const AllProducts = DemoProducts + ",postgres"
 const DemoProducts = "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka"
 
 var extraInventory = map[string]string{
@@ -24,10 +25,7 @@ func Supported(provider, p string) bool {
 func Global(provider, p string) bool {
 	return slices.Contains([]string{"dns", "object", "cdn", "cert"}, p) || provider == "baidu" && p == "firewall" || provider == "volcengine" && p == "interconnect"
 }
-func HasGlobal(provider string, products []string) bool {
-	return slices.ContainsFunc(products, func(p string) bool { return Global(provider, p) })
-}
-func OptionalProducts() []string {
+func ManagedProducts() []string {
 	names := []string{"BCE VPN", "Volcengine VPN", "RDS", "SCS", "Baidu DNS", "RDS MySQL", "RDS PostgreSQL", "Redis", "Volcengine DNS"}
 	for p := range extraInventory {
 		names = append(names, p)
@@ -76,7 +74,6 @@ func (r *reader) extended(on map[string]bool) {
 	if on["kafka"] {
 		r.kafka()
 	}
-	r.resolveExtended()
 }
 
 // Read allowlisted metadata only. Never persist PEM bodies, private keys,

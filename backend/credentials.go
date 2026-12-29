@@ -14,7 +14,7 @@ import (
 	"log"
 	"os"
 	"regexp"
-	"slices"
+
 	"strings"
 	"time"
 )
@@ -24,7 +24,7 @@ type CloudCredential struct {
 	Provider  string `gorm:"primaryKey"`
 	Account   string `gorm:"primaryKey"`
 	Revision  string
-	Products  string
+	Products  string `json:"-"` // Legacy authenticated data, required to decrypt existing credentials.
 	Sealed    []byte `json:"-"`
 	UpdatedAt time.Time
 }
@@ -33,7 +33,6 @@ type credentialInput struct {
 	Scope
 	cloudKeys
 	Revision string
-	Products []string
 }
 
 func keyCipher() (cipher.AEAD, error) {
@@ -69,7 +68,7 @@ func credentialsList(c *gin.Context) {
 	var records []CloudCredential
 	var homes []DNSHome
 	must(db.Order("provider,account,region").Find(&scopes).Error)
-	must(db.Select("provider", "account", "revision", "products", "updated_at").Find(&records).Error)
+	must(db.Select("provider", "account", "revision", "updated_at").Find(&records).Error)
 	must(db.Find(&homes).Error)
 	_, e := keyCipher()
 	c.JSON(200, M{"scopes": scopes, "records": records, "homes": homes, "enabled": e == nil, "demo": os.Getenv("CMDB_DEMO") == "1"})
@@ -79,13 +78,8 @@ var accessPattern = regexp.MustCompile("^[A-Za-z0-9_-]{6,128}$")
 var secretPattern = regexp.MustCompile("^[!-~]{8,512}$")
 
 func (in credentialInput) valid(action string) bool {
-	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 || len(in.Products) > 13 {
+	if !accountFormat.MatchString(in.Account) || !regionFormat.MatchString(in.Region) || (in.Provider != "baidu" && in.Provider != "volcengine") || len(in.Name) > 320 {
 		return false
-	}
-	for _, v := range in.Products {
-		if !collector.Supported(in.Provider, v) {
-			return false
-		}
 	}
 	if action == "remove" || action == "test" && in.Access == "" && in.Secret == "" {
 		return in.Revision != ""
@@ -196,21 +190,13 @@ func (in credentialInput) change(tx *gorm.DB, a cipher.AEAD, remove bool) error 
 			return conflict
 		}
 	}
-	if collector.HasGlobal(in.Provider, in.Products) {
-		var dns DNSHome
-		if err := tx.Where(where, s.Provider, s.Account).Find(&dns).Error; err != nil {
-			return err
-		}
-		if dns.Scope == 0 {
-			if err := home(tx, s.ID); err != nil {
-				return err
-			}
-		}
+	if _, err := accountHome(tx, s); err != nil {
+		return err
 	}
 	if err := bindAccount(tx, s, in.Access, prior.Revision != ""); err != nil {
 		return err
 	}
-	v := CloudCredential{Provider: s.Provider, Account: s.Account, Revision: uuid.NewString(), Products: strings.Join(in.Products, ",")}
+	v := CloudCredential{Provider: s.Provider, Account: s.Account, Revision: uuid.NewString()}
 	b, _ := json.Marshal(in.cloudKeys)
 	v.Sealed = a.Seal(nil, nil, b, v.context())
 	return tx.Save(&v).Error
@@ -258,19 +244,8 @@ func managedPass(a cipher.AEAD, fetch func(collector.Worker) collector.Fetch) {
 			db.Model(&run).Updates(M{"status": "failed", "error": "凭据不可用，请检查主密钥和账号绑定", "finished": time.Now().UTC()})
 			continue
 		}
-		products := strings.Split(v.Products, ",")
-		if collector.HasGlobal(s.Provider, products) {
-			var dns DNSHome
-			if db.Where("provider=? AND account=?", s.Provider, s.Account).Take(&dns).Error != nil {
-				db.Model(&run).Updates(M{"status": "failed", "error": "账号级产品归属不可用", "finished": time.Now().UTC()})
-				continue
-			}
-			if dns.Scope != s.ID {
-				products = slices.DeleteFunc(products, func(p string) bool { return collector.Global(s.Provider, p) })
-			}
-		}
 		w := collector.Worker{Provider: s.Provider, Region: s.Region, Access: k.Access, Secret: k.Secret}
-		if _, err = executeProducts(db, s, fetch(w), run, strings.Join(products, ",")); err != nil {
+		if _, err = execute(db, s, fetch(w), run); err != nil {
 			log.Printf("managed collection failed scope=%d", s.ID)
 		}
 	}

@@ -357,20 +357,28 @@ func TestPlatform(t *testing.T) {
 	if n != 167 {
 		t.Fatal(n)
 	}
-	// Turning an optional API off cannot archive its inventory.
+	// Even repeated detail failures must not archive prior inventory.
 	var saved Resource
 	must(db.Where("scope=1 AND kind='data.database'").Take(&saved).Error)
 	live := s
 	live.Demo = false
-	t.Setenv("WORKER_PRODUCTS", "")
+	replay := collector.Replay("baidu")
 	for i := 0; i < 2; i++ {
-		_, err = syncScope(db, live, collector.Replay("baidu"), "test")
+		partial, err := syncScope(db, live, func(op string, args M) (M, error) {
+			if op == "brdsdetail" {
+				return nil, fmt.Errorf("private error")
+			}
+			return replay(op, args)
+		}, "test")
+		if partial.displayStatus() != "partial" || partial.Results["rds"].Status != "failed" || partial.Results["object"].Status != "ok" {
+			t.Fatal(partial.Results)
+		}
 		must(err)
 	}
 	var paused Resource
 	must(db.Where("id=?", saved.ID).Take(&paused).Error)
 	if !paused.Paused || paused.Missing != 0 || len(paused.Paths) != 0 {
-		t.Fatal("disabled product lost or stale graph")
+		t.Fatal("failed product lost or stale graph")
 	}
 	_, err = syncScope(db, s, collector.Replay("baidu"), "test")
 	must(err)
@@ -394,7 +402,7 @@ func TestPlatform(t *testing.T) {
 	}
 	call("POST", "scopes/1/sync", admin, nil, 202)
 	call("POST", "scopes/1/sync", admin, nil, 409)
-	manual, e := claim(db, s, now)
+	manual, e := claim(db, s, now.Add(6*time.Minute))
 	must(e)
 	if manual.Trigger != "manual" || manual.Status != "running" {
 		t.Fatal(manual)
@@ -412,8 +420,29 @@ func TestPlatform(t *testing.T) {
 	if duplicate.ID != 0 {
 		t.Fatal("duplicate")
 	}
-	_, e = execute(db, s, collector.Replay(s.Provider), scheduled)
+	sample := collector.Replay(s.Provider)
+	_, e = execute(db, s, func(op string, args M) (M, error) {
+		if op == "bcdninfo" {
+			return nil, fmt.Errorf("private")
+		}
+		return sample(op, args)
+	}, scheduled)
 	must(e)
+	day := due.In(chinaTime).Format("2006-01-02")
+	for _, path := range []string{"runs?day=" + day, "runs?batch=" + txt(scheduled.ID)} {
+		list := call("GET", path, admin, nil, 200)["items"].([]any)
+		if len(list) != 1 {
+			t.Fatal(path, len(list))
+		}
+		row := list[0].(M)
+		if row["status"] != "partial" || row["results"].(M)["cdn"].(M)["status"] != "failed" {
+			t.Fatal(path, row["status"])
+		}
+	}
+	call("GET", "runs?day=invalid", admin, nil, 400)
+	if midnight := after(time.Date(2026, 12, 31, 15, 59, 59, 0, time.UTC), 1440); midnight.In(chinaTime).Format("2006-01-02 15:04") != "2027-01-01 00:00" {
+		t.Fatal(midnight)
+	}
 	call("PUT", schedule, admin, M{"minutes": 0, "revision": 1}, 200)
 	stopped, e := claim(db, s, due.Add(time.Hour))
 	must(e)
@@ -656,7 +685,7 @@ func TestPlatform(t *testing.T) {
 		})
 		var run Run
 		must(db.Where("scope=?", scope.ID).First(&run).Error)
-		if !invoked || run.Status != "complete" || run.Counts["bbuckets"] == nil || run.Counts["bcfw"] == nil || run.Counts["bcdninfo"] == nil {
+		if !invoked || run.Status != "complete" || run.Counts["bwaf"] == nil || run.Counts["bredis"] == nil || run.Counts["bbuckets"] == nil || run.Counts["bcfw"] == nil || run.Counts["bcdninfo"] == nil {
 			t.Fatal("managed run", run.Status, run.Error)
 		}
 		second := Scope{Provider: "baidu", Account: scope.Account, Region: "gz", Name: "test region"}

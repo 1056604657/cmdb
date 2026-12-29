@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/1056604657/cmdb/backend/collector"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
@@ -65,14 +66,15 @@ func TestHistory(t *testing.T) {
 		return n
 	}
 	b.Demo = false
-	for _, products := range []string{"rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka", "empty", "empty", "empty", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka"} {
+	for _, products := range []string{"ok", "failed", "ok", "empty", "empty", "empty", "ok"} {
 		f := collector.Replay(b.Provider)
-		t.Setenv("WORKER_PRODUCTS", products)
-		if products == "empty" {
-			t.Setenv("WORKER_PRODUCTS", "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka")
+		if products != "ok" {
 			orig := f
 			f = func(k string, p M) (M, error) {
 				if k == "brds" {
+					if products == "failed" {
+						return nil, fmt.Errorf("failed")
+					}
 					return M{"instances": []any{}, "isTruncated": false}, nil
 				}
 				return orig(k, p)
@@ -117,7 +119,7 @@ func TestHistory(t *testing.T) {
 				return nil, collector.ErrResourceAbsent
 			}
 			return M{}, nil
-		}, nil, probes)
+		}, nil, probes, nil)
 		must(err)
 		if held[r.ID] == absent {
 			t.Fatal("bad deletion confirmation")

@@ -231,4 +231,32 @@ with sync_playwright() as p:
             assert disk in isolated.nth(i).locator('..').inner_text()
         assert not errors, errors
         print('Evidence, regions, reconciliation and isolated resources PASS')
+        page.locator('aside').get_by_text('采集管理', exact=True).click()
+        page.get_by_text('定时采集日报',exact=True).wait_for()
+        page.locator('.sync .primary').first.click()
+        dialog = page.locator('.sync dialog[open]')
+        dialog.get_by_text('对象存储',exact=False).first.wait_for(timeout=18000)
+        assert '已完成' in dialog.inner_text()
+        dialog.get_by_text('关闭',exact=True).click()
+        # Synthetic responses exercise partial failure rendering in a local demo.
+        sample = dict(scope=1, batch=999999, status='partial', trigger='scheduled',
+                      started='2026-01-01T16:00:00Z', results=dict(
+                          cdn=dict(status='failed',label='CDN 加速',reason='接口限流',api='ListDomains'),
+                          rds=dict(status='ok',label='RDS 数据库',count=0)))
+        page.route('**/scopes/*/sync', lambda route: route.fulfill(status=202,json={'batch':999999}))
+        page.route('**/runs?batch=999999',lambda route: route.fulfill(json={'items':[dict(sample,trigger='manual')]}))
+        page.locator('.sync .primary').first.click()
+        dialog.get_by_text('采集结果 #999999 · 部分成功').wait_for()
+        assert 'ListDomains' in dialog.inner_text() and '接口限流' in dialog.inner_text()
+        dialog.get_by_text('关闭',exact=True).click()
+        page.route('**/runs?day=*',lambda route: route.fulfill(json={'items':[sample]}))
+        page.get_by_text('昨天',exact=True).click()
+        page.locator('.daily').get_by_text('查看结果',exact=True).first.click()
+        assert '部分成功' in dialog.inner_text()
+        assert '接口限流' in dialog.inner_text() and '0 条' in dialog.inner_text()
+        page.set_viewport_size({'width':390,'height':844})
+        assert dialog.evaluate('e => e.scrollWidth <= e.clientWidth')
+        dialog.get_by_text('关闭',exact=True).click()
+        assert not errors,errors
+        print('Manual collection and daily report PASS')
     b.close()

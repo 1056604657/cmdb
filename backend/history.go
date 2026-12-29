@@ -143,10 +143,12 @@ func baseline(tx *gorm.DB) error {
 func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, pages []PathPage, prev map[string]Edition, events []Change, base bool) error {
 	rel := Release{Batch: run.ID, Scope: run.Scope, Baseline: base, Products: map[string]map[string]int{}}
 	if !base {
-		for _, name := range collector.OptionalProducts() {
+		for _, name := range collector.ManagedProducts() {
 			op := collector.InventoryOp(name)
 			if (op[0] == 'b' && run.Counts["blist"] != nil) || (op[0] == 'v' && run.Counts["blist"] == nil) {
-				if run.Counts[op] == nil {
+				if result := run.Results[collector.Group(name, "")]; result.Status == "failed" || result.Status == "home" {
+					rel.Products[name] = map[string]int{result.Status: 1}
+				} else if run.Counts[op] == nil {
 					rel.Products[name] = map[string]int{"disabled": 1}
 				} else {
 					rel.Products[name] = map[string]int{"observed": 0}
