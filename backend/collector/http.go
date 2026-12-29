@@ -23,6 +23,7 @@ type Worker struct{ Provider, Region, Access, Secret, Token string }
 
 var region = regexp.MustCompile("^[a-z0-9-]{1,40}$")
 var arg = regexp.MustCompile(`\{(\w+)\}`)
+var functionName = regexp.MustCompile("^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,255}$")
 var safe = regexp.MustCompile("^[a-zA-Z0-9_-]+$")
 
 func (w Worker) request(source string, p M) (*http.Request, error) {
@@ -33,7 +34,7 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	}
 	q := url.Values{}
 	if op.Provider == "baidu" {
-		prefix := map[string]string{"AS": "as", "MongoDB": "mongodb", "BOS": "bos", "Kafka": "kafka", "ET": "bcc", "CERT": "certificate", "WAF": "waf", "CFW": "cfw", "CDN": "cdn", "VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
+		prefix := map[string]string{"CFS": "cfs", "CFC": "cfc", "BLS": "bls-log", "AS": "as", "MongoDB": "mongodb", "BOS": "bos", "Kafka": "kafka", "ET": "bcc", "CERT": "certificate", "WAF": "waf", "CFW": "cfw", "CDN": "cdn", "VPN": "bcc", "RDS": "rds", "SCS": "redis", "DNS": "dns", "BCC": "bcc", "VPC": "bcc", "EIP": "eip", "BLB": "blb", "CCE": "cce"}[op.Service]
 		if prefix == "" {
 			return nil, bad
 		}
@@ -57,6 +58,10 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 			v := str(p[m[1]])
 			if m[1] == "domain" {
 				if !validZone(strings.TrimPrefix(v, "*.")) {
+					return nil, bad
+				}
+			} else if m[1] == "functionName" {
+				if !functionName.MatchString(v) {
 					return nil, bad
 				}
 			} else if m[1] == "zoneName" {
@@ -101,8 +106,21 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 		}
 		return req, nil
 	}
+	if op.Service == "TLS" {
+		for k, v := range p {
+			q.Set(k, str(v))
+		}
+		req, err := http.NewRequest("GET", "https://tls-"+w.Region+".volces.com/"+op.Operation+"?"+q.Encode(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-tls-apiversion", op.Version)
+		cred := base.Credentials{Service: "TLS", Region: w.Region, AccessKeyID: w.Access, SecretAccessKey: w.Secret, SessionToken: w.Token}
+		return cred.Sign(req), nil
+	}
 	host := strings.ReplaceAll(op.Service, "_", "-") + "." + w.Region + ".volcengineapi.com"
-	if op.Service == "storage_ebs" || op.Service == "vpn" || extraProduct(op.Product) {
+	if op.Service == "storage_ebs" || op.Service == "vpn" || extraProduct(op.Product) || op.Service == "mongodb" || op.Service == "rabbitmq" {
 		host = "open.volcengineapi.com"
 	}
 	if op.Service == "dns" {

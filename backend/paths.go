@@ -56,6 +56,16 @@ func note(r *Resource) string {
 		return strings.Join(a, " · ")
 	}
 	switch r.Kind {
+	case "storage.mount":
+		return join("domain", "private_ip", "state")
+	case "storage.fs":
+		return join("protocol", "state")
+	case "compute.function":
+		return join("runtime", "handler")
+	case "config.backup":
+		return join("backup_days", "backup_time")
+	case "mq.rabbit":
+		return join("engine_version", "state")
 	case "compute.scaling":
 		return join("state", "scale_mode")
 	case "compute.scaling_member":
@@ -322,9 +332,26 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			} else {
 				walk("网络归属", start, hop{"所属网络", "net.vpc", "属于"})
 			}
+		case "storage.mount":
+			for _, fs := range next("所属文件系统") {
+				walk("文件挂载", []Step{step(fs, ""), step(r, "提供挂载点")}, hop{"所属子网", "net.subnet", "接入子网"}, hop{"所属网络", "net.vpc", "位于"})
+			}
+		case "log.topic":
+			walk("日志归属", start, hop{"所属日志项目", "log.project", "所属日志项目"})
+		case "config.backup", "config.parameters":
+			for _, owner := range next("配置所属实例") {
+				emit("实例配置", []Step{step(owner, ""), step(r, "配置")})
+			}
+		case "compute.function":
+			walk("函数依赖", start, hop{"挂载文件系统", "storage.fs", "挂载文件系统"})
+			walk("函数依赖", start, hop{"配置日志集", "log.topic", "写入日志集"}, hop{"所属日志项目", "log.project", "所属日志项目"})
+			walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
 		case "compute.scaling":
 			walk("伸缩成员", start, hop{"-所属伸缩组", "compute.scaling_member", "管理成员"}, hop{"伸缩主机", "compute.instance", "对应主机"})
 			walk("伸缩接入", start, hop{"关联负载均衡", "lb.instance", "关联负载均衡"})
+			fallthrough
+		case "mq.rabbit":
+			walk("公网绑定", start, hop{"绑定公网 IP", "net.eip", "绑定公网 IP"})
 			fallthrough
 		case "data.mongodb", "data.database", "data.cache", "mq.kafka":
 			for _, sub := range next("所属子网") {

@@ -64,6 +64,35 @@ const topics = [
     prefer: "实例与节点",
     hint: "按实例查看节点角色、可用区和所在网络。",
   },
+
+  {
+    label: "文件存储接到哪里",
+    icon: "disk",
+    kind: "storage.fs",
+    prefer: "文件挂载",
+    hint: "从文件系统沿挂载点查看接入的子网和私有网络。",
+  },
+  {
+    label: "函数使用哪些资源",
+    icon: "disk",
+    kind: "compute.function",
+    prefer: "函数依赖",
+    hint: "查看函数挂载的文件系统和收集运行日志的日志项目。",
+  },
+  {
+    label: "日志存在哪里",
+    icon: "disk",
+    kind: "log.project",
+    prefer: "日志归属",
+    hint: "查看项目包含的日志集或主题，点击节点查看保留时间。",
+  },
+  {
+    label: "消息队列如何配置",
+    icon: "disk",
+    kind: "mq.rabbit",
+    prefer: "实例配置",
+    hint: "查看 RabbitMQ 实例和参数，点击实例查看端点和存储。",
+  },
 ];
 const live = computed(() => props.nodes.filter((n) => !n.paused && !n.missing));
 const index = computed(() => new Map(live.value.map((n) => [n.id, n])));

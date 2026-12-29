@@ -1796,5 +1796,228 @@
         ]
       }
     }
+  },
+  "vnas": {
+    "Result": {
+      "TotalCount": 1,
+      "PageNumber": 1,
+      "FileSystems": [
+        {
+          "FileSystemName": "cn-nas-shared",
+          "FileSystemId": "fs-nas",
+          "Status": "Active",
+          "ZoneId": "cn-beijing-a",
+          "ProjectName": "orders",
+          "ProtocolType": "NFS",
+          "Capacity": {
+            "Total": 2048,
+            "Used": 128
+          }
+        }
+      ]
+    }
+  },
+  "vnasmount": {
+    "Result": {
+      "TotalCount": 1,
+      "MountPoints": [
+        {
+          "MountPointId": "mt-nas",
+          "MountPointName": "cn-mount-nas",
+          "VpcId": "vpc-core",
+          "SubnetId": "subnet-app",
+          "Ip": "10.20.1.80",
+          "Domain": "cn-nas-shared.example.net",
+          "Status": "Active"
+        }
+      ]
+    }
+  },
+  "vefs": {
+    "Result": {
+      "TotalCount": 1,
+      "PageNumber": 1,
+      "FileSystems": [
+        {
+          "FileSystemName": "cn-efs-shared",
+          "FileSystemId": "fs-efs",
+          "Status": "Active",
+          "ZoneId": "cn-beijing-a",
+          "ProjectName": "orders",
+          "Storage": {
+            "CapacityLimit": 1024,
+            "CapacityUsed": 64
+          },
+          "InstanceType": "standard"
+        }
+      ]
+    }
+  },
+  "vefsmount": {
+    "Result": {
+      "TotalCount": 1,
+      "MountPoints": [
+        {
+          "MountPointId": "mt-efs",
+          "MountPointName": "cn-mount-efs",
+          "VpcId": "vpc-core",
+          "SubnetId": "subnet-app",
+          "Ip": "10.20.1.81",
+          "Domain": "cn-efs-shared.example.net",
+          "Status": "Active"
+        }
+      ]
+    }
+  },
+  "vtls": {
+    "Total": 1,
+    "Projects": [
+      {
+        "ProjectId": "p-cn",
+        "ProjectName": "cn-observability",
+        "TopicCount": 1
+      }
+    ]
+  },
+  "vtopic": {
+    "Total": 1,
+    "Topics": [
+      {
+        "ProjectId": "p-cn",
+        "TopicId": "t-cn",
+        "TopicName": "cn-order-events",
+        "Ttl": 60,
+        "ShardCount": 2
+      }
+    ]
+  },
+  "vrabbit": {
+    "Result": {
+      "Total": 1,
+      "InstancesInfo": [
+        {
+          "InstanceId": "mq-cn",
+          "InstanceName": "cn-orders-rabbit",
+          "InstanceStatus": "Running",
+          "Version": "3.13",
+          "VpcId": "vpc-core",
+          "SubnetId": "subnet-app",
+          "StorageSpace": 100,
+          "ComputeSpec": "demo",
+          "IsEncrypted": true
+        }
+      ]
+    }
+  },
+  "vrabbitinfo": {
+    "Result": {
+      "BasicInstanceInfo": {
+        "InstanceId": "mq-cn",
+        "InstanceName": "cn-orders-rabbit",
+        "InstanceStatus": "Running",
+        "Version": "3.13",
+        "VpcId": "vpc-core",
+        "SubnetId": "subnet-app",
+        "StorageSpace": 100,
+        "ComputeSpec": "demo",
+        "IsEncrypted": true
+      },
+      "Endpoints": [
+        {
+          "EndpointType": "AMQP",
+          "NetworkType": "Private",
+          "InternalEndpoint": "rabbit.example.net:5672"
+        }
+      ]
+    }
+  },
+  "vrdsbackup": {
+    "Result": {
+      "DataBackupRetentionDay": 14,
+      "DataFullBackupPeriods": [
+        "Monday"
+      ],
+      "DataFullBackupTime": "02:00"
+    }
+  },
+  "vrdsparams": {
+    "Result": {
+      "Parameters": [
+        {
+          "ParameterName": "max_connections",
+          "ParameterValue": "500"
+        }
+      ],
+      "ParameterCount": 1
+    }
+  },
+  "vpgbackup": {
+    "Result": {
+      "BackupRetentionPeriod": 14,
+      "FullBackupTime": "02:00",
+      "FullBackupPeriod": "1,3"
+    }
+  },
+  "vpgparams": {
+    "Result": {
+      "Parameters": [
+        {
+          "Name": "max_connections",
+          "Value": "600"
+        }
+      ],
+      "ParameterCount": 1
+    }
+  },
+  "vredisbackup": {
+    "Result": {
+      "Active": true,
+      "BackupHour": 2,
+      "Period": [
+        1,
+        3
+      ],
+      "TTL": 7
+    }
+  },
+  "vredisparams": {
+    "Result": {
+      "Params": [
+        {
+          "ParamName": "maxmemory-policy",
+          "CurrentValue": "noeviction"
+        }
+      ],
+      "TotalParamsNum": 1
+    }
+  },
+  "vmongobackup": {
+    "Result": {
+      "AutoBackup": true,
+      "DataBackupRetentionDay": 7,
+      "DataFullBackupTime": "01:00"
+    }
+  },
+  "vmongoparams": {
+    "Result": {
+      "InstanceParameters": [
+        {
+          "ParameterNames": "slowms",
+          "ParameterValue": "100"
+        }
+      ],
+      "Total": 1
+    }
+  },
+  "vrabbitparams": {
+    "Result": {
+      "Total": 1,
+      "Configs": [
+        {
+          "Name": "heartbeat",
+          "Value": "60"
+        }
+      ]
+    }
   }
 }

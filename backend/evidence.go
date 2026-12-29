@@ -15,6 +15,7 @@ type observedEdge struct {
 func (observedEdge) TableName() string { return "edges" }
 
 var references = map[string][]string{
+	"挂载文件系统": {"fs_ref"}, "所属日志项目": {"log_project_ref"},
 	"伸缩主机": {"instance_ref"}, "关联负载均衡": {"lb_refs"},
 	"边界实例": {"native_id"}, "绑定防火墙": {"firewall_ref"},
 	"所属专线": {"circuit_ref"}, "接入专线网关": {"gateway_ref", "native_id"}, "所属云企业网": {"cen_ref"}, "接入私有网络": {"native_id"},
@@ -53,6 +54,12 @@ func evidenceFor(a, b Resource, rel string) Evidence {
 			return Evidence{Basis: basis}
 		}
 		return Evidence{basis, txt(s["api"]), txt(s["path"])}
+	}
+	if rel == "所属日志项目" && a.Product == "BLS" {
+		return source(a, "log_project", "项目名称匹配")
+	}
+	if rel == "配置日志集" {
+		return source(a, "log_store", "日志集名称匹配")
 	}
 	for _, k := range references[rel] {
 		if !matches(a, k, b.Native) {

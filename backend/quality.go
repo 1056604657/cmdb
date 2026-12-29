@@ -11,6 +11,10 @@ import (
 // database, load balancer or cluster has its own lifecycle.
 func ownedBy(kind, rel string) bool {
 	switch kind {
+	case "storage.mount":
+		return rel == "所属文件系统"
+	case "config.backup", "config.parameters":
+		return rel == "配置所属实例"
 	case "policy.firewall_rule":
 		return rel == "所属防火墙"
 	case "net.cen_attachment":

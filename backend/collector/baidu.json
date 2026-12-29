@@ -1658,5 +1658,117 @@
         "ip": "10.20.1.90"
       }
     ]
+  },
+  "bcfs": {
+    "isTruncated": false,
+    "fileSystemList": [
+      {
+        "fsId": "fs-bj",
+        "fsName": "bj-shared-files",
+        "vpcId": "vpc-core",
+        "protocol": "NFS",
+        "status": "available",
+        "type": "standard",
+        "fsUsage": "1024"
+      }
+    ]
+  },
+  "bcfsmount": {
+    "isTruncated": false,
+    "mountTargetList": [
+      {
+        "mountId": "mt-bj",
+        "ovip": "10.20.1.76",
+        "subnetId": "subnet-app",
+        "domain": "files.example.net",
+        "accessGroupName": "team"
+      }
+    ]
+  },
+  "bbls": {
+    "code": "Success",
+    "result": {
+      "pageNo": 1,
+      "totalCount": 1,
+      "projects": [
+        {
+          "uuid": "p-bj",
+          "name": "bj-observability"
+        }
+      ]
+    }
+  },
+  "bstore": {
+    "pageNo": 1,
+    "totalCount": 1,
+    "result": [
+      {
+        "project": "bj-observability",
+        "logStoreName": "bj-function-logs",
+        "retention": 30,
+        "shardCount": 2,
+        "enableHotRetention": true,
+        "hotRetention": 7
+      }
+    ]
+  },
+  "bcfc": {
+    "Functions": [
+      {
+        "FunctionName": "bj-thumbnail",
+        "FunctionBrn": "brn:demo:cfc:bj:thumbnail"
+      }
+    ],
+    "NextMarker": ""
+  },
+  "bcfcinfo": {
+    "FunctionName": "bj-thumbnail",
+    "FunctionBrn": "brn:demo:cfc:bj:thumbnail",
+    "Runtime": "python3",
+    "Timeout": 30,
+    "MemorySize": 256,
+    "Version": "$LATEST",
+    "Handler": "main.handler",
+    "VpcConfig": {
+      "VpcId": "vpc-core",
+      "SubnetIds": [
+        "subnet-app"
+      ],
+      "SecurityGroupIds": [
+        "sg-web"
+      ]
+    },
+    "BlsLogSet": "bj-function-logs",
+    "CFSConfig": {
+      "FsId": "fs-bj"
+    }
+  },
+  "brdsparams": {
+    "parameters": [
+      {
+        "name": "max_connections",
+        "value": "500",
+        "defaultValue": "100"
+      }
+    ]
+  },
+  "bredisparams": {
+    "parameters": [
+      {
+        "name": "maxmemory-policy",
+        "value": "allkeys-lru"
+      }
+    ]
+  },
+  "bredisbackup": {
+    "backupTime": "03:00",
+    "backupDays": "1,3",
+    "expireDay": 7
+  },
+  "bmongobackup": {
+    "autoBackupEnable": "true",
+    "preferredBackupPeriod": "1,3",
+    "preferredBackupTime": "04:00",
+    "backupRetentionPeriod": 7
   }
 }

@@ -217,6 +217,23 @@ with sync_playwright() as p:
             graph()
             assert 'member-1' in page.locator('.map').inner_text()
         print('Scaling and MongoDB detail and topology PASS')
+        openname('bj-thumbnail')
+        for name in ('bj-shared-files','bj-function-logs','bj-observability'):
+            assert name in block('函数依赖').inner_text()
+        graph()
+        assert '函数依赖' in page.locator('.map').inner_text()
+        for name in ('bj-shared-files','cn-nas-shared','cn-efs-shared'):
+            openname(name)
+            assert ('app-zone-a' if name.startswith('bj') else 'compute-zone') in block('文件挂载').inner_text()
+        for name,topic in [('bj-observability','bj-function-logs'),('cn-observability','cn-order-events')]:
+            openname(name)
+            assert topic in block('日志归属').inner_text()
+        for name,key in [('cn-orders-rabbit','heartbeat'),('cn-orders-mysql','max_connections'),('bj-orders-redis','maxmemory-policy')]:
+            openname(name)
+            assert key in block('实例参数').inner_text()
+            if key!='heartbeat':
+                assert '0' in block('备份计划').inner_text()
+        print('File mounts, functions, logs, RabbitMQ, parameters and backup PASS')
         openname('cn-office-link')
         assert 'corp-gateway' in page.locator('.overview').inner_text()
         graph()
@@ -244,7 +261,9 @@ with sync_playwright() as p:
             page.set_viewport_size(dict(width=390,height=844))
             assert guide.evaluate('g => g.scrollWidth <= g.clientWidth + 1')
             page.set_viewport_size(dict(width=1440,height=950))
-            for j, label in [(3,'边界防护'),(4,'容器归属'), (5,'伸缩成员'), (6,'实例与节点')]:
+            for j, label in [(3,'边界防护'),(4,'容器归属'), (5,'伸缩成员'), (6,'实例与节点'), (7,'文件挂载'), (8,'函数依赖'), (9,'日志归属'), (10,'实例配置')]:
+                if j in (8,10) and guide.locator('.questions button').nth(j).is_disabled():
+                    continue
                 guide.locator('.questions button').nth(j).click()
                 guide.locator('.tabs [aria-pressed=true]').filter(has_text=label).wait_for()
             assert not guide.locator('[role=alert]').count()

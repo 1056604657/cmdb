@@ -303,7 +303,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", "scopes/1/atlas", token, nil, 200)["coverage"] != nil {
 		t.Fatal("coverage leak")
 	}
-	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 70 {
+	if len(call("GET", "scopes/1/atlas", admin, nil, 200)["coverage"].(M)["operations"].([]any)) != 80 {
 		t.Fatal("coverage missing")
 	}
 	assignment := own + "/assignment"
@@ -367,7 +367,7 @@ func TestPlatform(t *testing.T) {
 	if call("GET", assignment, admin, nil, 200)["team"] != "qa" {
 		t.Fatal("lost ownership")
 	}
-	if n != 175 {
+	if n != 200 {
 		t.Fatal(n)
 	}
 	// Even repeated detail failures must not archive prior inventory.
@@ -392,7 +392,7 @@ func TestPlatform(t *testing.T) {
 		atlas := call("GET", "scopes/1/atlas", admin, nil, 200)
 		coverage := atlas["coverage"].(M)
 		failures := coverage["published_failures"].([]any)
-		if coverage["status"] != status || failed && (len(failures) != 1 || failures[0] != "RDS 数据库") || !failed && len(failures) != 0 {
+		if coverage["status"] != status || failed && (len(failures) != 2 || failures[0] != "RDS 数据库" || failures[1] != "百度 RDS 参数") || !failed && len(failures) != 0 {
 			t.Fatal(coverage["status"], failures)
 		}
 		for _, raw := range atlas["nodes"].([]any) {

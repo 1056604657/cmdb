@@ -33,7 +33,9 @@ const views: Record<string, string[]> = {
   入口与转发: ["公网绑定", "负载转发", "监听规则", "后端健康", "DNAT 候选"],
   路由与出口: ["路由配置", "路由候选", "SNAT 候选", "地址转换"],
   安全策略: ["安全策略", "子网策略"],
-  数据服务: ["实例与节点", "连接端点"],
+  文件与挂载: ["文件挂载"],
+  函数与日志: ["函数依赖", "日志归属"],
+  数据服务: ["实例与节点", "连接端点", "实例配置"],
   域名解析: ["域名记录", "解析候选"],
   存储依赖: ["存储依赖"],
   业务依赖: [],
@@ -91,6 +93,15 @@ const active = computed(() => {
     ["compute.instance", "net.eni", "net.vpc", "net.subnet"].includes(kind)
   )
     return "网络架构";
+  const productView: Record<string, string> = {
+    "compute.function": "函数与日志",
+    "log.project": "函数与日志",
+    "log.topic": "函数与日志",
+    "storage.mount": "文件与挂载",
+    "storage.fs": "文件与挂载",
+    "mq.rabbit": "数据服务",
+  };
+  if (available.value.includes(productView[kind])) return productView[kind];
   const preferred = kind.startsWith("data.")
     ? "数据服务"
     : kind.startsWith("dns.")

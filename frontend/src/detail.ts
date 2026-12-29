@@ -91,6 +91,20 @@ const keys: Record<string, string[]> = {
     "private_ip",
     "sku",
   ],
+  "storage.fs": ["state", "protocol", "fs_used", "fs_total"],
+  "storage.mount": ["state", "domain", "private_ip", "permission_group"],
+  "log.project": ["topic_count", "created_at", "updated_at"],
+  "log.topic": ["log_project", "retention_days", "shard_count", "log_type"],
+  "compute.function": ["runtime", "handler", "timeout_seconds", "memory_mb"],
+  "mq.rabbit": ["state", "engine_version", "sku", "storage_used"],
+  "config.parameters": ["parameter_count", "safe_parameters"],
+  "config.backup": [
+    "auto_backup",
+    "backup_days",
+    "backup_time",
+    "backup_hour",
+    "retention_days",
+  ],
   "mq.kafka": ["state", "engine_version", "node_count", "sku"],
 
   "data.database": [
@@ -434,6 +448,77 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       line("所属集群", ...related("k8s.cluster").map((x) => link(x)));
   }
   if (!read || a.missing || a.paused) return { metrics, focus, sections };
+
+  add(
+    "文件挂载",
+    ["文件系统", "挂载点", "子网", "私有网络"],
+    routes("文件挂载").map((p) => {
+      const m = get(p, "storage.mount");
+      return [
+        link(get(p, "storage.fs")),
+        link(m, pick(m, "domain", "private_ip")),
+        link(get(p, "net.subnet")),
+        link(get(p, "net.vpc")),
+      ];
+    }),
+  );
+  add(
+    "函数依赖",
+    ["云函数", "依赖类型", "关联资源", "日志项目"],
+    routes("函数依赖").map((p) => {
+      const fs = get(p, "storage.fs");
+      return [
+        link(get(p, "compute.function")),
+        cell(fs ? "文件挂载" : "日志写入"),
+        link(fs || get(p, "log.topic")),
+        link(get(p, "log.project")),
+      ];
+    }),
+  );
+  add(
+    "日志归属",
+    ["日志项目", "日志集或主题", "保留天数"],
+    routes("日志归属").map((p) => [
+      link(get(p, "log.project")),
+      link(get(p, "log.topic")),
+      cell(pick(get(p, "log.topic"), "retention_days")),
+    ]),
+  );
+  const configs = routes("实例配置");
+  const owner = (p: Route) =>
+    get(p, "data.database", "data.cache", "data.mongodb", "mq.rabbit");
+  add(
+    "备份计划",
+    ["所属实例", "备份策略", "备份日", "时间", "保留天数"],
+    configs
+      .filter((p) => byKind(p, "config.backup"))
+      .map((p) => {
+        const b = get(p, "config.backup");
+        return [
+          link(owner(p)),
+          link(b),
+          cell(pick(b, "backup_days")),
+          cell(pick(b, "backup_time", "backup_hour")),
+          cell(pick(b, "retention_days")),
+        ];
+      }),
+  );
+  add(
+    "实例参数",
+    ["所属实例", "配置", "参数总数", "可展示参数"],
+    configs
+      .filter((p) => byKind(p, "config.parameters"))
+      .map((p) => {
+        const c = get(p, "config.parameters");
+        return [
+          link(owner(p)),
+          link(c),
+          cell(pick(c, "parameter_count")),
+          cell(pick(c, "safe_parameters")),
+        ];
+      }),
+    "总数按接口返回统计，仅保存和展示白名单内的参数值。",
+  );
   if (a.kind.startsWith("compute.") || a.kind === "lb.instance") {
     add(
       "伸缩组与主机",

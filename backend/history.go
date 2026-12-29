@@ -148,7 +148,7 @@ func saveHistory(tx *gorm.DB, run Run, rows, archived []Resource, edges []Edge, 
 			if (op[0] == 'b' && run.Counts["blist"] != nil) || (op[0] == 'v' && run.Counts["blist"] == nil) {
 				if result := run.Results[collector.Group(name, "")]; result.Status == "failed" || result.Status == "home" {
 					rel.Products[name] = map[string]int{result.Status: 1}
-				} else if run.Counts[op] == nil {
+				} else if run.Counts[op] == nil && run.Results[op].Status != "ok" {
 					rel.Products[name] = map[string]int{"disabled": 1}
 				} else {
 					rel.Products[name] = map[string]int{"observed": 0}

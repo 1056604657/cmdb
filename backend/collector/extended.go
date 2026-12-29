@@ -5,10 +5,11 @@ import (
 	"strings"
 )
 
-const AllProducts = DemoProducts + ",postgres"
-const DemoProducts = "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka,scaling,mongo"
+const AllProducts = DemoProducts + ",postgres,functions,efs,rabbit"
+const DemoProducts = "rds,redis,dns,vpn,object,cdn,cert,waf,firewall,dedicated,interconnect,kafka,scaling,mongo,files,logs"
 
 var extraInventory = map[string]string{
+	"CFS": "bcfs", "NAS": "vnas", "EFS": "vefs", "BLS": "bbls", "TLS": "vtls", "CFC": "bcfc", "RabbitMQ": "vrabbit",
 	"Baidu AS": "bas", "Volcengine AS": "vas", "Baidu MongoDB": "bmongo", "Volcengine MongoDB": "vmongo",
 	"BOS": "bbuckets", "TOS": "vbuckets", "Baidu CDN": "bcdn", "Volcengine CDN": "vcdn",
 	"Baidu Cert": "bcert", "Volcengine Cert": "vcert", "Baidu WAF": "bwaf", "Volcengine WAF": "vwaf",
@@ -18,9 +19,18 @@ var extraInventory = map[string]string{
 }
 
 func extraProduct(p string) bool {
-	return slices.Contains([]string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo"}, p)
+	return slices.Contains([]string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo", "files", "logs", "efs", "rabbit"}, p)
 }
 func Supported(provider, p string) bool {
+	if p == "settings" {
+		return true
+	}
+	if p == "functions" {
+		return provider == "baidu"
+	}
+	if p == "efs" || p == "rabbit" {
+		return provider == "volcengine"
+	}
 	return extraProduct(p) || slices.Contains([]string{"rds", "redis", "dns", "vpn"}, p) || p == "postgres" && provider == "volcengine"
 }
 func Global(provider, p string) bool {
@@ -35,6 +45,25 @@ func ManagedProducts() []string {
 }
 func (r *reader) extended(on map[string]bool) {
 	b := r.provider == "baidu"
+	if on["files"] {
+		if b {
+			r.files("bcfs", "CFS")
+		} else {
+			r.files("vnas", "NAS")
+		}
+	}
+	if on["efs"] {
+		r.files("vefs", "EFS")
+	}
+	if on["functions"] {
+		r.functions()
+	}
+	if on["logs"] {
+		r.logs()
+	}
+	if on["rabbit"] {
+		r.rabbit()
+	}
 	if on["object"] {
 		if b {
 			for _, x := range r.rows("bbuckets") {
@@ -276,6 +305,7 @@ func (r *reader) kafka() {
 // Join only explicit identifiers inside this account, scope and publication.
 // Product namespaces matter: CLB, NLB and ALB identifiers can overlap.
 func (r *reader) resolveExtended() {
+	r.resolveFunctionLogs()
 	lbs := map[string][]*Asset{}
 	for _, a := range r.items {
 		if a.Kind == "lb.instance" {

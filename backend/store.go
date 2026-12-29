@@ -395,7 +395,8 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 		resources = append(resources, r)
 	}
 	for _, r := range old {
-		if op := collector.InventoryOp(r.Product); run.Results.Held(r.Product, r.Kind) || op != "" && run.Counts[op] == nil {
+		// An empty parent inventory completes its settings group without issuing per-instance calls.
+		if op := collector.InventoryOp(r.Product); run.Results.Held(r.Product, r.Kind) || op != "" && run.Counts[op] == nil && run.Results[op].Status != "ok" {
 			if !r.Paused {
 				record(r.ID, M{"event": "暂停采集"})
 			}

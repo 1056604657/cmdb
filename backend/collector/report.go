@@ -90,6 +90,7 @@ func (r *reader) require(key string) {
 }
 
 var labels = map[string]string{
+	"files": "文件存储", "efs": "弹性文件存储 EFS", "functions": "函数计算 CFC", "logs": "日志服务", "rabbit": "RabbitMQ",
 	"scaling": "弹性伸缩", "mongo": "MongoDB 数据库",
 	"dns":          "DNS 解析",
 	"vpn":          "VPN 网关",
@@ -147,6 +148,7 @@ func CollectAll(provider, region string, fetch Fetch, home bool) (map[string]*As
 			r.extended(on)
 		})
 	}
+	r.settingsFor(nil)
 	for _, v := range r.report {
 		if v.Status == "ok" {
 			r.resolveExtended()

@@ -36,7 +36,7 @@ func TestTOSRequest(t *testing.T) {
 func TestProductIsolation(t *testing.T) {
 	for _, p := range []string{"baidu", "volcengine"} {
 		reg := map[string]string{"baidu": "bj", "volcengine": "cn-beijing"}[p]
-		for _, product := range []string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo"} {
+		for _, product := range []string{"object", "cdn", "cert", "waf", "firewall", "dedicated", "interconnect", "kafka", "scaling", "mongo", "files", "logs"} {
 			a, c, e := CollectRegion(p, reg, Replay(p), product)
 			if e != nil {
 				t.Fatal(p, product, e)

@@ -79,6 +79,9 @@ func assignment(c *gin.Context) {
 }
 
 var required = map[string][]string{
+	"storage.fs": {"name", "state"}, "storage.mount": {"subnet_ref", "private_ip|domain"}, "compute.function": {"runtime", "handler", "timeout_seconds"},
+	"log.project": {"name"}, "log.topic": {"name", "retention_days"}, "mq.rabbit": {"name", "state", "engine_version", "vpc_ref", "subnet_ref"},
+	"config.backup": {"retention_days|auto_backup|backup_days"}, "config.parameters": {"parameter_count"},
 	"compute.scaling": {"name", "state", "vpc_ref", "min_nodes", "max_nodes"}, "compute.scaling_member": {"state", "instance_ref"},
 	"data.mongodb": {"name", "engine_version", "vpc_ref", "state"}, "data.mongo_node": {"state", "zone"},
 	"policy.boundary": {"state", "region", "boundary_type"},

@@ -90,9 +90,11 @@ func check(ok bool) {
 	}
 }
 func Collect(provider string, fetch Fetch) (map[string]*Asset, map[string]M, error) {
-	selected := DemoProducts
+	selected := DemoProducts + ",settings"
 	if provider == "volcengine" {
-		selected += ",postgres"
+		selected += ",postgres,efs,rabbit"
+	} else {
+		selected += ",functions"
 	}
 	return CollectSelected(provider, fetch, selected)
 }
@@ -132,6 +134,9 @@ func CollectRegion(provider, region string, fetch Fetch, selected string) (asset
 	r.inventory()
 	r.managed(products)
 	r.extended(products)
+	if products["settings"] {
+		r.settingsFor(products)
+	}
 	r.resolveExtended()
 	reconcile(r.items)
 	return r.items, r.counts, nil
@@ -184,6 +189,8 @@ func (r *reader) rows(s string, args ...M) []M {
 	total := -1
 	for page := 1; page <= 10000; page++ {
 		switch op.Paging {
+		case "Marker/MaxItems":
+			p["MaxItems"] = 50
 		case "marker/maxKeys":
 			p["maxKeys"] = 50
 		case "NextToken/MaxResults":
@@ -218,6 +225,11 @@ func (r *reader) rows(s string, args ...M) []M {
 			panic(invalid("请求失败，检查权限或网络"))
 		}
 		check(field(d, "ResponseMetadata.Error") == nil)
+		if op.Provider == "volcengine" && (strings.HasSuffix(s, "backup") || strings.HasSuffix(s, "params")) {
+			if id := field(d, "Result.InstanceId"); id != nil {
+				check(id == p["InstanceId"])
+			}
+		}
 		if s == "bwaf" {
 			check(d["success"] == true)
 		}
@@ -236,7 +248,28 @@ func (r *reader) rows(s string, args ...M) []M {
 		arg := "NextToken"
 		switch op.Paging {
 		case "single":
+			if s == "vnasmount" || s == "vefsmount" || s == "vmongoparams" {
+				n := field(d, "Result.TotalCount")
+				if s == "vmongoparams" {
+					n = field(d, "Result.Total")
+				}
+				if n != nil {
+					check(n == float64(len(items)))
+				}
+			}
+			if s == "vrdsparams" || s == "vpgparams" {
+				if n := field(d, "Result.ParameterCount"); n != nil {
+					count, err := strconv.Atoi(str(n))
+					check(err == nil && count == len(items))
+				}
+			}
 			return items
+		case "Marker/MaxItems":
+			next = d["NextMarker"]
+			arg = "Marker"
+			if next == nil || next == "" {
+				return items
+			}
 		case "marker/maxKeys", "marker":
 			flag := d["isTruncated"]
 			if v, ok := d["truncated"]; ok {
@@ -267,7 +300,7 @@ func (r *reader) rows(s string, args ...M) []M {
 				n, num = "totalCount", "pageNo"
 			}
 			info := d
-			if s != "bas" && s != "basnodes" {
+			if s != "bas" && s != "basnodes" && s != "bstore" && op.Service != "TLS" {
 				info = obj(d[root])
 			}
 			switch s {
@@ -277,7 +310,9 @@ func (r *reader) rows(s string, args ...M) []M {
 				num = "CurrentPage"
 			case "bwaf":
 				n, num = "tableCount", ""
-			case "vkafka":
+			case "vredisparams":
+				n, num = "TotalParamsNum", ""
+			case "vtls", "vtopic", "vrabbit", "vrabbitparams", "vkafka":
 				n, num = "Total", ""
 			}
 			if s == "vmongo" || s == "vrds" || s == "vpg" || s == "vzones" {
