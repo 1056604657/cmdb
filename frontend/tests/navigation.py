@@ -45,7 +45,8 @@ with sync_playwright() as pw:
     kind.select_option("")
     row.click()
     page.get_by_role("heading", name=host, exact=True).first.wait_for()
-    page.get_by_text("正在加载直接关联…").wait_for(state="hidden")
+    assert page.locator(".overview .metrics").is_visible()
+    page.get_by_text("正在加载资源关联和拓扑节点…").wait_for(state="hidden")
     page.evaluate("titles=[];window.failNext=true;calls=[]")
     jump = page.locator("main button").filter(has_text="egress").first
     jump.click()
@@ -59,7 +60,7 @@ with sync_playwright() as pw:
     page.wait_for_selector('h1:text-is("bj-api-gateway-01")')
     assert "permissions" not in page.evaluate("calls")
     assert "changes" not in page.evaluate("calls")
-    page.get_by_text("正在加载直接关联…").wait_for(state="hidden")
+    page.get_by_text("正在加载资源关联和拓扑节点…").wait_for(state="hidden")
     page.evaluate("calls=[]")
     page.locator(".tabs").get_by_text("关系拓扑").click()
     page.wait_for_selector(".architecture")

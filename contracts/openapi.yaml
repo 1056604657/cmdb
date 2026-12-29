@@ -204,6 +204,10 @@ paths:
         name: id
         schema:
           type: string
+      - in: query
+        name: view
+        description: overview 跳过拓扑节点资料，资源自身信息及已采集路径仍按权限返回
+        schema: {type: string, enum: [overview]}
   /resources/{id}/relations:
     get:
       summary: 单跳反查，每页 100 条。out 表示从当前节点指向邻居
@@ -258,6 +262,10 @@ paths:
         name: id
         schema:
           type: string
+      - in: query
+        name: include_path_profiles
+        description: 使用 1 一并返回当前资源首批拓扑路径的节点资料
+        schema: {type: integer, enum: [1]}
       - in: query
         name: offset
         schema:

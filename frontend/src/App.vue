@@ -217,8 +217,10 @@ type RelationPage = {
   batch: number;
 };
 function relations(id: string, offset = 0, signal?: AbortSignal) {
+  const query = new URLSearchParams({ offset: String(offset) });
+  if (offset === 0) query.set("include_path_profiles", "1");
   return api<RelationPage>(
-    "resources/" + id + "/relations?offset=" + offset,
+    "resources/" + id + "/relations?" + query,
     "GET",
     undefined,
     signal,
@@ -266,7 +268,7 @@ async function loadFirstRelations(target: Asset) {
   relationRequest?.abort();
   const request = new AbortController();
   relationRequest = request;
-  relationState.value = "正在加载直接关联…";
+  relationState.value = "正在加载资源关联和拓扑节点…";
   try {
     const result = await relations(target.id, 0, request.signal);
     if (request.signal.aborted || asset.value !== target) return;
@@ -276,7 +278,7 @@ async function loadFirstRelations(target: Asset) {
     relationState.value = "";
   } catch (e) {
     if (!request.signal.aborted && asset.value === target)
-      relationState.value = "直接关联加载失败 · " + String(e);
+      relationState.value = "资源关联加载失败 · " + String(e);
   }
 }
 
@@ -317,7 +319,11 @@ async function load(
     !refresh && (section === "list" || !!id) && me.value
       ? me.value
       : get<Me>("me/permissions"),
-    same ? asset.value : id ? get<Asset>("resources/" + id) : undefined,
+    same
+      ? asset.value
+      : id
+        ? get<Asset>("resources/" + id + "?view=overview")
+        : undefined,
     section === "list" && !id ? list(signal) : undefined,
     section === "runs" ? get<{ items: Run[] }>("runs") : undefined,
   ]);
@@ -681,7 +687,7 @@ if (mock) go("list");
           >
             {{ relationState }}
             <button
-              v-if="relationState.startsWith('直接关联加载失败')"
+              v-if="relationState.startsWith('资源关联加载失败')"
               class="link"
               @click="relationTask = loadFirstRelations(asset)"
             >

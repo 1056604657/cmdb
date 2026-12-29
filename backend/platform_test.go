@@ -241,7 +241,16 @@ func TestPlatform(t *testing.T) {
 	if len(tagged) != 1 || tagged[0].(M)["id"] != hosts[0].ID || tagged[0].(M)["paths"] != nil {
 		t.Fatal("tag scope")
 	}
-	for id, v := range call("GET", own, token, nil, 200)["profiles"].(M) {
+	full := call("GET", own, token, nil, 200)
+	overview := call("GET", own+"?view=overview", token, nil, 200)
+	deferred := call("GET", own+"/relations?include_path_profiles=1", token, nil, 200)
+	if overview["profiles"] != nil || encoded(overview["paths"]) != encoded(full["paths"]) || deferred["batch"] != overview["batch"] {
+		t.Fatal("deferred profiles changed the overview or batch")
+	}
+	for id, v := range full["profiles"].(M) {
+		if encoded(deferred["profiles"].(M)[id]) != encoded(v) {
+			t.Fatal("missing deferred path profile", id)
+		}
 		n := v.(M)
 		if id != n["id"] || n["fields"] == nil || n["sources"] != nil {
 			t.Fatal("profile metadata")
@@ -643,7 +652,8 @@ func TestPlatform(t *testing.T) {
 	call("GET", "scopes/1/atlas", tokens[0], nil, 404)
 	call("GET", own+"/impact", tokens[0], nil, 404)
 	call("GET", pageURL, tokens[0], nil, 404)
-	denied := call("GET", own, tokens[0], nil, 200)
+	call("GET", own+"/relations?include_path_profiles=1", tokens[0], nil, 404)
+	denied := call("GET", own+"?view=overview", tokens[0], nil, 200)
 	if denied["profiles"] != nil || denied["path_counts"] != nil || denied["paths"] != nil {
 		t.Fatal("graph leak")
 	}

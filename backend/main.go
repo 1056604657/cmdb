@@ -206,7 +206,10 @@ func detail(c *gin.Context) {
 	var a Resource
 	u := who(c)
 	query := tx.Model(&Resource{})
-	if action == "relation.read" || action == "asset.history.read" {
+	includePaths := action == "relation.read" && c.Query("include_path_profiles") == "1"
+	if includePaths {
+		query = query.Select("id,scope,batch,paths,path_counts,missing")
+	} else if action == "relation.read" || action == "asset.history.read" {
 		query = query.Select("id,scope,batch")
 	}
 	if query.Where("scope IN ? AND id=?", u.scopes(action), c.Param("id")).Take(&a).Error != nil {
@@ -240,8 +243,16 @@ func detail(c *gin.Context) {
 			Scope uint `json:"scope"`
 		}
 		must(tx.Raw(`SELECT r.id,r.kind,r.name,r.native,r.scope,e.relation,e.basis,e.api,e.field_path,e.src=? AS outgoing FROM edges e JOIN resources r ON r.scope=e.scope AND r.batch=? AND r.id=CASE WHEN e.src=? THEN e.dst ELSE e.src END WHERE e.scope=? AND (e.src=? OR e.dst=?) ORDER BY e.relation,r.id,e.src LIMIT 101 OFFSET ?`, a.ID, a.Batch, a.ID, a.Scope, a.ID, a.ID, offset).Scan(&rows).Error)
+		var paths []Path
+		if includePaths && (a.PathCounts != nil || a.Missing != 0) {
+			paths = a.Paths
+		}
 		if len(rows) == 0 {
-			c.JSON(200, M{"items": []M{}, "more": false, "batch": a.Batch})
+			result := M{"items": []M{}, "more": false, "batch": a.Batch}
+			if len(paths) > 0 {
+				result["profiles"] = profiles(tx, a, paths, nil)
+			}
+			c.JSON(200, result)
 			return
 		}
 		page := rows[:min(len(rows), 100)]
@@ -252,7 +263,7 @@ func detail(c *gin.Context) {
 			}
 			ids = append(ids, page[i].ID)
 		}
-		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(tx, a, nil, ids)})
+		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(tx, a, paths, ids)})
 	default:
 		markFields(&a)
 		if !slices.Contains(grants, "asset.evidence.read") {
@@ -267,7 +278,7 @@ func detail(c *gin.Context) {
 			// Upgrading the schema does not re-evaluate old forwarding decisions.
 			a.GraphPending = true
 			a.Paths, a.Summary = nil, nil
-		} else {
+		} else if c.Query("view") != "overview" {
 			a.Profiles = profiles(tx, a, a.Paths, nil)
 		}
 		c.JSON(200, a)
