@@ -22,6 +22,18 @@ const state = ref<State>();
 const source = computed(() => state.value?.source);
 const form = ref({ ...defaults });
 const token = ref("");
+const http = computed(() => /^http:\/\//i.test(form.value.url));
+const allowHTTP = ref(false);
+const needsConfirmation = computed(() => http.value && !allowHTTP.value);
+// Consent and any unsaved token apply only to this destination.
+watch(
+  () => form.value.url.replace(/\/+$/, ""),
+  () => {
+    allowHTTP.value = false;
+    token.value = "";
+  },
+  { flush: "sync" },
+);
 const busy = ref("");
 const error = ref("");
 const notice = ref("");
@@ -57,7 +69,7 @@ function clearFeedback() {
   preview.value = undefined;
   error.value = notice.value = "";
 }
-watch([form, token], clearFeedback, { deep: true, flush: "sync" });
+watch([form, token, allowHTTP], clearFeedback, { deep: true, flush: "sync" });
 async function load() {
   state.value = mock
     ? { enabled: false, demo: true, source: null }
@@ -84,7 +96,7 @@ async function refresh() {
 }
 onMounted(refresh);
 async function submit(action: Action) {
-  if (locked.value) return;
+  if (locked.value || (action !== "remove" && needsConfirmation.value)) return;
   if (
     action === "remove" &&
     !confirm(
@@ -106,7 +118,16 @@ async function submit(action: Action) {
       catalog?: Catalog;
     }>("iam/gitlab/" + action, "POST", {
       revision: source.value?.revision || "",
-      ...(editing ? { ...form.value, token: token.value } : {}),
+      ...(editing
+        ? {
+            ...form.value,
+            ca: http.value ? "" : form.value.ca,
+            token: token.value,
+          }
+        : {}),
+      ...(action !== "remove" && http.value
+        ? { allow_http: allowHTTP.value }
+        : {}),
     });
     if (!result.ok) {
       error.value = result.message || "操作失败，请重试。";
@@ -158,10 +179,23 @@ async function submit(action: Action) {
             placeholder="https://gitlab.example.internal:8443"
           />
           <small
-            >支持内网域名、IP、端口和部署子路径。请使用
-            HTTPS，不含项目路径。</small
+            >支持域名、IP、端口和部署子路径，不含项目路径。推荐使用
+            HTTPS，内网测试可填写 http:// 地址。</small
           >
         </label>
+        <div v-if="http" class="warning http-warning">
+          <label
+            ><input
+              type="checkbox"
+              v-model="allowHTTP"
+              aria-describedby="http-risk"
+            />允许内网 HTTP 测试</label
+          >
+          <p id="http-risk">
+            令牌和仓库内容将明文传输。请仅在可信内网使用短期只读测试令牌，正式环境请改用
+            HTTPS。
+          </p>
+        </div>
         <label
           >项目路径或数字 ID
           <input
@@ -196,7 +230,7 @@ async function submit(action: Action) {
             需要重新输入。</small
           >
         </label>
-        <details>
+        <details v-if="!http">
           <summary>
             自定义 CA 证书（可选）{{ form.ca ? " · 已填写" : "" }}
           </summary>
@@ -216,10 +250,18 @@ async function submit(action: Action) {
           </label>
         </details>
         <div class="actions">
-          <button class="btn" @click="submit('test')">
+          <button
+            class="btn"
+            :disabled="needsConfirmation"
+            @click="submit('test')"
+          >
             {{ busy === "test" ? "正在核对…" : "测试连接" }}
           </button>
-          <button class="primary" :disabled="!changed" @click="submit('save')">
+          <button
+            class="primary"
+            :disabled="!changed || needsConfirmation"
+            @click="submit('save')"
+          >
             {{ busy === "save" ? "保存中…" : "保存配置" }}
           </button>
           <button class="danger" v-if="source" @click="submit('remove')">
@@ -235,7 +277,7 @@ async function submit(action: Action) {
         <h2>Playbook 目录</h2>
         <button
           class="btn"
-          :disabled="locked || !source || changed"
+          :disabled="locked || !source || changed || needsConfirmation"
           @click="submit('sync')"
         >
           <Icon name="reload" />{{ busy === "sync" ? "同步中…" : "同步目录" }}
@@ -271,8 +313,7 @@ async function submit(action: Action) {
         </template>
       </div>
       <div v-for="item of catalog?.playbooks" :key="item.id" class="entry">
-        <strong>{{ item.title }}</strong
-        ><small>{{ item.path }}</small>
+        <strong>{{ item.title }}</strong><small>{{ item.path }}</small>
       </div>
       <div class="guide">
         <h3>目录位置</h3>
@@ -390,6 +431,24 @@ details label {
 .warning {
   background: #fff4e9;
   color: #943808;
+}
+.http-warning {
+  margin-top: 0;
+  font-size: 13px;
+}
+.http-warning label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.http-warning input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.http-warning p {
+  margin-top: 6px;
 }
 .success {
   background: #ecfaf5;

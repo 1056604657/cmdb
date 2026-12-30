@@ -821,6 +821,28 @@ func TestPlatform(t *testing.T) {
 		if e != nil || decoded != data["token"] {
 			t.Fatal("rotation not persisted")
 		}
+		data["revision"], data["url"] = row.Revision, "http://10.0.0.5:8080/gitlab"
+		for _, action := range []string{"test", "save"} {
+			if v := call("POST", base+"/"+action, admin, data, 200); v["ok"] != false || !strings.Contains(txt(v["message"]), "HTTP") {
+				t.Fatal("HTTP must require explicit consent", v)
+			}
+		}
+		data["allow_http"], data["token"] = true, ""
+		if v := call("POST", base+"/save", admin, data, 200); v["ok"] != false || !strings.Contains(txt(v["message"]), "重新输入") {
+			t.Fatal("HTTPS credential reused for HTTP", v)
+		}
+		data["token"] = "dummy-private-test-token"
+		if v := call("POST", base+"/save", admin, data, 200); v["ok"] != true {
+			t.Fatal(v)
+		}
+		row = gitLabCurrent()
+		decoded, e = row.token(key)
+		if e != nil || decoded != data["token"] || row.URL != data["url"] {
+			t.Fatal("HTTP config round trip")
+		}
+		if v := call("POST", base+"/sync", admin, M{"revision": row.Revision}, 200); v["ok"] != false || !strings.Contains(txt(v["message"]), "HTTP") {
+			t.Fatal("HTTP sync missing consent", v)
+		}
 		call("POST", base+"/remove", admin, M{"revision": row.Revision}, 200)
 		if call("GET", base, admin, nil, 200)["source"] != nil {
 			t.Fatal("binding remains")

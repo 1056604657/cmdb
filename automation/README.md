@@ -93,7 +93,11 @@ git -C "$dest" push -u origin main
 
 #### 公司版已支持的配置
 
-**内网连通性**　GitLab 可以仅在百度云 BCC 内网提供服务。上面的 SSH 地址用于开发人员推送代码。CMDB 的 `api` 容器通过 HTTPS 访问 GitLab v4 Repository Files API，无需 SSH 私钥或云 AK/SK。确保容器能解析内网域名，打通到 GitLab 的 VPC 路由和安全组，按需放行部署机的实际来源地址和 HTTPS 端口。访问 CMDB 管理页面时使用公司 HTTPS 入口或部署说明中的 localhost 隧道。
+**内网连通性**　GitLab 可以仅在百度云 BCC 内网提供服务。上面的 SSH 地址用于开发人员推送代码。CMDB 的 `api` 容器默认通过 HTTPS 访问 GitLab v4 Repository Files API，无需 SSH 私钥或云 AK/SK。确保容器能解析内网域名，打通到 GitLab 的 VPC 路由和安全组，按需放行部署机的实际来源地址和 GitLab 服务端口。访问 CMDB 管理页面时使用公司 HTTPS 入口或部署说明中的 localhost 隧道。
+
+**临时 HTTP 接入**　测试实例未启用 TLS 时，填写 `http://10.0.0.8:8080` 或内网域名，勾选「允许内网 HTTP 测试」。无需配置 CA。重新进入页面或更换地址后要再次勾选。更换协议时重新输入令牌。测试结束后改用 HTTPS，并在 GitLab 撤销测试令牌。
+
+HTTP 会明文传输令牌和仓库内容，无法验证服务端身份，请仅在可信内网中使用短期、只读、仅限测试项目的令牌。支持 IPv4 私有网段（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）和 IPv6 本地唯一地址（`fc00::/7`）。后台在每次连接时核对实际目标 IP，禁止重定向、回环、链路本地及已知云元数据地址。域名配置可离线保存，解析到公网 IP 时无法通过 HTTP 读取仓库。
 
 **GitLab 侧**　在私有项目中创建 Reporter 角色的项目访问令牌，范围仅选 `read_repository`，设置过期时间并安排轮换。请使用项目访问令牌，Deploy Token 不支持此处的 API。建议将 main 设为受保护分支，通过合并请求审核清单、Playbook 和 Python 模块。变更后在隔离测试机运行 `bash tests/smoke.sh`。
 
@@ -101,7 +105,7 @@ git -C "$dest" push -u origin main
 
 | 字段 | 示例 | 填写说明 |
 | --- | --- | --- |
-| GitLab 服务地址 | `https://gitlab.example.internal:8443/gitlab` | 仅当 GitLab 确实部署在 `/gitlab` 子路径下时才加该部分。使用最终 HTTPS 地址，不附带项目、API 路径或凭据 |
+| GitLab 服务地址 | `https://gitlab.example.internal:8443/gitlab` | 仅当 GitLab 确实部署在 `/gitlab` 子路径下时才加该部分。使用最终服务地址，不附带项目、API 路径或凭据 |
 | 项目路径或数字 ID | `ops/cmdb-ansible` 或 `123` | 支持嵌套群组，填写相对于实例的项目路径 |
 | 分支 | `main` | 也可用 `release/stable`。当前路径段使用英文字母、数字、下划线、点和短横线 |
 | 仓库子目录 | 留空 | 填写 `catalog.yml` 所在目录。若把整个 CMDB 仓库镜像到 GitLab，填 `automation/ansible` |
@@ -115,7 +119,7 @@ git -C "$dest" push -u origin main
 
 当前只接受版本 1 的单文档清单，最多 64 KiB、1 至 50 项。每项的 ID 必须唯一，主机组为 `cmdb_targets`，路径位于 `playbooks/` 下并以 `.yml` 或 `.yaml` 结尾。单文件最多 512 KiB，整次读取超时 20 秒。同步只保存目录元数据，不执行仓库代码，也不代表 Playbook 已通过语法、安全或依赖检查。
 
-**排查**　连接超时先查 API 容器内 DNS、路由、端口及安全组。证书错误检查 SAN、CA 和服务端中间证书。重定向时改填最终 HTTPS 地址。403 检查令牌权限和过期时间。404 也可能表示私有项目不可见，确认分支、项目 ID、子目录，以及反向代理是否保留路径中的 `%2F`。默认不访问回环、链路本地或云元数据地址。
+**排查**　连接超时先查 API 容器内 DNS、路由、端口及安全组。证书错误检查 SAN、CA 和服务端中间证书。重定向时改填最终服务地址。403 检查令牌权限和过期时间。404 也可能表示私有项目不可见，确认分支、项目 ID、子目录，以及反向代理是否保留路径中的 `%2F`。默认不访问回环、链路本地或云元数据地址。
 
 #### 后续执行服务设计
 
@@ -146,7 +150,7 @@ git -C "$dest" push -u origin main
 
 ### 已实现的管理员 API
 
-使用现有 Bearer 会话。通过 `GET /api/v1/iam/gitlab` 读取脱敏配置和上次同步结果。通过 `POST /api/v1/iam/gitlab/{action}` 发起 `test`、`save`、`sync`、`remove`。首次配置时 revision 为空，之后传入当前版本。HTTP 200 时检查 `ok` 和 `message`，409 表示配置版本冲突。详见 [OpenAPI](../contracts/openapi.yaml)。演示模式禁用接入。
+使用现有 Bearer 会话。通过 `GET /api/v1/iam/gitlab` 读取脱敏配置和上次同步结果。通过 `POST /api/v1/iam/gitlab/{action}` 发起 `test`、`save`、`sync`、`remove`。首次配置时 revision 为空，之后传入当前版本。HTTP 仓库的 `test`、`save`、`sync` 请求须显式传入 `allow_http: true`。该确认只在当前请求生效。HTTP 200 时检查 `ok` 和 `message`，409 表示配置版本冲突。详见 [OpenAPI](../contracts/openapi.yaml)。演示模式禁用接入。
 
 ### 拟建 API
 

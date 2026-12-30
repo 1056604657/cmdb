@@ -109,18 +109,26 @@ func gitRoots(ca string) (*x509.CertPool, error) {
 	return pool, nil
 }
 
-func (s *GitLabSource) validate() string {
+func (s *GitLabSource) validate(allowHTTP bool) string {
 	s.URL = strings.TrimRight(strings.TrimSpace(s.URL), "/")
 	s.Project = strings.TrimSuffix(strings.TrimSpace(s.Project), ".git")
 	s.Branch = strings.TrimSpace(s.Branch)
 	s.Directory = strings.Trim(strings.TrimSpace(s.Directory), "/")
 	s.CA = strings.TrimSpace(s.CA)
 	u, err := url.Parse(s.URL)
-	if err != nil || len(s.URL) > 512 || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(s.URL, "?#%\\") || strings.HasSuffix(u.Host, ":") || (u.Path != "" && !gitPath(strings.TrimPrefix(u.Path, "/"))) {
-		return "请填写 GitLab 的 HTTPS 服务地址，可包含端口和部署子路径，不要包含项目名、账号或查询参数。"
+	if err != nil || len(s.URL) > 512 || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(s.URL, "?#%\\") || strings.HasSuffix(u.Host, ":") || (u.Path != "" && !gitPath(strings.TrimPrefix(u.Path, "/"))) {
+		return "请填写 GitLab 服务地址，支持 HTTPS 或内网 HTTP。不要包含项目名、账号或查询参数。"
 	}
-	if ip := net.ParseIP(u.Hostname()); ip != nil && !gitAddressAllowed(ip) {
-		return "请使用可路由的 GitLab 地址，禁止本机回环、链路本地和云元数据地址。"
+	if u.Scheme == "http" {
+		if !allowHTTP {
+			return "HTTP 会明文传输令牌。仅限内网测试，请先勾选允许内网 HTTP 测试。"
+		}
+		if s.CA != "" {
+			return "HTTP 不使用 CA 证书，请清空证书或改用 HTTPS。"
+		}
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !gitAddressAllowed(ip, u.Scheme == "http") {
+		return errGitLabAddress.Error()
 	}
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)
@@ -143,20 +151,27 @@ func (s *GitLabSource) validate() string {
 	return ""
 }
 
-// Check the actual address chosen by the dialer after DNS resolution. Private
-// VPC destinations are expected. Never contact loopback or metadata services.
-func gitAddressAllowed(ip net.IP) bool {
-	return ip.IsGlobalUnicast() && !ip.Equal(net.ParseIP("100.100.100.200"))
+var errGitLabAddress = errors.New("GitLab 目标地址不允许访问。HTTP 仅限私有内网地址，禁止回环、链路本地和云元数据地址。")
+
+func gitAddressAllowed(ip net.IP, privateOnly bool) bool {
+	return ip.IsGlobalUnicast() && (!privateOnly || ip.IsPrivate()) &&
+		!ip.Equal(net.ParseIP("100.100.100.200")) && !ip.Equal(net.ParseIP("fd00:ec2::254"))
 }
-func gitLabClient(ca string) (*http.Client, error) {
-	roots, err := gitRoots(ca)
+
+func (s GitLabSource) client() (*http.Client, error) {
+	u, err := url.Parse(s.URL)
 	if err != nil {
 		return nil, err
 	}
+	roots, err := gitRoots(s.CA)
+	if err != nil {
+		return nil, err
+	}
+	// Enforce the scheme's policy on every actual dial, including after DNS changes.
 	dialer := net.Dialer{Timeout: 4 * time.Second, Control: func(_, addr string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(addr)
-		if err != nil || !gitAddressAllowed(net.ParseIP(host)) {
-			return errors.New("blocked gitlab address")
+		if err != nil || !gitAddressAllowed(net.ParseIP(host), u.Scheme != "https") {
+			return errGitLabAddress
 		}
 		return nil
 	}}
@@ -179,12 +194,14 @@ func (s GitLabSource) file(ctx context.Context, client *http.Client, token, path
 		var certErr *tls.CertificateVerificationError
 		var netErr net.Error
 		switch {
+		case errors.Is(err, errGitLabAddress):
+			return nil, "", errGitLabAddress.Error()
 		case errors.As(err, &certErr):
 			return nil, "", "证书校验失败，请核对地址与证书名称，或配置签发该证书的公司 CA。"
 		case errors.As(err, &netErr) && netErr.Timeout():
 			return nil, "", "访问超时，请检查 CMDB 到 GitLab 的内网路由、安全组和端口。"
 		default:
-			return nil, "", "无法连接 GitLab，请核对 DNS、HTTPS 端口及内网连通性。"
+			return nil, "", "无法连接 GitLab，请核对 DNS、服务端口及内网连通性。"
 		}
 	}
 	defer resp.Body.Close()
@@ -198,7 +215,7 @@ func (s GitLabSource) file(ctx context.Context, client *http.Client, token, path
 		return nil, "", "GitLab 已限流，请稍后再试。"
 	default:
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			return nil, "", "GitLab 返回重定向，请填写最终 HTTPS 地址。"
+			return nil, "", "GitLab 返回重定向，请直接填写最终服务地址。"
 		}
 		return nil, "", "GitLab 返回 HTTP " + strconv.Itoa(resp.StatusCode)
 	}
@@ -276,7 +293,10 @@ func gitLabUpdate(c *gin.Context) {
 		return
 	}
 	action := c.Param("action")
-	var in struct{ Revision, URL, Project, Branch, Directory, CA, Token string }
+	var in struct {
+		Revision, URL, Project, Branch, Directory, CA, Token string
+		AllowHTTP                                            bool `json:"allow_http"`
+	}
 	if c.ShouldBindJSON(&in) != nil {
 		fail(c, 400)
 		return
@@ -292,14 +312,6 @@ func gitLabUpdate(c *gin.Context) {
 	switch action {
 	case "save", "test":
 		source = GitLabSource{ID: 1, URL: in.URL, Project: in.Project, Branch: in.Branch, Directory: in.Directory, CA: in.CA}
-		if msg := source.validate(); msg != "" {
-			reject(msg)
-			return
-		}
-		if token == "" && (old.ID == 0 || old.URL != source.URL || old.Project != source.Project || old.CA != source.CA) {
-			reject("首次配置或更换 GitLab 地址、项目、CA 时，请重新输入只读令牌。")
-			return
-		}
 	case "remove", "sync":
 		if old.ID == 0 || token != "" {
 			fail(c, 400)
@@ -310,6 +322,14 @@ func gitLabUpdate(c *gin.Context) {
 		return
 	}
 	if action != "remove" {
+		if msg := source.validate(in.AllowHTTP); msg != "" {
+			reject(msg)
+			return
+		}
+		if token == "" && (old.ID == 0 || old.URL != source.URL || old.Project != source.Project || old.CA != source.CA) {
+			reject("首次配置或更换 GitLab 地址、项目、CA 时，请重新输入只读令牌。")
+			return
+		}
 		if token == "" {
 			token, err = old.token(a)
 			if err != nil {
@@ -323,8 +343,11 @@ func gitLabUpdate(c *gin.Context) {
 		}
 	}
 	audit := Audit{Actor: who(c).Name, Action: "gitlab." + action}
+	if strings.HasPrefix(strings.ToLower(source.URL), "http://") {
+		audit.Action += " (HTTP)"
+	}
 	if action == "test" || action == "sync" {
-		client, err := gitLabClient(source.CA)
+		client, err := source.client()
 		if err != nil {
 			reject("CA 证书无效")
 			return

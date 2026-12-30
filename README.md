@@ -71,11 +71,13 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 
 ### 可选接入自建 GitLab
 
-已有部署先按第 6 节升级，完成数据库迁移。以管理员身份打开 **系统管理 → GitLab 接入**。GitLab 可只部署在百度云内网，确保 CMDB 的 `api` 容器能解析并访问它的 HTTPS 地址。在 GitLab 所在 BCC 的安全组中按需放行 CMDB 的实际来源 IP 和 HTTPS 端口。
+已有部署先按第 6 节升级，完成数据库迁移。以管理员身份打开 **系统管理 → GitLab 接入**。GitLab 可只部署在百度云内网，确保 CMDB 的 `api` 容器能解析并访问它的服务地址。在 GitLab 所在 BCC 的安全组中按需放行 CMDB 的实际来源 IP 和 GitLab 服务端口。
 
 1. 把 [automation/ansible](automation/ansible/) 的内容推到私有项目根目录。创建 Reporter 角色的项目访问令牌，只勾选 `read_repository`。
 2. 填服务地址（如 `https://gitlab.example.internal:8443`）、项目路径（如 `ops/cmdb-ansible`）或数字 ID、分支 `main` 和令牌。独立仓库的子目录留空。若使用公司内部 CA，展开高级选项粘贴 CA 公共证书。
 3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和「Linux 系统巡检」。目前支持一个仓库和手动同步，不会发起 SSH 连接或执行任务。
+
+**临时内网 HTTP 测试**　填写如 `http://192.168.1.10:8080` 的 GitLab 地址，勾选 **允许内网 HTTP 测试**，使用单独的短期只读令牌，再按上述步骤操作。HTTP 会明文传输令牌和仓库内容，仅限私有内网 IP 或解析到私有地址的域名。重新进入页面后需再次勾选。访问 CMDB 管理页面仍使用 HTTPS 或第 3 节中的 SSH 隧道。
 
 [仓库导入命令、证书要求和故障处理](automation/README.md#gitlab-接入和发版)
 

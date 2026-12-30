@@ -1107,7 +1107,7 @@ paths:
   /iam/gitlab/{action}:
     post:
       summary: 管理员测试或保存 GitLab 连接、手动同步目录或移除接入
-      description: test 和 save 提交地址、项目、分支和可选目录、CA。sync 和 remove 仅需 revision。test 不持久化配置，保存配置后需重新同步。
+      description: test 和 save 提交地址、项目、分支和可选目录、CA。sync 和 remove 使用已保存版本的 revision。HTTP 仓库的 test、save 和 sync 还需显式确认 allow_http。test 不持久化配置，保存配置后需重新同步。
       parameters:
       - name: action
         in: path
@@ -1121,7 +1121,8 @@ paths:
               type: object
               properties:
                 revision: {type: string, description: 首次可留空，其余操作传当前版本}
-                url: {type: string, format: uri, description: HTTPS 实例地址，可含端口和部署子路径}
+                url: {type: string, format: uri, description: HTTPS 或内网测试 HTTP 实例地址，可含端口和部署子路径}
+                allow_http: {type: boolean, default: false, writeOnly: true, description: 仅对当前请求确认内网 HTTP 明文传输风险，连接时校验私有 IP}
                 project: {type: string, description: 数字 ID 或带组名的项目路径}
                 branch: {type: string}
                 directory: {type: string, description: catalog.yml 所在相对目录，默认为根目录}

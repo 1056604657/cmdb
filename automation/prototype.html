@@ -810,6 +810,12 @@ df -h /</textarea>
               id="repoURL"
               value="https://gitlab.example.internal:8443"
           /></label>
+          <div class="info" id="repoWarning" hidden>
+            <label class="row"
+              ><input type="checkbox" id="repoHttp" />允许内网 HTTP 测试</label
+            >
+            HTTP 会明文传输令牌和仓库内容。仅限可信内网的短期测试。
+          </div>
           <label class="field"
             >项目路径或数字 ID<input id="repoProject" value="ops/cmdb-ansible"
           /></label>
@@ -1448,13 +1454,26 @@ df -h /</textarea>
     );
     const readRepo = () => repoFields.map((el) => el.value.trim());
     let savedRepo = readRepo();
+    $("repoURL").oninput = () => {
+      $("repoWarning").hidden = !/^http:\/\//i.test($("repoURL").value.trim());
+      $("repoHttp").checked = false;
+    };
+    function repoAllowed() {
+      if ($("repoWarning").hidden || $("repoHttp").checked) return true;
+      $("repoState").textContent = "请先勾选允许内网 HTTP 测试。";
+      return false;
+    }
     function checkRepo(save) {
+      if (!repoAllowed()) return;
       const [address, project, branch, dir] = readRepo();
       const status = $("repoState");
       try {
         const url = new URL(address);
         if (
-          url.protocol !== "https:" ||
+          !(
+            url.protocol === "https:" ||
+            (url.protocol === "http:" && $("repoHttp").checked)
+          ) ||
           url.username ||
           url.password ||
           url.search ||
@@ -1465,7 +1484,7 @@ df -h /</textarea>
           throw Error();
       } catch {
         status.textContent =
-          "请填写 HTTPS 服务地址、项目和分支，请勿在地址中附带凭据。";
+          "请填写 HTTPS 或内网 HTTP 地址、项目和分支，请勿在地址中附带凭据。";
         return;
       }
       if (save) savedRepo = readRepo();
@@ -1478,6 +1497,7 @@ df -h /</textarea>
     $("mockTest").onclick = () => checkRepo(false);
     $("mockSave").onclick = () => checkRepo(true);
     $("mockSync").onclick = () => {
+      if (!repoAllowed()) return;
       if (readRepo().some((val, i) => val !== savedRepo[i])) {
         $("repoState").textContent = "请先模拟保存修改后的配置。";
         return;
