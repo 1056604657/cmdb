@@ -137,6 +137,17 @@ with sync_playwright() as p:
     assert sorted(tags.locator('button').all_inner_texts()) == ['env=prod', 'service=api-gateway']
     assert '业务归属' not in page.locator('.overview').inner_text()
     assert '32 GB' in page.locator('.metrics').inner_text()
+    assert not page.locator('.heading p').count()
+    metrics = page.locator('.overview .metrics')
+    assert metrics.locator('dt').all_inner_texts() == ['实例状态', '私网地址', 'CPU / 内存', '操作系统']
+    assert metrics.locator('dd').all_inner_texts()[:2] == ['运行中', '10.20.1.11']
+    info = page.locator('.overview .identity')
+    assert info.locator('div').filter(has_text='云账号').locator('dd').inner_text() == '业务中台'
+    assert info.locator('div').filter(has_text='地域').locator('dd').inner_text() == 'bj'
+    assert info.locator('div').filter(has_text='主机名').locator('dd').inner_text() == 'bj-api-gateway-01'
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.set_viewport_size({'width': 1440, 'height': 950})
     assert 'prod-web' in page.locator('.intro').inner_text()
     assert '10.20.1.11' in page.locator('.intro').inner_text()
     page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()

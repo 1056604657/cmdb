@@ -628,12 +628,6 @@ if (mock) go("list");
       <div class="heading">
         <div>
           <h1>{{ title }}</h1>
-          <p v-if="asset">
-            {{ vendor(asset.scope) }} / {{ at(asset.scope)?.name }} ({{
-              at(asset.scope)?.account
-            }}) · {{ at(asset.scope)?.region }} · {{ asset.product }} ·
-            {{ asset.native_id }}
-          </p>
         </div>
         <div class="row">
           <button
@@ -743,6 +737,7 @@ if (mock) go("list");
           </div>
           <AssetDetail
             v-else
+            :scope="at(asset.scope)"
             :asset="asset"
             :key="asset.id"
             :edges="edges"

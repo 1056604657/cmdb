@@ -316,9 +316,9 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   ) => {
     if (rows.length) sections.push({ title, columns, rows, note });
   };
-  const metrics: Cell[] = [];
-  const metric = (label: string, text: string, hint?: string) =>
-    metrics.push({ text: text || "未获取", sub: label, id: hint });
+  const metrics: { text: string; sub: string }[] = [];
+  const metric = (label: string, text: string) =>
+    metrics.push({ text: text || "未获取", sub: label });
   const isHost = a.kind === "compute.instance",
     lb = a.kind.startsWith("lb."),
     cluster = a.kind.startsWith("k8s.");
@@ -333,20 +333,15 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   };
   const chain = routes("容器归属");
   if (isHost) {
+    metric("实例状态", a.missing ? "待复核" : term(part("state")));
+    metric("私网地址", part("private_ip"));
     metric(
-      "实例状态",
-      a.missing ? "待复核" : term(part("state")),
-      part("zone"),
+      "CPU / 内存",
+      [part("vcpus") && part("vcpus") + " 核", part("memory") && tag("memory")]
+        .filter(Boolean)
+        .join(" · "),
     );
-    metric(
-      "实例规格",
-      part("vcpus") && part("memory")
-        ? part("vcpus") + " 核 · " + tag("memory")
-        : "",
-      part("sku"),
-    );
-    metric("私网地址", part("private_ip"), part("hostname"));
-    metric("操作系统", part("os_name"), part("arch"));
+    metric("操作系统", part("os_name"));
     line(
       "网络归属",
       ...related("net.vpc", "net.subnet")
@@ -358,16 +353,6 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         "集群与节点",
         ...p.steps.slice(0, -1).map((s) => link(profiles[s.id])),
       );
-    line(
-      "计费与到期",
-      cell(term(part("billing"))),
-      cell(part("expires_at").replace("T", " ").replace(/Z$/, " UTC")),
-      cell(
-        part("deletion_protection")
-          ? "删除保护 · " + part("deletion_protection")
-          : "",
-      ),
-    );
     line(
       "公网地址",
       ...related("net.eip").map((x) => link(x, undefined, pick(x, "address"))),

@@ -2,17 +2,19 @@
 import { computed, ref } from "vue";
 import {
   type Asset,
+  type Scope,
   type Edge,
   tags,
   staleTags,
   remaining,
   loaded,
 } from "./api";
-import { details, ordered, raw } from "./detail";
+import { details, ordered, raw, term } from "./detail";
 import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
 const p = defineProps<{
   asset: Asset;
+  scope?: Scope;
   edges: Edge[];
   relations: boolean;
   relationsPending?: boolean;
@@ -36,7 +38,45 @@ const groups = computed(() => {
   }
   return d;
 });
-const icons = ["box", "stack", "cloud", "server"];
+const identity = computed(() => {
+  const { asset, scope } = p;
+  const host = asset.kind === "compute.instance";
+  const field = (key: string) =>
+    asset.field_meta?.[key]?.retained ? "" : raw(asset.fields[key]);
+  const info = [
+    [host ? "实例 ID" : "资源 ID", asset.native_id],
+    [
+      "云厂商",
+      scope?.provider === "baidu"
+        ? "百度智能云"
+        : scope?.provider === "volcengine"
+          ? "火山引擎"
+          : scope?.provider,
+    ],
+    ["云产品", asset.product],
+    ["云账号", scope?.name || scope?.account],
+    ["地域", scope?.region],
+    ["可用区", field("zone")],
+  ];
+  if (host) {
+    info.push(
+      ["主机名", field("hostname")],
+      ["实例规格", field("sku")],
+      ["系统架构", field("arch")],
+      ["计费方式", term(field("billing"))],
+      ["到期时间", field("expires_at").replace("T", " ").replace(/Z$/, " UTC")],
+      ["删除保护", field("deletion_protection")],
+    );
+  }
+  return info.filter(
+    ([label, value]) =>
+      value &&
+      !data.value.metrics.some(
+        (m) =>
+          m.sub === label || (m.sub === "云资源 ID" && label === "资源 ID"),
+      ),
+  );
+});
 const fieldSearch = ref("");
 const fields = computed(() =>
   ordered(p.asset).filter((k) =>
@@ -77,13 +117,18 @@ function scroll(i: number) {
     </div>
     <div class="intro">
       <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
-      <div class="metrics">
-        <div v-for="(x, i) in data.metrics">
-          <small><Icon :name="icons[i]" />{{ x.sub }}</small
-          ><b>{{ x.text }}</b
-          ><span v-if="x.id">{{ x.id }}</span>
+      <dl class="metrics">
+        <div v-for="x in data.metrics" :key="x.sub">
+          <dt>{{ x.sub }}</dt>
+          <dd>{{ x.text }}</dd>
         </div>
-      </div>
+      </dl>
+      <dl class="identity" aria-label="基本信息">
+        <div v-for="[key, value] in identity" :key="key">
+          <dt>{{ key }}</dt>
+          <dd>{{ value }}</dd>
+        </div>
+      </dl>
       <div v-for="line in data.focus" class="focusline">
         <small>{{ line.label }}</small>
         <template v-for="(x, i) in line.values"
@@ -257,31 +302,38 @@ function scroll(i: number) {
   grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
   gap: 12px;
   margin: 14px 0;
-}
-.metrics > div {
-  padding: 14px;
+  padding: 15px 16px;
   background: #f4f8ff;
-  border-radius: 10px;
-  border: 1px solid #eaf0fa;
-  min-width: 0;
+  border-radius: 8px;
 }
-.metrics small {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  color: #536989;
+.intro dt {
+  color: var(--muted);
+  font-size: 12px;
 }
-.metrics svg {
-  width: 16px;
-  color: #3166ce;
+.intro dd {
+  margin: 0;
 }
-.metrics b {
-  display: block;
-  font-size: 18px;
-  margin: 6px 0 2px;
-  line-height: 1.4;
+.metrics dd {
+  font-weight: 600;
+  font-size: 16px;
+  margin-top: 5px;
 }
-.metrics span,
+.identity {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px 24px;
+  margin: 20px 0 10px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.identity > div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: baseline;
+}
+.identity dd {
+  font-size: 14px;
+}
 small,
 p {
   color: var(--muted);
@@ -398,10 +450,10 @@ td {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
   }
-  .metrics > div {
-    padding: 10px;
+  .identity {
+    gap: 10px;
   }
-  .metrics b {
+  .metrics dd {
     font-size: 15px;
   }
   .links,

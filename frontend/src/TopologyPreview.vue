@@ -105,8 +105,7 @@ onBeforeUnmount(() => modal.value?.close());
             </p>
             <div class="metrics">
               <div v-for="item in data.metrics">
-                <small>{{ item.sub }}</small><b>{{ item.text }}</b
-                ><span v-if="item.id">{{ item.id }}</span>
+                <small>{{ item.sub }}</small><b>{{ item.text }}</b>
               </div>
             </div>
             <div v-if="!staleTags(asset) && tags(asset).length" class="tags">
