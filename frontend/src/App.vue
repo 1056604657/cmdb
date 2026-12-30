@@ -3,7 +3,7 @@ import { ref, computed, nextTick } from "vue";
 import {
   api,
   statusText,
-  tags,
+  displayTags,
   staleTags,
   mock,
   setToken,
@@ -266,14 +266,22 @@ async function navigate(
     }
   }
 }
+const loadingRelations = "正在加载资源关联和拓扑节点…";
 const relationState = ref("");
+// Keep the host summary in place as the slower related resources arrive.
+const hostLoading = computed(
+  () =>
+    view.value === "list" &&
+    asset.value?.kind === "compute.instance" &&
+    relationState.value === loadingRelations,
+);
 let relationRequest: AbortController | undefined;
 let relationTask: Promise<void> | undefined;
 async function loadFirstRelations(target: Asset) {
   relationRequest?.abort();
   const request = new AbortController();
   relationRequest = request;
-  relationState.value = "正在加载资源关联和拓扑节点…";
+  relationState.value = loadingRelations;
   try {
     const result = await relations(target.id, 0, request.signal);
     if (request.signal.aborted || asset.value !== target) return;
@@ -353,6 +361,7 @@ async function load(
   me.value = user;
   category.value =
     restoredCategory ?? (id === asset.value?.id ? category.value : "");
+  if (id !== asset.value?.id) hostGroup.value = "";
   asset.value = detail;
   view.value = section;
   window.scrollTo(0, 0);
@@ -363,6 +372,7 @@ async function load(
   if (detail && section === "history") void readChanges(detail.id);
 }
 const category = ref("");
+const hostGroup = ref("");
 const atlasKey = ref(0);
 
 const sessionKey = String(Math.random());
@@ -373,6 +383,7 @@ type LocationState = {
   name: string;
   scroll: number;
   category: string;
+  hostGroup: string;
   sizes: Record<string, number>;
   size: number;
   filters: [string, string, string, string, number, number];
@@ -386,6 +397,7 @@ function snapshot(): LocationState {
     name: asset.value?.name || nav[view.value][0],
     scroll: window.scrollY,
     category: category.value,
+    hostGroup: hostGroup.value,
     size: edges.value.length,
     sizes: asset.value
       ? Object.fromEntries(
@@ -422,6 +434,7 @@ async function restore(
     loc.filters;
   await load(loc.section, loc.id, signal, false, loc.category);
   if (signal.aborted) return;
+  hostGroup.value = loc.hostGroup;
   trail.value = previousTrail;
   if (loc.size && edges.value.length < loc.size) await relationTask;
   if (signal.aborted) return;
@@ -625,8 +638,14 @@ if (mock) go("list");
           </button></template
         >
       </div>
-      <div class="heading">
+      <div
+        class="heading"
+        :class="{ 'host-heading': asset?.kind === 'compute.instance' }"
+      >
         <div>
+          <span v-if="asset?.kind === 'compute.instance'" class="host-icon"
+            ><Icon name="server"
+          /></span>
           <h1>{{ title }}</h1>
         </div>
         <div class="row">
@@ -688,7 +707,11 @@ if (mock) go("list");
             本批次使用旧版关联规则，已隐藏旧路径。请在采集管理重新采集本账号和地域，核对更新后的关系。
           </p>
           <div
-            v-if="relationState && (view === 'list' || view === 'graph')"
+            v-if="
+              relationState &&
+              !hostLoading &&
+              (view === 'list' || view === 'graph')
+            "
             class="pad"
             role="status"
           >
@@ -737,6 +760,7 @@ if (mock) go("list");
           </div>
           <AssetDetail
             v-else
+            v-model:host-group="hostGroup"
             :scope="at(asset.scope)"
             :asset="asset"
             :key="asset.id"
@@ -749,7 +773,11 @@ if (mock) go("list");
             @preview="explorer?.preview(asset.id, 'links')"
             @tag="byTag"
             @graph="go('graph', asset.id)"
-          />
+          >
+            <div v-if="hostLoading" class="pad" role="status">
+              {{ relationState }}
+            </div>
+          </AssetDetail>
           <div class="pad" v-if="more && view === 'list'">
             <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
@@ -875,8 +903,8 @@ if (mock) go("list");
                       "
                       >{{
                         (staleTags(r) && r.fields.tags ? "上次有效值 · " : "") +
-                        (tags(r).join(" · ") ||
-                          (r.fields.tags ? "空标签集" : "标签未知"))
+                        (displayTags(r).join(" · ") ||
+                          (r.fields.tags ? "暂无标签" : "标签未知"))
                       }}</small
                     >
                   </td>

@@ -219,10 +219,19 @@ export interface Route {
 }
 export const staleTags = (r: Asset) =>
   Boolean(r.missing || r.paused || r.field_meta?.tags?.retained);
-export const tags = (r: Asset) =>
-  Object.entries((r.fields.tags ?? {}) as Record<string, string>).map(
-    ([k, v]) => k + "=" + v,
-  );
+const tagEntries = (r: Asset) =>
+  Object.entries((r.fields.tags ?? {}) as Record<string, string>);
+const tagText = ([k, v]: [string, string]) => k + "=" + v;
+export const tags = (r: Asset) => tagEntries(r).map(tagText);
+
+// Only suppress the provider's default project in display lists. Raw field
+// inspection, billing and exact queries still use all tags.
+export const displayTags = (r: Asset) =>
+  tagEntries(r)
+    .filter(
+      ([k, v]) => k.trim() !== "默认项目" && String(v).trim() !== "默认项目",
+    )
+    .map(tagText);
 
 export type Business = {
   batch: number;

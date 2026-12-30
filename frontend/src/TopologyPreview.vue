@@ -3,7 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import {
   api,
   remaining,
-  tags,
+  displayTags,
   staleTags,
   type Asset,
   type Edge,
@@ -108,8 +108,11 @@ onBeforeUnmount(() => modal.value?.close());
                 <small>{{ item.sub }}</small><b>{{ item.text }}</b>
               </div>
             </div>
-            <div v-if="!staleTags(asset) && tags(asset).length" class="tags">
-              <span v-for="t in tags(asset)">{{ t }}</span>
+            <div
+              v-if="!staleTags(asset) && displayTags(asset).length"
+              class="tags"
+            >
+              <span v-for="t in displayTags(asset)">{{ t }}</span>
             </div>
             <dl v-for="row in data.focus">
               <dt>{{ row.label }}</dt>

@@ -9,7 +9,7 @@ import Branch from "./Branch.vue";
 import ServiceImpact from "./ServiceImpact.vue";
 import {
   api,
-  tags,
+  displayTags,
   staleTags,
   type Asset,
   type Business,
@@ -229,9 +229,10 @@ function navigate(id: string, center: boolean) {
     </button>
     <div class="maphead">
       <b>{{ kinds[asset.kind] }} · {{ asset.name }}</b
-      ><span class="tag" v-for="t in staleTags(asset) ? [] : tags(asset)">{{
-        t
-      }}</span
+      ><span
+        class="tag"
+        v-for="t in staleTags(asset) ? [] : displayTags(asset)"
+        >{{ t }}</span
       ><small>批次 #{{ asset.batch }} · 配置关系不代表实际可达</small>
     </div>
     <div class="switches">

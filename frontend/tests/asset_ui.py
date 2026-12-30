@@ -130,11 +130,23 @@ with sync_playwright() as p:
         page.go_back()
         page.wait_for_selector('h1:text("bj-analytics-04")')
         architecture.wait_for()
+    def default_projects(route):
+        response = route.fetch()
+        host = response.json()
+        host['fields']['tags'].update({'所属项目': '默认项目', '默认项目': '', '项目': '默认项目组'})
+        route.fulfill(response=response, json=host)
+
     openname('cn-api-gateway-01')
     assert '32768 MiB' in page.locator('.metrics').inner_text()
+    assert '火山引擎' in page.locator('.host-summary').inner_text()
+    if live:
+        page.route('**/resources/*?view=overview', default_projects, times=1)
     openname('bj-api-gateway-01')
     tags = page.get_by_role('region', name='资源标签')
-    assert sorted(tags.locator('button').all_inner_texts()) == ['env=prod', 'service=api-gateway']
+    expected_tags = ['env=prod', 'service=api-gateway']
+    if live:
+        expected_tags.append('项目=默认项目组')
+    assert sorted(tags.locator('button').all_inner_texts()) == expected_tags
     assert '业务归属' not in page.locator('.overview').inner_text()
     assert '32 GB' in page.locator('.metrics').inner_text()
     assert not page.locator('.heading p').count()
@@ -145,13 +157,29 @@ with sync_playwright() as p:
     assert info.locator('div').filter(has_text='云账号').locator('dd').inner_text() == '业务中台'
     assert info.locator('div').filter(has_text='地域').locator('dd').inner_text() == 'bj'
     assert info.locator('div').filter(has_text='主机名').locator('dd').inner_text() == 'bj-api-gateway-01'
-    page.set_viewport_size({'width': 390, 'height': 844})
-    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    assert page.locator('.host-summary h2').all_inner_texts() == ['实例信息', '系统配置', '计费与生命周期']
+    assert len({int(d.bounding_box()['y']) for d in info.all()}) == 1
+    assert page.get_by_role('button', name='复制私网地址').is_visible()
+    assert page.get_by_role('button', name='复制实例 ID').is_visible()
+    controls = page.get_by_role('group', name='关联配置')
+    assert '10.20.1.11' in block('网卡').inner_text()
+    controls.get_by_text('安全规则').click()
+    assert block('入站规则').is_visible() and block('出站规则').is_visible()
+    assert not block('网卡').count()
+    for width in [320, 390]:
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert len({int(d.bounding_box()['y']) for d in info.all()}) == 3
+        assert metrics.locator('dd span').nth(1).evaluate('s => s.clientHeight <= parseFloat(getComputedStyle(s).lineHeight) + 1')
+        assert block('入站规则').locator('.scroll').evaluate('el => el.scrollWidth <= el.clientWidth')
+    controls.get_by_text('网络与网卡').click()
     page.set_viewport_size({'width': 1440, 'height': 950})
     assert 'prod-web' in page.locator('.intro').inner_text()
     assert '10.20.1.11' in page.locator('.intro').inner_text()
     page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()
     assert page.locator('.technical').filter(has_text='完整字段与来源').locator('dt').count() >= 22
+    if live:
+        assert '所属项目=默认项目' in page.locator('.technical').filter(has_text='完整字段与来源').inner_text()
     page.locator('.technical').filter(has_text='完整字段与来源').locator('summary').click()
     page.evaluate('window.scrollTo(0,0)')
     page.set_viewport_size(dict(width=390, height=844))

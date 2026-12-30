@@ -1,4 +1,8 @@
 export const paths: Record<string, string> = {
+  copy: "M9 8h11v13H9zM15 5V3H4v13h2",
+  calendar: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 14h2m4 0h2m-8 3h2",
+  cpu: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+  tag: "M3 3h9l10 10-9 9L3 12zM8 7a1 1 0 1 1 0 2 1 1 0 1 1 0-2",
   box: "M12 2 2 7v10l10 5 10-5V7L12 2M2 7l10 5 10-5M12 22V12M7 4.5l10 5",
   stack: "M2 7l10-5 10 5-10 5L2 7m0 5 10 5 10-5M2 17l10 5 10-5",
   graph: "M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4",

@@ -53,6 +53,19 @@ with sync_playwright() as pw:
     page.get_by_role("heading", name=host, exact=True).first.wait_for()
     assert page.locator(".overview .metrics").is_visible()
     page.get_by_text("正在加载资源关联和拓扑节点…").wait_for(state="hidden")
+    controls = page.get_by_role("group", name="关联配置")
+    page.evaluate("calls=[]")
+    controls.get_by_text("存储").click()
+    disk = page.locator(".overview .block table button").first
+    disk.wait_for()
+    disk_name = disk.inner_text()
+    assert page.evaluate("calls") == []
+    disk.click()
+    page.get_by_role("heading", name=disk_name, exact=True).first.wait_for()
+    page.locator("button.back").first.click()
+    controls.locator("[aria-pressed=true]").filter(has_text="存储").wait_for()
+    assert disk.inner_text() == disk_name
+    controls.get_by_text("网络与网卡").click()
     page.evaluate("titles=[];window.failNext=true;calls=[]")
     jump = page.locator("main button").filter(has_text="egress").first
     jump.click()

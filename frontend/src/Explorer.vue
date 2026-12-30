@@ -2,6 +2,7 @@
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from "vue";
 import {
   api,
+  displayTags,
   tags,
   staleTags,
   type Me,
@@ -341,7 +342,7 @@ defineExpose({ preview, close });
                   [
                     r.fields.private_ip,
                     r.fields.address,
-                    ...(staleTags(r) ? [] : tags(r)),
+                    ...(staleTags(r) ? [] : displayTags(r)),
                   ]
                     .filter(Boolean)
                     .join(" · ")

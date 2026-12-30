@@ -5,13 +5,15 @@ import {
   type Scope,
   type Edge,
   tags,
+  displayTags,
   staleTags,
   remaining,
   loaded,
 } from "./api";
-import { details, ordered, raw, term } from "./detail";
+import { details, ordered, raw } from "./detail";
 import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
+import HostOverview from "./HostOverview.vue";
 const p = defineProps<{
   asset: Asset;
   scope?: Scope;
@@ -38,13 +40,12 @@ const groups = computed(() => {
   }
   return d;
 });
+const isHost = computed(() => p.asset.kind === "compute.instance");
+const visibleTags = computed(() => displayTags(p.asset));
 const identity = computed(() => {
   const { asset, scope } = p;
-  const host = asset.kind === "compute.instance";
-  const field = (key: string) =>
-    asset.field_meta?.[key]?.retained ? "" : raw(asset.fields[key]);
   const info = [
-    [host ? "实例 ID" : "资源 ID", asset.native_id],
+    ["资源 ID", asset.native_id],
     [
       "云厂商",
       scope?.provider === "baidu"
@@ -56,20 +57,8 @@ const identity = computed(() => {
     ["云产品", asset.product],
     ["云账号", scope?.name || scope?.account],
     ["地域", scope?.region],
-    ["可用区", field("zone")],
+    ["可用区", asset.field_meta?.zone?.retained ? "" : raw(asset.fields.zone)],
   ];
-  if (host) {
-    info.push(
-      ["主机名", field("hostname")],
-      ["实例规格", field("sku")],
-      ["系统架构", field("arch")],
-      ["镜像 ID", field("image_ref")],
-      ["主网卡 MAC", field("primary_mac")],
-      ["计费方式", term(field("billing"))],
-      ["到期时间", field("expires_at").replace("T", " ").replace(/Z$/, " UTC")],
-      ["删除保护", field("deletion_protection")],
-    );
-  }
   return info.filter(
     ([label, value]) =>
       value &&
@@ -79,6 +68,38 @@ const identity = computed(() => {
       ),
   );
 });
+const selectedGroup = defineModel<string>("hostGroup", { default: "" });
+const hostGroups = computed(() => {
+  if (!isHost.value || !p.relations) return [];
+  const sections = data.value.sections;
+  const categories = [
+    { label: "网络与网卡", titles: ["网卡", "NAT 候选路径", "路由与下一跳"] },
+    { label: "负载均衡", titles: ["负载均衡与入口", "伸缩组接入"] },
+    { label: "安全规则", titles: ["入站规则", "出站规则", "方向未知规则"] },
+    { label: "存储", titles: ["云盘与快照", "文件挂载"] },
+    { label: "集群与伸缩", titles: ["节点池", "伸缩组与主机"] },
+  ];
+  const listed = new Set(categories.flatMap((g) => g.titles));
+  const other = sections.filter((s) => !listed.has(s.title));
+  if (other.length)
+    categories.push({ label: "其他配置", titles: other.map((s) => s.title) });
+  const available = categories
+    .map((g) => ({
+      label: g.label,
+      sections: g.titles.flatMap((t) => sections.filter((s) => s.title === t)),
+    }))
+    .filter((g) => g.sections.length);
+  available.push({ label: "直接关联", sections: [] });
+  return available;
+});
+const activeGroup = computed(
+  () =>
+    hostGroups.value.find((g) => g.label === selectedGroup.value) ||
+    hostGroups.value[0],
+);
+const sections = computed(() =>
+  isHost.value ? activeGroup.value?.sections || [] : data.value.sections,
+);
 const fieldSearch = ref("");
 const fields = computed(() =>
   ordered(p.asset).filter((k) =>
@@ -93,7 +114,7 @@ function scroll(i: number) {
 }
 </script>
 <template>
-  <div class="overview">
+  <div class="overview" :class="{ host: isHost }">
     <div v-if="asset.paused" class="note danger">
       此产品本次未更新，显示上次采到的批次 #{{
         asset.batch
@@ -117,7 +138,15 @@ function scroll(i: number) {
           .join("、")
       }}
     </div>
-    <div class="intro">
+    <HostOverview
+      v-if="isHost"
+      :asset="asset"
+      :scope="scope"
+      :focus="data.focus"
+      :metrics="data.metrics"
+      @jump="emit('jump', $event)"
+    />
+    <div v-else class="intro">
       <h2>{{ kinds[asset.kind] || asset.product }}概览</h2>
       <dl class="metrics">
         <div v-for="x in data.metrics" :key="x.sub">
@@ -141,12 +170,14 @@ function scroll(i: number) {
         </template>
       </div>
     </div>
-    <section class="pad" aria-label="资源标签">
-      <h2>资源标签</h2>
+    <section :class="isHost ? 'host-tags' : 'pad'" aria-label="资源标签">
+      <h2><Icon v-if="isHost" name="tag" />资源标签</h2>
       <div class="tagbox">
-        <strong v-if="staleTags(asset) && asset.fields.tags">上次有效值</strong>
+        <strong v-if="staleTags(asset) && visibleTags.length"
+          >上次有效值</strong
+        >
         <button
-          v-for="t in tags(asset)"
+          v-for="t in visibleTags"
           :key="t"
           :disabled="staleTags(asset)"
           title="在资产台账中筛选此标签"
@@ -154,14 +185,30 @@ function scroll(i: number) {
         >
           {{ t }}
         </button>
-        <small v-if="!tags(asset).length">{{
+        <small v-if="!visibleTags.length">{{
           asset.fields.tags ? "暂无标签" : "未获取云标签"
         }}</small>
       </div>
     </section>
-    <div class="bar" v-if="data.sections.length">
+    <div class="bar" v-if="!isHost && data.sections.length">
       <button v-for="(s, i) in data.sections" @click="scroll(i)">
         {{ s.title }} <em>{{ s.rows.length }}</em>
+      </button>
+    </div>
+    <slot />
+    <div
+      v-if="hostGroups.length"
+      class="host-groups"
+      role="group"
+      aria-label="关联配置"
+    >
+      <button
+        v-for="g in hostGroups"
+        :key="g.label"
+        :aria-pressed="activeGroup.label === g.label"
+        @click="selectedGroup = g.label"
+      >
+        {{ g.label }}
       </button>
     </div>
     <div class="bar" v-if="remaining(asset).length">
@@ -171,7 +218,12 @@ function scroll(i: number) {
       </button>
     </div>
     <div v-if="more" class="note">当前展示已加载的关联。可在下方继续加载。</div>
-    <div class="block" :id="'section-' + i" v-for="(s, i) in data.sections">
+    <div
+      class="block"
+      :id="'section-' + i"
+      v-for="(s, i) in sections"
+      :key="s.title"
+    >
       <h3>
         {{ s.title }} <small>{{ s.rows.length }}</small>
       </h3>
@@ -190,7 +242,7 @@ function scroll(i: number) {
                 expanded.has(s.title) ? undefined : 5,
               )"
             >
-              <td v-for="x in r">
+              <td v-for="(x, column) in r" :data-label="s.columns[column]">
                 <button
                   v-if="x.id && x.id !== asset.id"
                   class="link"
@@ -219,7 +271,10 @@ function scroll(i: number) {
         }}
       </button>
     </div>
-    <div class="block" v-if="relations">
+    <div
+      class="block"
+      v-if="relations && (!isHost || activeGroup?.label === '直接关联')"
+    >
       <div class="spread">
         <h3>直接关联</h3>
         <div class="row">
@@ -291,7 +346,7 @@ function scroll(i: number) {
 .overview {
   overflow-wrap: anywhere;
 }
-.intro,
+.intro:not(.host-summary),
 .block {
   padding: 20px 22px;
 }
@@ -443,7 +498,7 @@ td {
   padding: 11px 13px;
 }
 @media (max-width: 700px) {
-  .intro,
+  .intro:not(.host-summary),
   .block,
   .bar {
     padding: 14px;
@@ -469,6 +524,175 @@ td {
   }
   .overview :deep(.pad) {
     padding: 14px;
+  }
+}
+.host-tags {
+  padding: 0 24px 17px;
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: baseline;
+}
+.host-tags h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #586c89;
+  font-size: 13px;
+  font-weight: 400;
+}
+.host-tags svg {
+  width: 16px;
+  height: 16px;
+  color: #6b80a1;
+}
+.host-tags .tagbox button {
+  color: #2853ac;
+  background: #f0f5ff;
+  border: 1px solid #dfe9ff;
+  padding: 2px 9px;
+  border-radius: 5px;
+}
+.host-tags .tagbox button:hover:enabled {
+  background: #e2edff;
+  text-decoration: none;
+}
+.host-groups {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  background: #f9fbfe;
+}
+.host-groups button {
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475d79;
+  border-radius: 6px;
+}
+.host-groups button:hover {
+  background: #eaf1ff;
+  text-decoration: none;
+}
+.host-groups button[aria-pressed="true"] {
+  color: white;
+  background: #2c61dc;
+}
+.host .block {
+  padding: 18px 24px;
+}
+.host .block + .block:not(.technical) {
+  border: 0;
+  padding-top: 5px;
+}
+.host .block h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.host .block h3 small {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef3fb;
+  color: #506485;
+}
+.host .block .scroll {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.host tr:last-child td {
+  border-bottom: 0;
+}
+.host .technical {
+  padding: 0 24px;
+}
+.host .technical summary {
+  border: 0;
+  padding: 16px 0;
+  color: #465974;
+}
+.host .technical dl,
+.host .technical dl > div {
+  min-width: 0;
+}
+.host .technical dl > div {
+  grid-template-columns: minmax(80px, 30%) minmax(0, 1fr);
+}
+.host .technical input {
+  margin-top: 0;
+}
+.host .links button {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  flex-wrap: wrap;
+}
+@media (max-width: 710px) {
+  .host-tags {
+    padding-inline: 14px;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .host-groups {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 12px;
+  }
+  .host-groups button {
+    padding: 8px 0;
+    font-size: 12px;
+  }
+  .host .block {
+    padding: 14px;
+  }
+  .host .technical {
+    padding: 0 14px;
+  }
+  .host .block table,
+  .host .block tbody,
+  .host .block tr {
+    display: block;
+    white-space: normal;
+  }
+  .host .block thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .host .block tr {
+    padding: 9px 12px;
+  }
+  .host .block tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .host .block td {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0 6px;
+    border: none;
+    padding: 5px 0;
+    font-size: 13px;
+  }
+  .host .block td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .host .block td .link {
+    font-size: 13px;
+    white-space: normal;
+    text-align: left;
+    justify-content: flex-start;
+    overflow-wrap: anywhere;
+  }
+  .host .block td small {
+    grid-column: 2;
   }
 }
 </style>
