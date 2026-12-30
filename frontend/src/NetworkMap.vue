@@ -12,7 +12,7 @@ import Icon from "./Icon.vue";
 import { kinds } from "./labels";
 const p = defineProps<{ asset: Asset }>();
 const emit = defineEmits<{ jump: [string]; load: [string] }>();
-const model = computed(() => networkModel(p.asset.paths || []));
+const model = computed(() => networkModel(p.asset.paths || [], p.asset));
 const more = computed(() =>
   networkTitles.filter(
     (title) =>

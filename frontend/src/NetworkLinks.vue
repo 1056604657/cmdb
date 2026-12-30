@@ -33,12 +33,12 @@ function draw() {
   const used = new Set<string>();
   for (const { steps, title } of p.paths) {
     const nic = steps.find((n) => n.kind === "net.eni");
-    if (!nic) continue;
+
     const host = steps.find((n) => n.kind === "compute.instance");
     const nat = steps.find((n) => n.kind === "net.nat");
     const mount = title === "网络归属";
     if (!mount && title !== "SNAT 候选" && title !== "DNAT 候选") continue;
-    const from = mount ? host : nic,
+    const from = mount ? host : (nic ?? host),
       to = mount ? nic : nat;
     if (!from || !to || used.has(from.id) || used.has(to.id)) continue;
     const a = cards.get(from.id),

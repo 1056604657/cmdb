@@ -904,16 +904,37 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         }),
       );
   }
+  const primaryId =
+    a.product === "BCC" ? part("eni_refs") : part("primary_eni");
+  const nics = related("net.eni");
+  const interfaces = nics.map((x) => [
+    cell(isHost && x.native_id === primaryId ? "主网卡" : "弹性网卡"),
+    link(x),
+    cell(pick(x, "private_ip")),
+    cell(pick(x, "mac")),
+    cell(pick(x, "subnet_ref")),
+    cell(pick(x, "groups")),
+  ]);
+  if (
+    isHost &&
+    !nics.some((n) => n.native_id === primaryId) &&
+    (primaryId ||
+      part("primary_mac") ||
+      (part("private_ip") && !Array.isArray(a.fields.private_ip)))
+  ) {
+    interfaces.unshift([
+      cell("主网卡"),
+      cell(primaryId || "实例内置"),
+      cell(part("private_ip")),
+      cell(part("primary_mac")),
+      cell(part("subnet_ref")),
+      cell(part("groups")),
+    ]);
+  }
   add(
     "网卡",
-    ["网卡", "私有地址", "MAC", "子网", "安全组"],
-    related("net.eni").map((x) => [
-      link(x),
-      cell(pick(x, "private_ip")),
-      cell(pick(x, "mac")),
-      cell(pick(x, "subnet_ref")),
-      cell(pick(x, "groups")),
-    ]),
+    ["类型", "网卡", "私有地址", "MAC", "子网", "安全组"],
+    interfaces,
   );
   add(
     "云盘与快照",

@@ -63,6 +63,8 @@ const identity = computed(() => {
       ["主机名", field("hostname")],
       ["实例规格", field("sku")],
       ["系统架构", field("arch")],
+      ["镜像 ID", field("image_ref")],
+      ["主网卡 MAC", field("primary_mac")],
       ["计费方式", term(field("billing"))],
       ["到期时间", field("expires_at").replace("T", " ").replace(/Z$/, " UTC")],
       ["删除保护", field("deletion_protection")],

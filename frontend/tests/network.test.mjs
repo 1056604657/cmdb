@@ -65,3 +65,26 @@ test("firewall protection remains separate from routes and deduplicates evidence
     assert.equal(model.routing.length, 0);
   }
 });
+
+test("embedded primary NIC remains on the host, separately attached ENI keeps its own subnet", () => {
+  const host = {
+    ...vm, product: "BCC",
+    fields: { private_ip: "10.20.1.11", eni_refs: "primary", image_ref: "unlisted" },
+    profiles: { nic: { native_id: "secondary" } },
+  };
+  const vpc = { kind: "net.vpc", id: "v" };
+  const subnet = { kind: "net.subnet", id: "s" };
+  const paths = [
+    { title: "网络归属", steps: [vm, subnet, vpc] },
+    { title: "网络归属", steps: [vm, nic, { ...subnet, id: "other" }, vpc] },
+  ];
+  const [primary, other] = networkModel(paths, host).roots[0].children;
+  assert.equal(primary.children[0].node.note, "主网卡 · 10.20.1.11");
+  assert.equal(other.children[0].node.id, nic.id);
+  assert.ok(!other.children[0].primary);
+  assert.equal(networkModel([], host).unplaced[0].node.id, vm.id);
+  host.profiles.nic.native_id = "primary";
+  const tree = networkModel(paths, host).roots[0];
+  assert.ok(tree.children[1].children[0].primary);
+  assert.equal(tree.children[0].children[0].node.note, undefined);
+});

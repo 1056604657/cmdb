@@ -133,6 +133,19 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 			adj[k] = append(adj[k], pair.dst)
 		}
 	}
+	// A verified instance-side attachment may be the only reference.
+	// Normalize it for traversal only, without adding a second persisted edge.
+	for i := range rows {
+		nic := &rows[i]
+		if nic.Kind != "net.eni" {
+			continue
+		}
+		link := key{nic.ID, "挂载主机"}
+		claims := adj[key{nic.ID, "-挂载网卡"}]
+		if len(adj[link]) == 0 && len(claims) == 1 && claims[0].Kind == "compute.instance" && fresh(nic, "instance_ref") == "" {
+			adj[link] = claims
+		}
+	}
 	less := func(a, b *Resource) bool {
 		if a.Name == b.Name {
 			return a.ID < b.ID
@@ -259,29 +272,45 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		}
 	}
 	// The DNAT APIs expose a target IP, not a server ID. Resolve only a unique
-	// current NIC in the exact same VPC. Never persist this as a binding.
+	// current endpoint in the same VPC. Never persist this as a binding.
 	type endpoint struct {
 		vpc string
 		ip  netip.Addr
 	}
 	owners := map[endpoint]*Resource{}
 	current := func(r *Resource, field string) bool { return r.Sources[field]["retained"] != true }
-	for _, nic := range ordered {
-		if nic.Kind != "net.eni" || !current(nic, "private_ip") || !current(nic, "vpc_ref") {
-			continue
+	addresses := func(r *Resource) []any {
+		if !current(r, "private_ip") {
+			return nil
 		}
-		ips, _ := nic.Fields["private_ip"].([]any)
-		for _, vpc := range adj[key{nic.ID, "所属网络"}] {
-			for _, raw := range ips {
-				ip, err := netip.ParseAddr(txt(raw))
-				if err != nil {
-					continue
-				}
-				k := endpoint{vpc.ID, ip}
-				if old, ok := owners[k]; ok && old != nic {
+		if ips, ok := r.Fields["private_ip"].([]any); ok {
+			return ips
+		}
+		return []any{r.Fields["private_ip"]}
+	}
+	// Prefer the real ENI when it confirms the same address on the same host.
+	// An address claimed by different hosts is never an unambiguous endpoint.
+	for _, kind := range []string{"net.eni", "compute.instance"} {
+		for _, n := range ordered {
+			if n.Kind != kind || !current(n, "vpc_ref") {
+				continue
+			}
+			for _, vpc := range adj[key{n.ID, "所属网络"}] {
+				for _, raw := range addresses(n) {
+					ip, err := netip.ParseAddr(txt(raw))
+					if err != nil {
+						continue
+					}
+					k := endpoint{vpc.ID, ip}
+					old, exists := owners[k]
+					if !exists {
+						owners[k] = n
+						continue
+					}
+					if old == n || old != nil && old.Kind == "net.eni" && kind == "compute.instance" && slices.Contains(adj[key{old.ID, "挂载主机"}], n) {
+						continue
+					}
 					owners[k] = nil
-				} else {
-					owners[k] = nic
 				}
 			}
 		}
@@ -568,16 +597,46 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 		case "compute.instance":
 			walk("主机配置", start, hop{"使用镜像", "image.machine", "使用镜像"})
 			walk("主机配置", start, hop{"使用规格", "spec.instance", "使用规格"})
-			walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
+			if len(next("所属子网")) == 0 {
+				walk("网络归属", start, hop{"所属网络", "net.vpc", "属于"})
+			} else {
+				walk("网络归属", start, hop{"所属子网", "net.subnet", "位于"}, hop{"所属网络", "net.vpc", "属于"})
+			}
+			walk("安全策略", start, hop{"绑定安全组", "policy.group", "绑定"}, hop{"-所属安全组", "policy.rule", "配置规则"})
+			fallthrough
 		case "net.eni":
-			if len(next("挂载主机")) == 0 {
+			hosts := next("挂载主机")
+			if r.Kind == "compute.instance" {
+				// Follow the embedded primary interface only when no independently
+				// collected interface already describes this host address.
+				represented := false
+				for _, vpc := range next("所属网络") {
+					for _, raw := range addresses(r) {
+						ip, err := netip.ParseAddr(txt(raw))
+						if err != nil {
+							continue
+						}
+						n := owners[endpoint{vpc.ID, ip}]
+						if n != nil && n.Kind == "net.eni" && slices.Contains(adj[key{n.ID, "挂载主机"}], r) && fresh(n, "subnet_ref") == fresh(r, "subnet_ref") {
+							represented = true
+						}
+					}
+				}
+				if represented {
+					continue
+				}
+				hosts = []*Resource{r}
+			} else if len(hosts) == 0 {
 				walk("安全策略", start, hop{"绑定安全组", "policy.group", "绑定"}, hop{"-所属安全组", "policy.rule", "配置规则"})
 				walk("网络归属", start, hop{"所属子网", "net.subnet", "接入"}, hop{"所属网络", "net.vpc", "属于"})
 			}
-			for _, vm := range next("挂载主机") {
-				p := []Step{step(vm, ""), step(r, "挂载网卡")}
+			for _, vm := range hosts {
+				p := []Step{step(vm, "")}
+				if vm != r {
+					p = append(p, step(r, "挂载网卡"))
+				}
 				for _, sub := range next("所属子网") {
-					prefix := []Step{step(vm, ""), step(r, "挂载网卡"), step(sub, "接入")}
+					prefix := append(slices.Clone(p), step(sub, "接入"))
 					for _, acl := range adj[key{sub.ID, "-适用子网"}] {
 						emit("子网策略", append(prefix, step(acl, "配置规则")))
 					}
@@ -610,7 +669,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 									if err != nil {
 										continue
 									}
-									ips, _ := r.Fields["private_ip"].([]any)
+									ips := addresses(r)
 									matched := false
 									for _, raw := range ips {
 										ip, e := netip.ParseAddr(txt(raw))
@@ -643,7 +702,7 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 					}
 				}
 				if current(r, "private_ip") && current(r, "instance_ref") {
-					ips, _ := r.Fields["private_ip"].([]any)
+					ips := addresses(r)
 					for _, vpc := range next("所属网络") {
 						for _, candidate := range snats[vpc.ID] {
 							for _, raw := range ips {
@@ -651,11 +710,14 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 								if err != nil || owners[endpoint{vpc.ID, ip}] != r || !candidate.prefix.Contains(ip) {
 									continue
 								}
-								emit("SNAT 候选", []Step{step(vm, ""), step(r, "挂载网卡"), step(candidate.rule, "网段匹配"), step(candidate.nat, "所属网关")})
+								emit("SNAT 候选", append(slices.Clone(p), step(candidate.rule, "网段匹配"), step(candidate.nat, "所属网关")))
 								break
 							}
 						}
 					}
+				}
+				if vm == r {
+					continue
 				}
 				walk("网络归属", p, hop{"所属子网", "net.subnet", "接入"}, hop{"所属网络", "net.vpc", "属于"})
 				if len(next("绑定安全组")) > 0 {
@@ -694,6 +756,10 @@ func buildPaths(rows []Resource, edges map[Edge]bool) []PathPage {
 				for _, vpc := range adj[key{nat.ID, "所属网络"}] {
 					nic := owners[endpoint{vpc.ID, ip}]
 					if nic == nil || !current(nic, "instance_ref") {
+						continue
+					}
+					if nic.Kind == "compute.instance" {
+						emit("DNAT 候选", []Step{step(nat, ""), step(r, "目标转换"), step(nic, "地址匹配")})
 						continue
 					}
 					for _, vm := range adj[key{nic.ID, "挂载主机"}] {

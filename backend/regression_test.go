@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"github.com/1056604657/cmdb/backend/collector"
 	"testing"
 )
@@ -352,4 +353,100 @@ func TestExtendedRelations(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestEmbeddedPrimaryWithoutImageOrENI(t *testing.T) {
+	rows, _ := scenario(t, "baidu", func(op string, m M) {
+		switch op {
+		case "benil":
+			m["enis"] = []any{}
+		case "bimg":
+			m["images"] = []any{}
+		case "bdetail":
+			h := m["instance"].(M)
+			n := h["nicInfo"].(M)
+			n["ips"] = []any{M{"privateIp": h["internalIp"], "primary": "true"}}
+			n["subnetId"] = h["subnetId"]
+			n["vpcId"] = h["vpcId"]
+			n["securityGroups"] = []any{"sg-web"}
+			for _, k := range []string{"internalIp", "subnetId", "vpcId"} {
+				delete(h, k)
+			}
+		case "broute":
+			m["routeRules"].([]any)[0].(M)["sourceAddress"] = "10.20.1.0/24"
+		}
+	})
+	for _, r := range rows {
+		if r.Kind != "compute.instance" || r.Native != "i-demo-01" {
+			continue
+		}
+		if len(r.Unresolved) > 0 || r.Fields["image_ref"] != "img-ubuntu" || r.Fields["private_ip"] != "10.20.1.11" {
+			t.Fatal(r.Unresolved, r.Fields)
+		}
+		for _, title := range []string{"网络归属", "安全策略", "子网策略", "路由候选", "DNAT 候选", "SNAT 候选"} {
+			if r.PathCounts[title] == 0 {
+				t.Fatal(title, r.PathCounts)
+			}
+		}
+		for _, p := range r.Paths {
+			for _, s := range p.Steps {
+				if s.Kind == "net.eni" || s.Kind == "image.machine" {
+					t.Fatal(p)
+				}
+			}
+		}
+		return
+	}
+	t.Fatal("host missing")
+}
+
+func TestOptionalHostAPIFailure(t *testing.T) {
+	replay := collector.Replay("baidu")
+	items, _, report, err := collector.CollectAll("baidu", "bj", func(op string, m M) (M, error) {
+		if op == "beni" || op == "bimg" {
+			return nil, errors.New("unavailable")
+		}
+		return replay(op, m)
+	}, true)
+	if err != nil || report["BCC"].Count != 6 || report["bcc_interfaces"].Status != "failed" || report["image.machine"].Status != "failed" || report["ENI"].Count != 6 {
+		t.Fatal(err, report)
+	}
+	for _, a := range items {
+		if a.Kind == "compute.instance" && a.Fields["image_ref"] == nil {
+			t.Fatal("image id lost")
+		}
+	}
+}
+
+func TestSecondarySubnetNotHostPlacement(t *testing.T) {
+	rows, _ := scenario(t, "volcengine", func(op string, m M) {
+		if op != "vlist" {
+			return
+		}
+		h := m["Result"].(M)["Instances"].([]any)[0].(M)
+		n := h["NetworkInterfaces"].([]any)[0].(M)
+		n["Type"] = "Primary"
+		h["NetworkInterfaces"] = []any{M{"Type": "Secondary", "NetworkInterfaceId": "eni-extra", "SubnetId": "subnet-extra", "PrimaryIpAddress": "10.20.2.22"}, n}
+	})
+	for _, r := range rows {
+		if r.Fields["primary_eni"] == "eni-1" {
+			if fresh(&r, "subnet_ref") != "subnet-app" || fresh(&r, "private_ip") != "10.20.1.11" || fresh(&r, "eni_refs") != "eni-extra eni-1" {
+				t.Fatal(r.Fields)
+			}
+			return
+		}
+	}
+	t.Fatal("primary interface not recognized")
+}
+
+func TestInstanceOnlyAttachment(t *testing.T) {
+	rows := []Resource{{ID: "host", Kind: "compute.instance"}, {ID: "secondary", Kind: "net.eni"}, {ID: "sub", Kind: "net.subnet"}}
+	edges := map[Edge]bool{{0, "host", "secondary", "挂载网卡"}: true, {0, "secondary", "sub", "所属子网"}: true}
+	buildPaths(rows, edges)
+	for _, p := range rows[0].Paths {
+		if p.Title == "网络归属" && len(p.Steps) == 3 && p.Steps[1].ID == "secondary" && p.Steps[2].ID == "sub" && len(edges) == 2 {
+			return
+		}
+	}
+	t.Fatal(rows[0].Paths)
 }

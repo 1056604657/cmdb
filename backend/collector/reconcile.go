@@ -31,6 +31,24 @@ func reconcile(items map[string]*Asset) {
 		}
 	}
 	for identity, a := range items {
+		// A provider image ID or built-in NIC ID may exist only on the instance.
+		// Preserve the observed fields, without manufacturing missing asset edges.
+		a.Links = slices.DeleteFunc(a.Links, func(l Link) bool {
+			if items[l.Target] != nil {
+				return false
+			}
+			if l.Relation == "使用镜像" {
+				return true
+			}
+			if l.Relation != "挂载网卡" {
+				return false
+			}
+			id := str(a.Fields["primary_eni"])
+			if a.Product == "BCC" {
+				id = str(a.Fields["eni_refs"])
+			}
+			return id != "" && l.Target == key("net.eni", "", id)
+		})
 		for i, l := range a.Links {
 			b := items[l.Target]
 			if b == nil {

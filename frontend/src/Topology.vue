@@ -90,6 +90,10 @@ const routes = computed(() => {
 const available = computed(() =>
   Object.keys(views).filter(
     (k) =>
+      (k === "网络架构" &&
+        p.asset.kind === "compute.instance" &&
+        !p.asset.missing &&
+        !p.asset.paused) ||
       views[k].some((t) => routes.value.has(t)) ||
       (k === "业务依赖" && routes.value.size > 0),
   ),

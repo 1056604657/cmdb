@@ -1,4 +1,4 @@
-import type { Route, Step } from "./api";
+import type { Asset, Route, Step } from "./api";
 
 export const networkTitles = [
   "网络归属",
@@ -18,13 +18,14 @@ export interface Placement {
   node: Step;
   children: Placement[];
   links: Set<string>;
+  primary?: boolean;
 }
 export interface Related {
   node: Step;
   labels: Set<string>;
   candidate: boolean;
 }
-export function networkModel(paths: Route[]) {
+export function networkModel(paths: Route[], focus?: Asset) {
   const nodes = new Map<string, Placement>();
   const parents = new Map<string, Set<string>>();
   const guards = new Map<string, Related>();
@@ -47,6 +48,32 @@ export function networkModel(paths: Route[]) {
       if (!parents.has(node.id)) parents.set(node.id, new Set());
       parents.get(node.id)!.add(next.id);
     }
+  }
+  if (focus?.kind === "compute.instance" && !focus.missing && !focus.paused) {
+    const fresh = (key: string) =>
+      focus.field_meta?.[key]?.retained ? "" : String(focus.fields[key] ?? "");
+    const ip = fresh("private_ip");
+    const host = remember({ id: focus.id, kind: focus.kind, name: focus.name });
+    const primaryId =
+      focus.product === "BCC" ? fresh("eni_refs") : fresh("primary_eni");
+    const primary =
+      primaryId &&
+      [...nodes.values()].find(
+        ({ node }) =>
+          node.kind === "net.eni" &&
+          focus.profiles?.[node.id]?.native_id === primaryId,
+      );
+    if (primary) {
+      primary.primary = true;
+    } else if (ip && !ip.includes(",")) {
+      host.node = { ...host.node, note: "主网卡 · " + ip };
+    } else if (primaryId || fresh("primary_mac")) {
+      host.links.add("主网卡 · " + (fresh("primary_mac") || primaryId));
+    }
+    if (!parents.has(focus.id) && fresh("subnet_ref"))
+      host.links.add("实例子网 ID · " + fresh("subnet_ref"));
+    if (!parents.has(focus.id) && fresh("vpc_ref"))
+      host.links.add("实例 VPC ID · " + fresh("vpc_ref"));
   }
   const roots: Placement[] = [];
   for (const item of nodes.values()) {
@@ -76,7 +103,9 @@ export function networkModel(paths: Route[]) {
         entry.labels.add((candidate ? "候选 · " : "") + label);
       if (!candidate) entry.candidate = false;
     }
-    const nic = steps.find((s) => s.kind === "net.eni");
+    const nic =
+      steps.find((s) => s.kind === "net.eni") ??
+      steps.find((s) => s.kind === "compute.instance");
     const gateway = steps.find((s) => s.kind === "net.nat");
     const table = steps.find((s) => s.kind === "net.route_table");
 

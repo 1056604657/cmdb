@@ -31,7 +31,13 @@ const emit = defineEmits<{ jump: [string] }>();
         "
       />
       <span
-        >{{ item.node.kind === "net.vpc" ? "VPC" : kinds[item.node.kind] }}
+        >{{
+          item.primary
+            ? "主网卡"
+            : item.node.kind === "net.vpc"
+              ? "VPC"
+              : kinds[item.node.kind]
+        }}
         <b>{{ item.node.name }}</b></span
       >
       <small v-if="item.node.note">{{ item.node.note }}</small>

@@ -21,28 +21,78 @@ func (r *reader) inventory() {
 		if b {
 			for _, x := range r.rows("blist") {
 				d := r.detail("bdetail", "instanceId", x["id"], "id")
-				r.add(item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion"))
+				a := item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion", "primary_mac=nicInfo.macAddress", "groups=nicInfo.securityGroups[]")
+				// nicInfo describes the built-in interface, even when no ENI is listed.
+				for k, path := range map[string]string{"subnet_ref": "nicInfo.subnetId", "vpc_ref": "nicInfo.vpcId"} {
+					if str(a.Fields[k]) == "" {
+						a.set("bdetail", k, "instance."+path, field(d, path))
+					}
+				}
+				if str(a.Fields["private_ip"]) == "" {
+					if info, ok := d["nicInfo"].(M); ok {
+						for _, v := range children(info, "ips") {
+							ip := obj(v)
+							if strings.EqualFold(str(ip["primary"]), "true") || str(ip["primary"]) == "1" {
+								a.set("bdetail", "private_ip", "instance.nicInfo.ips[].privateIp", ip["privateIp"])
+								break
+							}
+						}
+					}
+				}
+				r.add(a)
 			}
 		} else {
 			for _, x := range r.rows("vlist") {
-				r.add(item(vm, "ECS", "").read("vlist", x, "private_ip=NetworkInterfaces[].PrimaryIpAddress", "subnet_ref=NetworkInterfaces[].SubnetId", "public_ip=EipAddress.IpAddress"))
+				a := item(vm, "ECS", "").read("vlist", x, "public_ip=EipAddress.IpAddress")
+				// PrimaryIpAddress is per interface. Never use a secondary ENI's subnet as the host's.
+				nics := children(x, "NetworkInterfaces")
+				for _, v := range nics {
+					n := obj(v)
+					role := str(n["Type"])
+					if role == "" {
+						role = str(n["NetworkInterfaceType"])
+					}
+					if !strings.EqualFold(role, "Primary") && !(len(nics) == 1 && role == "") {
+						continue
+					}
+					for k, path := range map[string]string{"private_ip": "PrimaryIpAddress", "subnet_ref": "SubnetId"} {
+						if n[path] != nil {
+							a.set("vlist", k, "Result.Instances[].NetworkInterfaces[]."+path, []any{n[path]})
+						}
+					}
+					a.set("vlist", "primary_eni", "Result.Instances[].NetworkInterfaces[].NetworkInterfaceId", n["NetworkInterfaceId"])
+					break
+				}
+				r.add(a)
 			}
 		}
 		for _, a := range r.ofKind("compute.instance") {
 			a.link("使用镜像", "image.machine", "", a.Fields["image_ref"])
 			if !b {
 				a.link("使用规格", "spec.instance", "", a.Fields["sku"])
-				continue
 			}
-			ids := []any{}
-			for _, n := range r.rows("beni", M{"instanceId": a.ID()}) {
-				check(n["eniId"] != nil)
-				ids = append(ids, n["eniId"])
-			}
-			a.set("beni", "attached_nics", "enis[].eniId", ids)
-			a.link("挂载网卡", "net.eni", "", ids)
 		}
 	})
+	if b {
+		r.group("bcc_interfaces", "实例网卡清单", func() {
+			r.require("BCC")
+			observed := map[*Asset][]any{}
+			for _, a := range r.ofKind(vm) {
+				ids := []any{}
+				for _, n := range r.rows("beni", M{"instanceId": a.ID()}) {
+					if str(n["eniId"]) == "" {
+						continue
+					}
+					ids = append(ids, n["eniId"])
+				}
+				observed[a] = ids
+			}
+			for a, ids := range observed {
+				a.set("beni", "attached_nics", "enis[].eniId", ids)
+				a.link("挂载网卡", "net.eni", "", ids)
+			}
+		})
+	}
 	r.group("VPC", "私有网络", func() {
 		if b {
 			for _, x := range r.rows("bvpcs") {
