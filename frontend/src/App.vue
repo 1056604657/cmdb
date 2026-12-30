@@ -36,6 +36,7 @@ import Admin from "./Admin.vue";
 import Costs from "./Costs.vue";
 const costState = ref({}),
   costVersion = ref(0);
+import GitLabSettings from "./GitLabSettings.vue";
 import CloudAccounts from "./CloudAccounts.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -54,6 +55,7 @@ const nav: Record<string, string[]> = {
   cost: ["成本中心", "graph"],
   access: ["我的权限", "shield"],
   accounts: ["云账号管理", "cloud"],
+  gitlab: ["GitLab 接入", "branch"],
   admin: ["权限管理", "settings"],
 };
 const accountVersion = ref(0);
@@ -567,7 +569,7 @@ if (mock) go("list");
           v-if="
             k === 'history' || k === 'graph' || k === 'impact'
               ? false
-              : k === 'admin' || k === 'accounts'
+              : k === 'admin' || k === 'accounts' || k === 'gitlab'
                 ? me.admin
                 : k === 'cost'
                   ? !mock && any('cost.read')
@@ -605,7 +607,10 @@ if (mock) go("list");
         <button class="mobile" aria-label="菜单" @click="open = true">
           <Icon name="menu" /></button
         >{{
-          view === "admin" || view === "accounts" || view === "access"
+          view === "admin" ||
+          view === "accounts" ||
+          view === "gitlab" ||
+          view === "access"
             ? "系统管理"
             : view === "cost"
               ? "费用管理"
@@ -662,7 +667,7 @@ if (mock) go("list");
             <Icon name="time" />采集管理
           </button>
           <button
-            v-if="view !== 'admin'"
+            v-if="view !== 'admin' && view !== 'gitlab'"
             class="primary"
             :disabled="busy || !!pending"
             @click="go(view, asset?.id, true)"
@@ -1015,6 +1020,7 @@ if (mock) go("list");
           </table>
         </details>
       </section>
+      <GitLabSettings v-else-if="view === 'gitlab' && me.admin" />
       <CloudAccounts
         v-else-if="view === 'accounts' && me.admin"
         :me="me"
@@ -1025,7 +1031,7 @@ if (mock) go("list");
         v-else-if="view === 'admin' && me.admin"
       />
       <section
-        v-else-if="view === 'admin' || view === 'accounts'"
+        v-else-if="view === 'admin' || view === 'accounts' || view === 'gitlab'"
         class="panel pad"
       >
         当前用户没有管理权限。

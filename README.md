@@ -42,7 +42,7 @@ bash company.sh ps
 
 `init` 自动从当前 Git 提交构建并校验镜像、初始化数据库、启动服务。按提示设置管理员 `ops` 的初始密码（12–72 字节）。确认 `frontend`、`api` 和 `managed-worker` 均为运行状态。
 
-**立即分别加密备份 `.env.rds` 和 `.local/env/cmdb-company.env`。** 后者包含解密云账号 AK/SK 的主密钥。重装或恢复时必须保留原密钥，仅备份数据库无法恢复凭据。
+**立即分别加密备份 `.env.rds` 和 `.local/env/cmdb-company.env`。** 后者包含解密云账号 AK/SK 和 GitLab 只读令牌的主密钥。重装或恢复时必须保留原密钥，仅备份数据库无法恢复凭据。
 
 默认只监听部署机的 `127.0.0.1:9361`。在个人电脑执行以下命令并保持连接，浏览器打开 [http://127.0.0.1:9361/](http://127.0.0.1:9361/)，用 `ops` 和刚设置的密码登录。团队访问请在部署机配置公司 HTTPS 反向代理，转发到该地址。
 
@@ -68,6 +68,16 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 | 设置预算 | `cost.read`、`cost.budget` |
 
 云监控默认关闭，账单和闲置资源检查可直接使用。需要规格建议时，先确认监控 API 权限、配额及费用，再到 **成本优化 → 监控设置** 按地域启用。百度云需填写 BCM 用户 ID。
+
+### 可选接入自建 GitLab
+
+已有部署先按第 6 节升级，完成数据库迁移。以管理员身份打开 **系统管理 → GitLab 接入**。GitLab 可只部署在百度云内网，确保 CMDB 的 `api` 容器能解析并访问它的 HTTPS 地址。在 GitLab 所在 BCC 的安全组中按需放行 CMDB 的实际来源 IP 和 HTTPS 端口。
+
+1. 把 [automation/ansible](automation/ansible/) 的内容推到私有项目根目录。创建 Reporter 角色的项目访问令牌，只勾选 `read_repository`。
+2. 填服务地址（如 `https://gitlab.example.internal:8443`）、项目路径（如 `ops/cmdb-ansible`）或数字 ID、分支 `main` 和令牌。独立仓库的子目录留空。若使用公司内部 CA，展开高级选项粘贴 CA 公共证书。
+3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和「Linux 系统巡检」。目前支持一个仓库和手动同步，不会发起 SSH 连接或执行任务。
+
+[仓库导入命令、证书要求和故障处理](automation/README.md#gitlab-接入和发版)
 
 ## 5. 排查启动问题
 

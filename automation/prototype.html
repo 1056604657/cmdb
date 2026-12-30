@@ -504,6 +504,10 @@
       .offline {
         margin: 0;
       }
+      nav button {
+        padding: 0 6px;
+        font-size: 13px;
+      }
       nav {
         order: 3;
         width: 100%;
@@ -615,7 +619,8 @@
       </div>
       <nav>
         <button id="new" class="active">新建任务</button
-        ><button id="records">执行记录</button>
+        ><button id="records">执行记录</button
+        ><button id="settings">接入设置</button>
       </nav>
       <span class="badge offline">离线原型 · 仅模拟</span>
     </div>
@@ -704,7 +709,8 @@
               </select></label
             >
             <div class="info">
-              <b>ops / cmdb-ansible　<span class="code">main @ a62c1e9</span></b
+              <b id="repoInfo"
+                >ops / cmdb-ansible　<span class="code">main @ a62c1e9</span></b
               >只读检查系统负载、内存和根分区，输出每台主机的独立报告。
             </div>
             <div class="two">
@@ -781,6 +787,66 @@ df -h /</textarea>
         </div>
         <button class="primary" id="preview">预览执行计划 →</button>
       </footer>
+    </section>
+    <section id="setup" hidden>
+      <div class="toolbar">
+        <div>
+          <h1>GitLab 接入</h1>
+          <p class="muted">
+            正式入口在「系统管理 → GitLab
+            接入」。此处仅模拟操作，请勿输入真实凭据。
+          </p>
+        </div>
+      </div>
+      <div class="grid">
+        <section class="panel">
+          <div class="head">
+            <h2>Ansible 代码仓库</h2>
+            <span class="badge">仅管理员</span>
+          </div>
+          <label class="field"
+            >GitLab 服务地址<input
+              type="url"
+              id="repoURL"
+              value="https://gitlab.example.internal:8443"
+          /></label>
+          <label class="field"
+            >项目路径或数字 ID<input id="repoProject" value="ops/cmdb-ansible"
+          /></label>
+          <div class="two">
+            <label class="field"
+              >分支<input id="repoBranch" value="main"
+            /></label>
+            <label class="field"
+              >仓库子目录（可选）<input
+                id="repoDir"
+                placeholder="留空使用根目录"
+            /></label>
+          </div>
+          <label class="field"
+            >项目访问令牌<input disabled placeholder="离线原型不接收令牌"
+          /></label>
+          <p class="info">
+            正式环境使用 Reporter 角色的 read_repository 令牌。公司内部 CA
+            签发的证书可在正式页面导入。
+          </p>
+          <div class="row">
+            <button id="mockTest">模拟测试</button
+            ><button class="primary" id="mockSave">模拟保存</button>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="head">
+            <h2>Playbook 目录</h2>
+            <button id="mockSync">模拟同步</button>
+          </div>
+          <div class="info" role="status" id="repoState">
+            已同步 1 个示例任务，未连接实际 GitLab。
+          </div>
+          <b>Linux 系统巡检</b>
+          <p class="code">playbooks/system-inspection.yml</p>
+        </section>
+      </div>
     </section>
     <section id="history" hidden>
       <div class="toolbar">
@@ -912,9 +978,14 @@ df -h /</textarea>
       return el;
     }
     function screen(id) {
-      for (const k of ["create", "history", "result"]) $(k).hidden = k !== id;
+      for (const k of ["create", "history", "result", "setup"])
+        $(k).hidden = k !== id;
       $("new").classList.toggle("active", id === "create");
-      $("records").classList.toggle("active", id !== "create");
+      $("records").classList.toggle(
+        "active",
+        id === "history" || id === "result",
+      );
+      $("settings").classList.toggle("active", id === "setup");
       window.scrollTo(0, 0);
     }
     function render() {
@@ -1371,6 +1442,55 @@ df -h /</textarea>
       }
       if (!history.length) empty("jobs", "尚未提交模拟任务");
     }
+    $("settings").onclick = () => screen("setup");
+    const repoFields = ["repoURL", "repoProject", "repoBranch", "repoDir"].map(
+      $,
+    );
+    const readRepo = () => repoFields.map((el) => el.value.trim());
+    let savedRepo = readRepo();
+    function checkRepo(save) {
+      const [address, project, branch, dir] = readRepo();
+      const status = $("repoState");
+      try {
+        const url = new URL(address);
+        if (
+          url.protocol !== "https:" ||
+          url.username ||
+          url.password ||
+          url.search ||
+          url.hash ||
+          !project ||
+          !branch
+        )
+          throw Error();
+      } catch {
+        status.textContent =
+          "请填写 HTTPS 服务地址、项目和分支，请勿在地址中附带凭据。";
+        return;
+      }
+      if (save) savedRepo = readRepo();
+      status.textContent = save
+        ? "模拟配置已保存到本页，请模拟同步目录。"
+        : "模拟读取成功 · " +
+          (dir ? dir + "/" : "") +
+          "catalog.yml · 1 个示例任务";
+    }
+    $("mockTest").onclick = () => checkRepo(false);
+    $("mockSave").onclick = () => checkRepo(true);
+    $("mockSync").onclick = () => {
+      if (readRepo().some((val, i) => val !== savedRepo[i])) {
+        $("repoState").textContent = "请先模拟保存修改后的配置。";
+        return;
+      }
+      $("repoInfo").textContent =
+        savedRepo[1] + "　" + savedRepo[2] + " @ a62c1e9";
+      $("repoState").textContent =
+        "模拟同步成功 · " +
+        savedRepo[1] +
+        " · " +
+        savedRepo[2] +
+        " · 1 个示例任务";
+    };
     $("records").onclick = $("back").onclick = records;
     $("new").onclick = $("add").onclick = () => {
       retryOf = null;

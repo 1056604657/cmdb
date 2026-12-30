@@ -1075,6 +1075,79 @@ paths:
                   type: string
                 name:
                   type: string
+  /iam/gitlab:
+    get:
+      summary: 管理员读取 GitLab 接入状态和上一次成功同步的目录
+      responses:
+        '200':
+          description: 未配置或禁用时 source 为空，不返回令牌及密文
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, demo, source]
+                properties:
+                  enabled: {type: boolean}
+                  demo: {type: boolean}
+                  source:
+                    type: object
+                    nullable: true
+                    properties:
+                      revision: {type: string}
+                      updated_at: {type: string, format: date-time}
+                      url: {type: string, format: uri}
+                      project: {type: string}
+                      branch: {type: string}
+                      directory: {type: string}
+                      ca: {type: string}
+                      commit: {type: string}
+                      synced_at: {type: string, format: date-time, nullable: true}
+                      playbooks: {$ref: '#/components/schemas/GitLabPlaybooks'}
+        '403': {description: 仅管理员}
+  /iam/gitlab/{action}:
+    post:
+      summary: 管理员测试或保存 GitLab 连接、手动同步目录或移除接入
+      description: test 和 save 提交地址、项目、分支和可选目录、CA。sync 和 remove 仅需 revision。test 不持久化配置，保存配置后需重新同步。
+      parameters:
+      - name: action
+        in: path
+        required: true
+        schema: {type: string, enum: [test, save, sync, remove]}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revision: {type: string, description: 首次可留空，其余操作传当前版本}
+                url: {type: string, format: uri, description: HTTPS 实例地址，可含端口和部署子路径}
+                project: {type: string, description: 数字 ID 或带组名的项目路径}
+                branch: {type: string}
+                directory: {type: string, description: catalog.yml 所在相对目录，默认为根目录}
+                ca: {type: string, description: PEM 格式 CA 公共证书}
+                token: {type: string, writeOnly: true, description: 首次或更换地址、项目、CA 时必须重新提供}
+      responses:
+        '200':
+          description: 检查 ok 判断是否成功。失败时返回 message，仅测试成功时返回 catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: {type: boolean}
+                  message: {type: string}
+                  catalog:
+                    type: object
+                    properties:
+                      commit: {type: string}
+                      synced_at: {type: string, format: date-time}
+                      playbooks: {$ref: '#/components/schemas/GitLabPlaybooks'}
+        '400': {description: 请求体有误或尚未配置仓库}
+        '403': {description: 仅限已启用凭据管理的正式环境管理员}
+        '404': {description: 未知操作}
+        '409': {description: 配置已变更，重新读取后重试}
   /iam/credentials:
     get:
       summary: 管理员查询采集范围、DNS 归属及托管凭据元数据
@@ -1173,6 +1246,18 @@ components:
       type: http
       scheme: bearer
   schemas:
+    GitLabPlaybooks:
+      type: array
+      nullable: true
+      maxItems: 50
+      items:
+        type: object
+        required: [id, title, path, group]
+        properties:
+          id: {type: string}
+          title: {type: string}
+          path: {type: string}
+          group: {type: string, enum: [cmdb_targets]}
     ChangeDiff:
       type: object
       properties:

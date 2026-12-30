@@ -761,6 +761,71 @@ func TestPlatform(t *testing.T) {
 		t.Fatal("rotation used another account's key")
 	}
 	must(checkAccount(db, otherAccount, digest("example-c")))
+	t.Run("gitlab", func(t *testing.T) {
+		t.Setenv("CMDB_CREDENTIAL_KEY", strings.Repeat("ab", 32))
+		const base = "iam/gitlab"
+		const token = "mock-read-only-secret"
+		data := M{"url": "https://git.internal:8443/", "project": "ops/cmdb-ansible.git", "branch": "main", "token": token}
+		call("POST", base+"/save", admin, data, 403)
+		t.Setenv("CMDB_DEMO", "0")
+		call("GET", base, tokens[0], nil, 403)
+		for _, action := range []string{"save", "test", "sync", "remove"} {
+			call("POST", base+"/"+action, tokens[0], data, 403)
+		}
+		if v := call("POST", base+"/save", admin, data, 200); v["ok"] != true {
+			t.Fatal(v)
+		}
+		call("POST", base+"/save", admin, data, 409)
+		row := gitLabCurrent()
+		key, e := keyCipher()
+		must(e)
+		decoded, e := row.token(key)
+		must(e)
+		if decoded != token || row.Project != "ops/cmdb-ansible" || row.URL != "https://git.internal:8443" {
+			t.Fatal("invalid configuration")
+		}
+		view := encoded(call("GET", base, admin, nil, 200))
+		if strings.Contains(view, token) || strings.Contains(view, "sealed") || bytes.Contains(row.Sealed, []byte(token)) {
+			t.Fatal("exposed token")
+		}
+		row.URL = "https://git.changed"
+		if _, e = row.token(key); e == nil {
+			t.Fatal("address substitution")
+		}
+		data["revision"], data["token"] = "", ""
+		call("POST", base+"/sync", admin, data, 409)
+		data["revision"] = row.Revision
+		for k, v := range (M{"url": "https://other.example", "project": "other/project"}) {
+			original := data[k]
+			data[k] = v
+			if call("POST", base+"/save", admin, data, 200)["ok"] != false {
+				t.Fatal("reused token for changed target")
+			}
+			data[k] = original
+		}
+		data["branch"] = "release/new"
+		if call("POST", base+"/save", admin, data, 200)["ok"] != true {
+			t.Fatal("branch edit failed")
+		}
+		row = gitLabCurrent()
+		decoded, e = row.token(key)
+		if e != nil || decoded != token {
+			t.Fatal("token not preserved")
+		}
+		data["revision"], data["token"] = row.Revision, "mock-rotated-token"
+		if call("POST", base+"/save", admin, data, 200)["ok"] != true {
+			t.Fatal("rotation failed")
+		}
+		row = gitLabCurrent()
+		decoded, e = row.token(key)
+		if e != nil || decoded != data["token"] {
+			t.Fatal("rotation not persisted")
+		}
+		call("POST", base+"/remove", admin, M{"revision": row.Revision}, 200)
+		if call("GET", base, admin, nil, 200)["source"] != nil {
+			t.Fatal("binding remains")
+		}
+	})
 	t.Run("credentials", func(t *testing.T) {
 		t.Setenv("CMDB_CREDENTIAL_KEY", strings.Repeat("ab", 32))
 		data := M{"provider": "baidu", "account": "test-managed", "region": "bj", "name": "Synthetic", "access": "test-access-abc", "secret": "test-secret-xyz", "products": []string{"rds", "dns", "object", "cert", "cdn", "firewall", "kafka"}}

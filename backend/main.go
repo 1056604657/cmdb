@@ -118,6 +118,8 @@ func routes() *gin.Engine {
 	a := v.Group("/iam", admin)
 	a.GET("", iam)
 	a.GET("/credentials", credentialsList)
+	a.GET("/gitlab", gitLabView)
+	a.POST("/gitlab/:action", gitLabUpdate)
 	a.POST("/credentials/:action", credentialAPI)
 	a.POST("/users", mutate)
 	a.PATCH("/users/:id", mutate)

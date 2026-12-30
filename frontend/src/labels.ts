@@ -5,6 +5,8 @@ export const paths: Record<string, string> = {
   tag: "M3 3h9l10 10-9 9L3 12zM8 7a1 1 0 1 1 0 2 1 1 0 1 1 0-2",
   box: "M12 2 2 7v10l10 5 10-5V7L12 2M2 7l10 5 10-5M12 22V12M7 4.5l10 5",
   stack: "M2 7l10-5 10 5-10 5L2 7m0 5 10 5 10-5M2 17l10 5 10-5",
+  branch:
+    "M6 3v12m2.5 3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0zM6 15c0-6 12 0 12-6m2.5-3a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z",
   graph: "M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4",
   time: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2",
   shield: "M12 2 3 6v6q1 6 9 10 8-4 9-10V6L12 2M8 11l3 3 5-5",

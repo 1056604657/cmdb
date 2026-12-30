@@ -18,6 +18,7 @@ func checkExternalDB(db *gorm.DB) error {
 		Empty       bool
 		Existing    bool
 		Credentials bool
+		GitLab      bool
 	}
 	if err := db.Raw(`SELECT NOT pg_is_in_recovery()
  AND current_setting('transaction_read_only')='off'
@@ -27,7 +28,8 @@ func checkExternalDB(db *gorm.DB) error {
  NOT EXISTS (SELECT FROM pg_tables WHERE schemaname='public') AS empty,
  to_regclass('public.scopes') IS NOT NULL AND to_regclass('public.users') IS NOT NULL
  AND to_regclass('public.policies') IS NOT NULL AS existing,
- to_regclass('public.cloud_credentials') IS NOT NULL AS credentials`).Scan(&state).Error; err != nil || !state.Writable {
+ to_regclass('public.cloud_credentials') IS NOT NULL AS credentials,
+ to_regclass('public.gitlab_sources') IS NOT NULL AS git_lab`).Scan(&state).Error; err != nil || !state.Writable {
 		return errors.New("需要 PostgreSQL 可写主库和 public schema 的 USAGE、CREATE 权限")
 	}
 	if !state.Empty && !state.Existing {
@@ -42,6 +44,17 @@ func checkExternalDB(db *gorm.DB) error {
 	key, err := keyCipher()
 	if err != nil {
 		return err
+	}
+	if state.GitLab {
+		var row GitLabSource
+		if err := db.Where("id=1").Find(&row).Error; err != nil {
+			return errors.New("无法检查 GitLab 配置")
+		}
+		if row.ID != 0 {
+			if _, err := row.token(key); err != nil {
+				return errors.New("GitLab 凭据主密钥不匹配，请恢复原 CMDB_CREDENTIAL_KEY")
+			}
+		}
 	}
 	if state.Credentials {
 		var rows []CloudCredential
