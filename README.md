@@ -75,11 +75,18 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 
 1. 把 [automation/ansible](automation/ansible/) 的内容推到私有项目根目录。创建 Reporter 角色的项目访问令牌，只勾选 `read_repository`。
 2. 填服务地址（如 `https://gitlab.example.internal:8443`）、项目路径（如 `ops/cmdb-ansible`）或数字 ID、分支 `main` 和令牌。独立仓库的子目录留空。若使用公司内部 CA，展开高级选项粘贴 CA 公共证书。
-3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和「Linux 系统巡检」。目前支持一个仓库和手动同步，不会发起 SSH 连接或执行任务。
+3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和「Linux 系统巡检」。当前支持一个仓库。同步本身不会连接目标服务器。
 
 **临时内网 HTTP 测试**　填写如 `http://192.168.1.10:8080` 的 GitLab 地址，勾选 **允许内网 HTTP 测试**，使用单独的短期只读令牌，再按上述步骤操作。HTTP 会明文传输令牌和仓库内容，仅限私有内网 IP 或解析到私有地址的域名。重新进入页面后需再次勾选。访问 CMDB 管理页面仍使用 HTTPS 或第 3 节中的 SSH 隧道。
 
 [仓库导入命令、证书要求和故障处理](automation/README.md#gitlab-接入和发版)
+
+### 可选启用 Ansible 批量执行
+
+1. 在 **系统管理 → 权限管理** 为目标账号及地域授权。查看菜单与本人结果需要 `asset.read`、`automation.read`，执行还要 `automation.playbook.run`。包括管理员在内均需显式授权。
+2. 按[执行器部署和公钥登记](automation/README.md#部署独立执行器)准备普通用户 `ansible`、SSH 密钥和可信主机公钥。升级后重新同步一次 GitLab 目录，确认巡检脚本和模块均已核对。
+3. 在 CMDB 仓库根目录执行 `bash automation/worker.sh up`。独立执行器复用外部 PostgreSQL 和同一提交的后端镜像。首次构建还需访问 Alpine 软件源和 PyPI。未启用时不影响资产采集和费用管理。
+4. 进入 **自动化 → 批量执行**，先选一台做 SSH 接入检查，再选「Linux 系统巡检」。执行记录按主机区分任务失败和指标告警。查看执行器状态和日志用 `bash automation/worker.sh ps` 和 `bash automation/worker.sh logs`。
 
 ## 5. 排查启动问题
 
@@ -110,7 +117,7 @@ docker logs --tail 100 cmdb-company-managed-worker-1
 
 ### 备份并升级
 
-暂停定时采集，等待任务结束。记录旧提交号，确认已备份配置与主密钥，并保留旧镜像和 `.local/releases`。如另有手动 Worker，需单独停用。
+暂停定时采集，等待任务结束。如果已启用自动化，在升级或回滚前暂停提交、等队列清空后运行 `bash automation/worker.sh stop`。该执行器独立于 `company.sh stop`。记录旧提交号，确认已备份配置与主密钥，并保留旧镜像和 `.local/releases`。如另有手动 Worker，需单独停用。
 
 ```bash
 git rev-parse HEAD
@@ -126,7 +133,7 @@ bash company.sh upgrade
 bash company.sh ps
 ```
 
-`upgrade` 执行数据库迁移并重建服务。登录后重新采集一次并按第 4 步核对。
+`upgrade` 执行数据库迁移并重建服务。登录后重新采集一次并按第 4 步核对。已启用自动化时，核对 GitLab 版本并从新提交重新运行 `bash automation/worker.sh up`。
 
 ### 回滚到独立恢复库
 

@@ -80,6 +80,7 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	t.Run("automation", func(t *testing.T) { testAutomation(t, call, admin) })
 	t.Run("per account collection retention", testRunRetention)
 	t.Run("credential evidence", testAccessEvidence)
 	t.Run("live progress and interrupted worker recovery", func(t *testing.T) {

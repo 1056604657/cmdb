@@ -115,7 +115,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&AutoTask{}, &AutoRunner{}, &GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, table := range []string{"cost_lines", "cost_totals"} {
@@ -173,7 +173,7 @@ func bootstrap(db *gorm.DB) error {
 		if err := tx.Create(&admin).Error; err != nil {
 			return err
 		}
-		if err := tx.Create(&Policy{ID: 1, Version: 1, Roles: map[string][]string{"运维": actions, "观察者": {"asset.read", "relation.read"}}}).Error; err != nil {
+		if err := tx.Create(&Policy{ID: 1, Version: 1, Roles: map[string][]string{"运维": baseActions, "观察者": {"asset.read", "relation.read"}}}).Error; err != nil {
 			return err
 		}
 		if os.Getenv("CMDB_DEMO") != "1" {

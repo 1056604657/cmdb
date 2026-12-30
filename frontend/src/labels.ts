@@ -393,6 +393,8 @@ export const actionNames: Record<string, string> = {
   "relation.read": "查看关系拓扑",
   "asset.history.read": "查看变更记录",
   "asset.evidence.read": "查看采集来源",
+  "automation.read": "自动化 · 选机和本人任务结果",
+  "automation.playbook.run": "自动化 · SSH 检查与 Linux 巡检",
   "coverage.read": "查看采集核查",
   "cloud.sync.run": "手动采集",
   "cloud.sync.schedule": "管理定时采集",

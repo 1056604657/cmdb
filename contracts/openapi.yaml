@@ -7,6 +7,93 @@ servers:
 security:
 - Bearer: []
 paths:
+  /automation:
+    get:
+      summary: 当前用户可见的云主机、执行器状态和已核对的巡检版本
+      responses:
+        '200':
+          description: 只返回拥有 asset.read 与 automation.read 的正式范围。Blocked 非空的主机不可执行
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hosts, online, verified, revision, commit]
+                properties:
+                  online: {type: boolean}
+                  verified: {type: boolean}
+                  revision: {type: string}
+                  commit: {type: string}
+                  hosts:
+                    type: array
+                    items: {$ref: '#/components/schemas/AutomationTarget'}
+        '403': {description: 没有自动化读取权限}
+  /automation/jobs:
+    get:
+      summary: 本人最近 200 条逐机记录，按当前权限过滤
+      parameters:
+      - name: batch
+        in: query
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 按记录编号倒序排列，各主机独立返回结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    nullable: true
+                    items:
+                      type: object
+                      properties:
+                        ID: {type: integer}
+                        Batch: {type: string, format: uuid}
+                        Target: {$ref: '#/components/schemas/AutomationTarget'}
+                        Operation: {type: string, enum: [ping, inspect]}
+                        Disk: {type: integer}
+                        Memory: {type: integer}
+                        Commit: {type: string}
+                        State: {type: string, enum: [queued, running, success, failed, unknown]}
+                        Message: {type: string}
+                        CreatedAt: {type: string, format: date-time}
+                        UpdatedAt: {type: string, format: date-time}
+                        Summary: {type: object, nullable: true, description: 巡检成功时包含操作系统、负载、内存、根分区、运行时长和告警}
+        '403': {description: 没有自动化读取权限}
+    post:
+      summary: 在所有选中主机上排队 SSH 检查或只读巡检
+      description: 需具备所有目标范围的 automation.playbook.run 和读取权限。原样提交选机快照，任何一个目标校验失败都不会创建任务。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Request, Hosts, Operation, Disk, Memory]
+              properties:
+                Request: {type: string, format: uuid, description: 该用户本次提交的唯一小写 UUID}
+                Revision: {type: string, description: inspect 必填，使用选机响应中的 revision}
+                Operation: {type: string, enum: [ping, inspect]}
+                Disk: {type: integer, minimum: 1, maximum: 100, default: 85}
+                Memory: {type: integer, minimum: 1, maximum: 100, default: 90}
+                Hosts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: {$ref: '#/components/schemas/AutomationTarget'}
+      responses:
+        '202':
+          description: 已创建批次
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch: {type: string, format: uuid}
+        '400': {description: 动作、数量、阈值或请求编号无效}
+        '403': {description: 演示模式或没有执行权限}
+        '409': {description: 重复提交、选机或版本冲突、执行器离线。先核对本人历史记录再刷新选机}
   /cost/decision/{id}:
     get:
       summary: 资源最近一百条处理记录
@@ -1247,6 +1334,21 @@ components:
       type: http
       scheme: bearer
   schemas:
+    AutomationTarget:
+      type: object
+      properties:
+        ResourceID: {type: string, format: uuid}
+        Scope: {type: integer}
+        Generation: {type: integer}
+        Name: {type: string}
+        Native: {type: string}
+        IP: {type: string}
+        VPC: {type: string}
+        OS: {type: string}
+        Tags: {type: string}
+        Blocked: {type: string}
+        Alias: {type: string}
+        Fingerprint: {type: string}
     GitLabPlaybooks:
       type: array
       nullable: true
@@ -1259,6 +1361,7 @@ components:
           title: {type: string}
           path: {type: string}
           group: {type: string, enum: [cmdb_targets]}
+          bundle: {type: string, description: 已核对的巡检文件与模块摘要组合，未通过核对时省略}
     ChangeDiff:
       type: object
       properties:

@@ -13,7 +13,8 @@ const defaults = {
 type Catalog = {
   commit: string;
   synced_at: string | null;
-  playbooks: { id: string; title: string; path: string }[] | null;
+  playbooks:
+    { id: string; title: string; path: string; bundle?: string }[] | null;
 };
 type Source = typeof defaults & Catalog & { revision: string };
 type State = { enabled: boolean; demo: boolean; source: Source | null };
@@ -314,6 +315,11 @@ async function submit(action: Action) {
       </div>
       <div v-for="item of catalog?.playbooks" :key="item.id" class="entry">
         <strong>{{ item.title }}</strong><small>{{ item.path }}</small>
+        <small v-if="item.id === 'system-inspection'">{{
+          item.bundle
+            ? "已核对巡检脚本和配套模块"
+            : "尚未通过版本核对，请同步与当前 CMDB 一致的巡检文件。"
+        }}</small><small v-else>仅同步目录，暂不支持执行</small>
       </div>
       <div class="guide">
         <h3>目录位置</h3>

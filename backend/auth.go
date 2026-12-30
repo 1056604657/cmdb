@@ -52,7 +52,9 @@ type Policy struct {
 	Grants  []Grant             `gorm:"serializer:json;type:jsonb"`
 }
 
-var actions = []string{"asset.read", "relation.read", "asset.history.read", "asset.evidence.read", "coverage.read", "cloud.sync.run", "cloud.sync.schedule", "asset.owner.write", "cost.read", "cost.detail", "cost.export", "cost.sync", "cost.optimize", "cost.budget"}
+var baseActions = []string{"asset.read", "relation.read", "asset.history.read", "asset.evidence.read", "coverage.read", "cloud.sync.run", "cloud.sync.schedule", "asset.owner.write", "cost.read", "cost.detail", "cost.export", "cost.sync", "cost.optimize", "cost.budget"}
+
+var actions = append(baseActions, "automation.read", "automation.playbook.run")
 
 const rules = `[request_definition]
 r = sub, dom, act

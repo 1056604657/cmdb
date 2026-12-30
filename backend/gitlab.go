@@ -50,10 +50,11 @@ type GitLabCatalog struct {
 	Playbooks []GitLabTemplate `json:"playbooks" gorm:"serializer:json;type:jsonb"`
 }
 type GitLabTemplate struct {
-	ID    string `json:"id" yaml:"id"`
-	Title string `json:"title" yaml:"title"`
-	Path  string `json:"path" yaml:"path"`
-	Group string `json:"group" yaml:"group"`
+	Bundle string `json:"bundle,omitempty" yaml:"-"`
+	ID     string `json:"id" yaml:"id"`
+	Title  string `json:"title" yaml:"title"`
+	Path   string `json:"path" yaml:"path"`
+	Group  string `json:"group" yaml:"group"`
 }
 
 func (s GitLabSource) aad() []byte {
@@ -261,13 +262,25 @@ func (s GitLabSource) catalog(ctx context.Context, client *http.Client, token st
 	}
 	// Resolve the branch exactly once. Only inspect file metadata and source;
 	// Ansible, shell and repository hooks are never run by this service.
-	for _, p := range catalog.Playbooks {
-		_, id, msg := s.file(ctx, client, token, p.Path, commit)
+	for i, p := range catalog.Playbooks {
+		body, id, msg := s.file(ctx, client, token, p.Path, commit)
 		if msg != "" {
 			return out, msg
 		}
 		if id != commit {
 			return out, "GitLab 返回的提交版本不一致，请重新同步。"
+		}
+		if p.ID == "system-inspection" && p.Path == inspectionPath && digest(string(body)) == inspectionHash {
+			module, rev, msg := s.file(ctx, client, token, modulePath, commit)
+			if msg != "" {
+				return out, msg
+			}
+			if rev != commit {
+				return out, "GitLab 返回的模块提交版本不一致，请重新同步。"
+			}
+			if digest(string(module)) == moduleHash {
+				catalog.Playbooks[i].Bundle = inspectionBundle
+			}
 		}
 	}
 	now := time.Now().UTC()

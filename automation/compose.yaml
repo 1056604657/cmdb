@@ -1,0 +1,34 @@
+name: cmdb-inspection
+services:
+  automation-worker:
+    image: cmdb-inspection:git-${CMDB_REVISION:?use automation/worker.sh}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 100s
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    environment:
+      DATABASE_URL: "connect_timeout=10 search_path=public"
+      PGHOST: ${PGHOST:?configure PGHOST}
+      PGPORT: "${PGPORT:-5432}"
+      PGUSER: ${PGUSER:?configure PGUSER}
+      PGDATABASE: ${PGDATABASE:?configure PGDATABASE}
+      PGPASSWORD: ${PGPASSWORD:?configure PGPASSWORD}
+      PGSSLMODE: ${PGSSLMODE:-verify-full}
+      PGSSLROOTCERT: ${PGSSLROOTCERT:+/run/cmdb-ca.crt}
+      CMDB_DEMO: "0"
+    volumes:
+      - type: bind
+        source: ${PGSSLROOTCERT:-/etc/ssl/certs/ca-certificates.crt}
+        target: /run/cmdb-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../.local/automation
+        target: /run/ssh
+        read_only: true
+        bind: {create_host_path: false}

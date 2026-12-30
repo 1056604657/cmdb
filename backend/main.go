@@ -37,6 +37,9 @@ func routes() *gin.Engine {
 	v := r.Group("/api/v1")
 	v.POST("/auth/login", new(loginLimiter).login)
 	v.Use(auth)
+	v.GET("/automation", autoView)
+	v.GET("/automation/jobs", autoHistory)
+	v.POST("/automation/jobs", autoSubmit)
 	v.GET("/cost/optimization", optimization)
 	v.POST("/cost/decision", decision)
 	v.POST("/cost/verify", verifySaving)
@@ -319,6 +322,8 @@ func main() {
 	sql.SetMaxIdleConns(10)
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "automation-worker":
+			runAutomation()
 		case "managed-worker":
 			managedPoll()
 		case "history-maintenance":

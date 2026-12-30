@@ -36,6 +36,7 @@ import Admin from "./Admin.vue";
 import Costs from "./Costs.vue";
 const costState = ref({}),
   costVersion = ref(0);
+import Automation from "./Automation.vue";
 import GitLabSettings from "./GitLabSettings.vue";
 import CloudAccounts from "./CloudAccounts.vue";
 const me = ref<Me>(),
@@ -53,6 +54,7 @@ const nav: Record<string, string[]> = {
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
   cost: ["成本中心", "graph"],
+  automation: ["批量执行", "branch"],
   access: ["我的权限", "shield"],
   accounts: ["云账号管理", "cloud"],
   gitlab: ["GitLab 接入", "branch"],
@@ -564,6 +566,12 @@ if (mock) go("list");
         <div v-if="k === 'cost' && !mock && any('cost.read')" class="label">
           费用管理
         </div>
+        <div
+          v-if="k === 'automation' && !mock && any('automation.read')"
+          class="label"
+        >
+          自动化
+        </div>
         <div v-if="k === 'access'" class="label">系统管理</div>
         <button
           v-if="
@@ -571,15 +579,17 @@ if (mock) go("list");
               ? false
               : k === 'admin' || k === 'accounts' || k === 'gitlab'
                 ? me.admin
-                : k === 'cost'
-                  ? !mock && any('cost.read')
-                  : k === 'timeline'
-                    ? !mock && any('asset.history.read')
-                    : k === 'runs'
-                      ? any('coverage.read')
-                      : k === 'atlas'
-                        ? any('relation.read')
-                        : true
+                : k === 'automation'
+                  ? !mock && any('automation.read')
+                  : k === 'cost'
+                    ? !mock && any('cost.read')
+                    : k === 'timeline'
+                      ? !mock && any('asset.history.read')
+                      : k === 'runs'
+                        ? any('coverage.read')
+                        : k === 'atlas'
+                          ? any('relation.read')
+                          : true
           "
           class="nav"
           :class="{ active: (asset ? 'list' : view) === k }"
@@ -612,9 +622,11 @@ if (mock) go("list");
           view === "gitlab" ||
           view === "access"
             ? "系统管理"
-            : view === "cost"
-              ? "费用管理"
-              : "云资源管理"
+            : view === "automation"
+              ? "自动化"
+              : view === "cost"
+                ? "费用管理"
+                : "云资源管理"
         }}
         <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
@@ -667,7 +679,7 @@ if (mock) go("list");
             <Icon name="time" />采集管理
           </button>
           <button
-            v-if="view !== 'admin' && view !== 'gitlab'"
+            v-if="!['admin', 'gitlab', 'automation'].includes(view)"
             class="primary"
             :disabled="busy || !!pending"
             @click="go(view, asset?.id, true)"
@@ -798,6 +810,7 @@ if (mock) go("list");
           </div>
         </section></template
       >
+      <Automation v-else-if="view === 'automation'" :me="me" />
       <Costs
         v-else-if="view === 'cost'"
         :memory="costState"
