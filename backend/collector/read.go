@@ -73,6 +73,8 @@ func str(v any) string {
 }
 
 type reader struct {
+	observer                 Observer
+	product                  string
 	report                   Report
 	added                    []string
 	provider, source, region string
@@ -211,6 +213,9 @@ func (r *reader) rows(s string, args ...M) []M {
 		default:
 			check(op.Paging == "single")
 		}
+		if r.observer != nil {
+			r.observer.Request(r.product, s, page)
+		}
 		start := time.Now()
 		d, e := r.fetch(s, maps.Clone(p))
 		ms, _ := c["duration_ms"].(int64)
@@ -244,6 +249,9 @@ func (r *reader) rows(s string, args ...M) []M {
 		}
 		c["pages"] = c["pages"].(int) + 1
 		c["records"] = c["records"].(int) + len(items) - before
+		if r.observer != nil {
+			r.observer.Page(len(items) - before)
+		}
 		var next any
 		arg := "NextToken"
 		switch op.Paging {

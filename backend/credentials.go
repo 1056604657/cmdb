@@ -217,6 +217,8 @@ func probeCloud(w collector.Worker) bool {
 func managedPoll() {
 	a, e := keyCipher()
 	must(e)
+	log.Print("managed-worker ready: polling collection queue every 5s")
+	go recoverRuns()
 	go costWorker(a, false)
 	go monitorWorker(a, false)
 	for {
@@ -236,13 +238,18 @@ func managedPass(a cipher.AEAD, fetch func(collector.Worker) collector.Fetch) {
 	}
 	for _, s := range scopes {
 		run, err := claimMode(db, s, time.Now().UTC(), true)
-		if err != nil || run.Status != "running" {
+		if err != nil {
+			log.Printf("collection claim failed scope=%d", s.ID)
+			continue
+		}
+		if run.Status != "running" {
 			continue
 		}
 		var v CloudCredential
 		err = db.Where("provider=? AND account=?", s.Provider, s.Account).Take(&v).Error
 		k, unlockErr := v.unlock(a)
 		if err != nil || unlockErr != nil || checkAccount(db, s, digest(k.Access)) != nil {
+			log.Printf("collection batch=%d scope=%d credential unavailable", run.ID, s.ID)
 			db.Model(&run).Updates(M{"status": "failed", "error": "凭据不可用，请检查主密钥和账号绑定", "finished": time.Now().UTC()})
 			continue
 		}

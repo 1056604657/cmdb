@@ -88,6 +88,18 @@ export function statusText(s: string) {
   );
 }
 export interface Run {
+  heartbeat?: string;
+  progress?: {
+    stage: string;
+    product?: string;
+    api?: string;
+    page?: number;
+    pages: number;
+    requests: number;
+    records: number;
+    updated: string;
+    recent?: { at: string; key: string }[];
+  };
   results?: Record<
     string,
     {

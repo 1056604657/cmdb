@@ -7,7 +7,9 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"log"
 	"os"
+	"sync"
 
 	"time"
 )
@@ -84,16 +86,18 @@ type Edge struct {
 	Relation string
 }
 type Run struct {
-	Results  collector.Report `json:"results,omitempty" gorm:"serializer:json;type:jsonb"`
-	Trigger  string           `json:"trigger"`
-	Finished *time.Time       `json:"finished,omitempty"`
-	ID       uint             `json:"batch"`
-	Scope    uint             `json:"scope"`
-	Started  time.Time        `json:"started"`
-	Status   string           `json:"status"`
-	Counts   map[string]M     `json:"counts" gorm:"serializer:json;type:jsonb"`
-	Actor    string           `json:"actor"`
-	Error    string           `json:"error"`
+	Progress  *CollectionProgress `json:"progress,omitempty" gorm:"serializer:json;type:jsonb"`
+	Heartbeat *time.Time          `json:"heartbeat,omitempty"`
+	Results   collector.Report    `json:"results,omitempty" gorm:"serializer:json;type:jsonb"`
+	Trigger   string              `json:"trigger"`
+	Finished  *time.Time          `json:"finished,omitempty"`
+	ID        uint                `json:"batch"`
+	Scope     uint                `json:"scope"`
+	Started   time.Time           `json:"started"`
+	Status    string              `json:"status"`
+	Counts    map[string]M        `json:"counts" gorm:"serializer:json;type:jsonb"`
+	Actor     string              `json:"actor"`
+	Error     string              `json:"error"`
 }
 type Change struct {
 	Risk     string    `json:"risk"`
@@ -190,26 +194,44 @@ func bootstrap(db *gorm.DB) error {
 }
 func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, error) {
 	run := Run{Scope: s.ID, Actor: actor, Status: "running", Started: time.Now()}
-	db.Model(&Run{}).Where("scope=? and status='running' and started<?", s.ID, time.Now().Add(-4*time.Hour)).Update("status", "expired")
+	db.Model(&Run{}).Where("scope=? and status='running' and heartbeat IS NULL and started<?", s.ID, time.Now().Add(-4*time.Hour)).Update("status", "expired")
 	if e := db.Create(&run).Error; e != nil {
 		return run, e
 	}
 	return execute(db, s, fetch, run)
 }
 func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
+	reporter := startReport(db, s, run)
+	stop := sync.OnceFunc(reporter.finish)
+	defer stop()
 	isHome, e := accountHome(db, s)
 	var a map[string]*collector.Asset
 	var c map[string]M
 	if e == nil {
-		a, c, run.Results, e = collector.CollectAll(s.Provider, s.Region, fetch, isHome)
+		a, c, run.Results, e = collector.CollectObserved(s.Provider, s.Region, fetch, isHome, reporter)
 	} else {
 		e = errors.New("账号级产品归属不可用")
 	}
 	var held map[string]bool
 	if e == nil && !s.Demo {
-		held, e = verifyMissing(db, s, fetch, a, c, run.Results)
+		reporter.stage("复核缺失资源")
+		probe := func(op string, args M) (M, error) {
+			reporter.Request(collector.Ops[op].Service, op, 1)
+			return fetch(op, args)
+		}
+		held, e = verifyMissing(db, s, probe, a, c, run.Results)
 	}
-	now := time.Now()
+	if e == nil {
+		reporter.stage("计算关系并写入数据库")
+	}
+	stop()
+	progress, _ := reporter.snapshot()
+	run.Progress = &progress
+	if e == nil {
+		reporter.write(db, run.ID, progress, run.Results)
+	}
+	now := time.Now().UTC()
+	run.Heartbeat = &now
 	run.Finished = &now
 	run.Counts = c
 	for _, v := range run.Results {
@@ -227,11 +249,17 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 			if err := publish(tx, run, a, held); err != nil {
 				return err
 			}
+			progress.Stage = "发布完成"
+			progress.Updated = time.Now().UTC()
+			run.Finished = &progress.Updated
 			run.Status = "complete"
 			return tx.Save(&run).Error
 		})
 	}
 	if e != nil {
+		progress.Stage = "执行失败"
+		progress.Updated = time.Now().UTC()
+		run.Finished = &progress.Updated
 		run.Status = "failed"
 		run.Error = "采集或发布失败"
 		if a == nil {
@@ -239,6 +267,7 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 		}
 		db.Model(&Run{}).Where("id=? AND status='running'", run.ID).Updates(&run)
 	}
+	log.Printf("%s status=%s elapsed=%s", reporter.prefix, run.displayStatus(), time.Since(run.Started).Round(time.Millisecond))
 	return run, e
 }
 func recreated(a, b string) bool {

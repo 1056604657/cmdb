@@ -776,6 +776,26 @@ paths:
                           type: string
                         error:
                           type: string
+                        heartbeat: {type: string, format: date-time}
+                        progress:
+                          type: object
+                          properties:
+                            stage: {type: string}
+                            product: {type: string}
+                            api: {type: string}
+                            page: {type: integer}
+                            requests: {type: integer}
+                            pages: {type: integer}
+                            records: {type: integer, description: 接口读取条数，可能重复}
+                            updated: {type: string, format: date-time}
+                            recent:
+                              type: array
+                              maxItems: 10
+                              items:
+                                type: object
+                                properties:
+                                  at: {type: string, format: date-time}
+                                  key: {type: string, description: 对应 results 中的产品键}
                         results:
                           type: object
                           description: 产品分组结果，批次状态 partial 表示部分成功，failed 表示未发布

@@ -883,7 +883,7 @@ if (mock) go("list");
                   <td>
                     {{ vendor(r.scope)
                     }}<small
-                      >{{ at(r.scope)?.name }} ·
+                      >{{ at(r.scope)?.name }} / {{ at(r.scope)?.region }} ·
                       {{ at(r.scope)?.region }}</small
                     >
                   </td>
@@ -946,7 +946,8 @@ if (mock) go("list");
         <h2 class="pad">采集记录</h2>
         <details v-for="r in runs" :key="r.batch">
           <summary>
-            #{{ r.batch }} · {{ vendor(r.scope) }} · {{ at(r.scope)?.name }} ·
+            #{{ r.batch }} · {{ vendor(r.scope) }} · {{ at(r.scope)?.name }} /
+            {{ at(r.scope)?.region }} ·
             {{
               r.trigger === "manual"
                 ? "手动"
@@ -958,6 +959,10 @@ if (mock) go("list");
             {{ new Date(r.started).toLocaleString("zh-CN", { hour12: false }) }}
             ·
             {{ statusText(r.status) }}
+            <template v-if="r.status === 'running' && r.progress">
+              · {{ r.progress.product || r.progress.stage }}
+              {{ r.progress.api }}</template
+            >
             {{ r.error }}
           </summary>
           <ProductResults :run="r" />

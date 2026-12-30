@@ -102,7 +102,7 @@ func after(now time.Time, minutes int) *time.Time {
 	return &t
 }
 func expire(tx *gorm.DB, id uint, now time.Time) error {
-	return tx.Model(&Run{}).Where("scope=? AND status IN ('running','queued') AND started<?", id, now.Add(-4*time.Hour)).Updates(M{"status": "expired", "finished": now}).Error
+	return tx.Model(&Run{}).Where("scope=? AND status IN ('running','queued') AND heartbeat IS NULL AND started<?", id, now.Add(-4*time.Hour)).Updates(M{"status": "expired", "finished": now}).Error
 }
 
 // Lock only while claiming. Network calls run outside the transaction.
@@ -168,6 +168,9 @@ func claimMode(db *gorm.DB, s Scope, now time.Time, managed bool) (Run, error) {
 		}
 		run.Started = now
 		run.Status = "running"
+		if allowed {
+			run.Heartbeat = &now
+		}
 		if !allowed {
 			run.Status = "cancelled"
 			run.Error = "执行权限已失效"
@@ -178,6 +181,8 @@ func claimMode(db *gorm.DB, s Scope, now time.Time, managed bool) (Run, error) {
 	return run, err
 }
 func poll(scopes []Scope, fetch func(Scope) collector.Fetch) {
+	log.Print("worker ready: polling collection queue every 5s")
+	go recoverRuns()
 	for {
 		for _, s := range scopes {
 			run, err := claim(db, s, time.Now().UTC())

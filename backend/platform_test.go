@@ -80,6 +80,39 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	t.Run("live progress and interrupted worker recovery", func(t *testing.T) {
+		scope := Scope{ID: 1, Region: "bj", Provider: "baidu"}
+		run := Run{Scope: 1, Status: "running", Started: time.Now()}
+		must(db.Create(&run).Error)
+		defer db.Delete(&run)
+		reporter := startReport(db, scope, run)
+		reporter.Request("云服务器", "blist", 1)
+		reporter.Page(8)
+		reporter.Product("BCC", collector.Result{Label: "云服务器", Status: "ok", Count: 8})
+		reporter.Request("云盘", "bdisk", 2)
+		time.Sleep(2300 * time.Millisecond)
+		reporter.finish()
+		data := call("GET", fmt.Sprintf("runs?batch=%d", run.ID), admin, nil, 200)["items"].([]any)[0].(M)
+		p := data["progress"].(M)
+		if p["product"] != "云盘" || p["page"] != 2.0 || p["records"] != 8.0 || data["results"].(M)["BCC"] == nil || data["heartbeat"] == nil || len(p["recent"].([]any)) != 1 {
+			t.Fatal(data)
+		}
+		expireInterrupted(db)
+		var found Run
+		must(db.First(&found, run.ID).Error)
+		if found.Status != "running" {
+			t.Fatal(found.Status)
+		}
+		must(db.Model(&run).Update("heartbeat", time.Now().Add(-6*time.Minute)).Error)
+		expireInterrupted(db)
+		snapshot, results := reporter.snapshot()
+		reporter.write(db, run.ID, snapshot, results)
+		found = Run{}
+		must(db.First(&found, run.ID).Error)
+		if found.Status != "expired" || found.Finished == nil || found.Progress.Product != "云盘" {
+			t.Fatal(found)
+		}
+	})
 	t.Run("shared proxy login limits", func(t *testing.T) {
 		for i := range 50 {
 			call("POST", "auth/login", "", M{"name": fmt.Sprintf("missing-%d", i)}, 401)

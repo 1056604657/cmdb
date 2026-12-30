@@ -222,6 +222,11 @@ onUnmounted(() => window.clearInterval(timer));
           >#{{ last(s.id)?.batch }} · {{ statusText(last(s.id)!.status) }} ·
           {{ date(last(s.id)?.finished || last(s.id)?.started) }}</small
         >
+        <small v-if="active(s.id) && last(s.id)?.progress"
+          >{{ last(s.id)?.progress?.product || last(s.id)?.progress?.stage }}
+          {{ last(s.id)?.progress?.api }} ·
+          {{ last(s.id)?.progress?.records }} 条接口记录</small
+        >
       </div>
       <div>
         <div v-if="can(s.id, 'cloud.sync.schedule')" class="controls">
@@ -279,6 +284,9 @@ onUnmounted(() => window.clearInterval(timer));
             : "定时采集已关闭"
         }}</small>
       </div>
+      <button class="btn" v-if="active(s.id)" @click="show(last(s.id)!)">
+        查看进度
+      </button>
       <button
         class="primary"
         v-if="can(s.id, 'cloud.sync.run')"

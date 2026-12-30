@@ -14,6 +14,13 @@ type Result struct {
 }
 type Report map[string]Result
 
+// Only static operation identifiers, aggregates and sanitized results cross this boundary.
+type Observer interface {
+	Request(product, source string, page int)
+	Page(records int)
+	Product(key string, result Result)
+}
+
 func Group(product, kind string) string {
 	if op := InventoryOp(product); op != "" {
 		return Ops[op].Product
@@ -43,6 +50,7 @@ func (r *reader) group(key, label string, collect func()) {
 		label += " · " + key
 	}
 	result := Result{Label: label, Status: "ok"}
+	r.product = label
 	r.source = ""
 	r.added = nil
 	defer func() {
@@ -67,6 +75,9 @@ func (r *reader) group(key, label string, collect func()) {
 			result.Count = len(r.added)
 		}
 		r.report[key] = result
+		if r.observer != nil {
+			r.observer.Product(key, result)
+		}
 		r.added = nil
 	}()
 	collect()
@@ -108,13 +119,20 @@ var labels = map[string]string{
 }
 
 func CollectAll(provider, region string, fetch Fetch, home bool) (map[string]*Asset, map[string]M, Report, error) {
+	return CollectObserved(provider, region, fetch, home, nil)
+}
+
+func CollectObserved(provider, region string, fetch Fetch, home bool, observer Observer) (map[string]*Asset, map[string]M, Report, error) {
 	if provider != "baidu" && provider != "volcengine" {
 		return nil, nil, nil, errors.New("未知云平台")
 	}
-	r := reader{provider: provider, region: region, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}, report: Report{}}
+	r := reader{observer: observer, product: "地域目录", provider: provider, region: region, fetch: fetch, counts: map[string]M{}, items: map[string]*Asset{}, report: Report{}}
 	r.discoverRegions()
 	if c := r.counts[r.source]; c["status"] != "ok" {
 		r.report["regions"] = Result{Label: "地域目录", Status: "failed", API: Ops[r.source].Operation, Reason: "地域查询失败，请检查权限或网络"}
+	}
+	if observer != nil && r.report["regions"].Status == "failed" {
+		observer.Product("regions", r.report["regions"])
 	}
 	r.inventory()
 	for _, k := range strings.Split(AllProducts, ",") {
@@ -137,6 +155,9 @@ func CollectAll(provider, region string, fetch Fetch, home bool) (map[string]*As
 		}
 		if !home && Global(provider, k) {
 			r.report[k] = Result{Label: label, Status: "home"}
+			if observer != nil {
+				observer.Product(k, r.report[k])
+			}
 			continue
 		}
 		r.group(k, label, func() {
