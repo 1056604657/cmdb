@@ -141,11 +141,33 @@ with sync_playwright() as p:
         select_group('候选路径')
         assert '仅供核查' in block('NAT 候选路径').inner_text()
         assert not block('DNAT 规则').count()
+        openname('cn-api-gateway-01')
+        graph()
+        journey = page.locator('.journey')
+        journey.get_by_text('media.example.com', exact=True).wait_for()
+        journey.get_by_text('enterprise', exact=True).wait_for()
+        assert '8443' in journey.locator('.in .chain').inner_text()
+        assert journey.locator('.connections path').count() == 2
+        assert journey.locator(".out .protection button").filter(has_text="198.51.100.40").is_visible()
+        journey.locator('.out .chain button').filter(has_text='data-egress').click()
+        drawer = page.locator('dialog.resource-preview')
+        drawer.locator('.metrics').wait_for()
+        assert 'data-egress' in drawer.inner_text()
+        drawer.get_by_label('关闭资源预览').click()
+        for direction, label, rule in [('in','入口','DNAT'),('out','出口','SNAT')]:
+            select = journey.get_by_label('选择访问' + label)
+            select.select_option(select.locator('option').filter(has_text=rule).first.get_attribute('value'))
+            assert rule in journey.locator('.' + direction + ' .candidate').inner_text()
+        assert not journey.get_by_text('media.example.com', exact=True).count()
+        page.set_viewport_size(dict(width=390,height=844))
+        assert journey.evaluate('j=>j.scrollWidth<=j.clientWidth+1')
+        page.set_viewport_size(dict(width=1440,height=950))
         for name in ['cn-analytics-04', 'bj-analytics-04']:
             openname(name)
             graph()
             architecture = page.locator('.architecture')
-            architecture.wait_for()
+            architecture.locator('.journey').wait_for()
+            architecture.get_by_role('button', name='技术架构', exact=True).click()
             assert architecture.locator('[data-zone="net.vpc"]').count() == 1
             subnet = architecture.locator('[data-zone="net.vpc"] [data-zone="net.subnet"]')
             assert subnet.count() == 1
@@ -259,6 +281,7 @@ with sync_playwright() as p:
     graph()
     if live and os.getenv('CMDB_AUDIT_UI') == '1':
         architecture = page.locator('.architecture')
+        architecture.get_by_role('button', name='技术架构', exact=True).click()
         assert 'border' in architecture.locator('.guard').inner_text()
         assert '尚未采集' not in architecture.inner_text()
         assert '入口 443 → 目标 8443' in architecture.locator('.checks summary').inner_text()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useHighlight } from "./highlight";
 const highlight = useHighlight();
+import HostJourney from "./HostJourney.vue";
 import FlowBoard from "./FlowBoard.vue";
 import { portReview } from "./portReview";
 import { computed, ref } from "vue";
@@ -20,6 +21,9 @@ const more = computed(() =>
       (p.asset.paths || []).filter((r) => r.title === title).length,
   ),
 );
+const host = computed(() => p.asset.kind === "compute.instance");
+const showTechnical = ref(false);
+const technical = computed(() => !host.value || showTechnical.value);
 const checks = computed(() => portReview(p.asset));
 const unfolded = ref(new Set<string>());
 const expanded = ref(new Set<string>());
@@ -48,11 +52,30 @@ const groups = computed(() =>
 </script>
 <template>
   <div class="architecture">
-    <div class="guide">
+    <nav v-if="host" class="mode" aria-label="网络图视角">
+      <button :aria-pressed="!technical" @click="showTechnical = false">
+        访问路径
+      </button>
+      <button :aria-pressed="technical" @click="showTechnical = true">
+        技术架构
+      </button>
+    </nav>
+    <HostJourney
+      v-if="!technical"
+      :key="asset.id"
+      :asset="asset"
+      :model="model"
+      @jump="emit('jump', $event)"
+    />
+    <div v-if="technical" class="guide">
       <b>网络架构</b> 边框表示包含关系 · 点击资源预览配置
       <span>虚线框为候选配置，实际流量待核实</span>
     </div>
-    <FlowBoard :paths="asset.paths || []" @jump="emit('jump', $event)" />
+    <FlowBoard
+      v-if="technical"
+      :paths="asset.paths || []"
+      @jump="emit('jump', $event)"
+    />
     <details v-if="checks.length" class="checks">
       <summary>
         端口核查 · {{ checks.length }} 项 ·
@@ -63,7 +86,11 @@ const groups = computed(() =>
         >仅比对当前已加载的端口号码。目标网卡不明确时合并主机已关联的入站规则。需另核对协议、来源、动作、优先级和实际可达性。</small
       >
     </details>
-    <div class="layout" :class="{ wide: !model.routing.length }">
+    <div
+      v-if="technical"
+      class="layout"
+      :class="{ wide: !model.routing.length }"
+    >
       <NetworkLinks :paths="asset.paths || []" />
       <div class="zones">
         <NetworkZone
@@ -143,6 +170,25 @@ const groups = computed(() =>
   </div>
 </template>
 <style scoped>
+.mode {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 3px;
+  background: #e6eef9;
+  border-radius: 8px;
+}
+.mode button {
+  padding: 7px 16px;
+  color: #455d81;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.mode button[aria-pressed="true"] {
+  background: white;
+  color: #2055ba;
+  box-shadow: 0 1px 4px #1e426c20;
+}
 .checks {
   margin-top: 10px;
   background: #fff8e9;
