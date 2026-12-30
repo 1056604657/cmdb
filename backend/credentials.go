@@ -218,6 +218,7 @@ func managedPoll() {
 	a, e := keyCipher()
 	must(e)
 	go costWorker(a, false)
+	go monitorWorker(a, false)
 	for {
 		managedPass(a, func(w collector.Worker) collector.Fetch { return w.Fetch })
 		time.Sleep(5 * time.Second)

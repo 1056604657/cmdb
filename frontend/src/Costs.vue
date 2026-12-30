@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, reactive, watch, onUnmounted } from "vue";
+import Optimization from "./Optimization.vue";
 import { api, downloadBills, type Scope } from "./api";
 const props = defineProps<{
   memory: { filters?: ReturnType<typeof defaults> };
@@ -144,7 +145,12 @@ const jobLabels: Record<string, string> = {
   failed: "失败",
   queued: "排队中",
 };
-const tabs = { overview: "费用总览", detail: "月度明细", delta: "增减分析" };
+const tabs = {
+  overview: "费用总览",
+  detail: "月度明细",
+  delta: "增减分析",
+  optimize: "成本优化",
+};
 const colors = [
   "#3166db",
   "#12a498",
@@ -249,6 +255,10 @@ let controller: AbortController | undefined,
 async function load(force = false) {
   window.clearTimeout(timer);
   controller?.abort();
+  if (f.view === "optimize") {
+    busy.value = false;
+    return;
+  }
   const ac = (controller = new AbortController());
   err.value = "";
   expanded.value = -1;
@@ -490,13 +500,14 @@ const deltaMax = computed(() =>
           @click="changeView(k)"
         >
           {{ title }}</button><button
+          v-if="f.view !== 'optimize'"
           style="margin-left: auto"
           @click="status = !status"
         >
           账单同步 {{ status ? "▴" : "▾" }}
         </button>
       </div>
-      <div class="box">
+      <div v-if="f.view !== 'optimize'" class="box">
         <div class="controls">
           <select aria-label="费用口径" v-model="f.metric">
             <option v-for="(v, k) in metrics" :value="k">{{ v }}（元）</option>
@@ -620,10 +631,16 @@ const deltaMax = computed(() =>
         </div>
       </div>
     </section>
-    <div class="note danger" v-if="err">
+    <Optimization
+      v-if="f.view === 'optimize'"
+      :version="version"
+      :memory="props.memory"
+      @asset="(id) => $emit('asset', id, false)"
+    />
+    <div class="note danger" v-else-if="err">
       {{ err }} <button @click="load(true)">重试</button>
     </div>
-    <template v-if="data && !err">
+    <template v-else-if="data">
       <div class="warn" v-if="missing.length">
         含上期基准在内有
         {{ missing.length }}

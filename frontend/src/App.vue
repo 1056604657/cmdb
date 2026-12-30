@@ -534,7 +534,7 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.23.0</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.25.0</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
         <div v-if="k === 'cost' && !mock && any('cost.read')" class="label">

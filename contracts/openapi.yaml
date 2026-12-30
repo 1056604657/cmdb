@@ -1,12 +1,68 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.23.0
+  version: 0.25.0
 servers:
 - url: /api/v1
 security:
 - Bearer: []
 paths:
+  /cost/optimization:
+    get:
+      summary: 各授权地域的闲置检查、上月应付和近 14 天主机监控摘要
+      description: 账号全部已配置地域须具备 asset.read、relation.read、cost.read、cost.detail。amount 为百万分之一元，未匹配时省略。
+      responses:
+        '200':
+          description: 按资源返回观察状态和监控摘要
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period: {type: string}
+                  scopes: {type: array, items: {type: object}}
+                  manage: {type: array, items: {type: integer}}
+                  plans: {type: array, items: {type: object}}
+                  idle: {type: array, items: {type: object}}
+                  hosts: {type: array, items: {type: object}}
+                  warnings: {type: array, items: {type: string}}
+        '403': {description: 账号或操作权限不足}
+  /cost/metrics/{id}:
+    get:
+      summary: 单台云服务器监控历史，权限与成本优化一致
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string}, description: CMDB 资源 ID}
+      responses:
+        '200':
+          description: Data 为指标名到 Unix 秒时间戳及小时均值的映射，缺失时不填零
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Data: {type: object}
+                  Stats: {type: object}
+                  Checked: {type: string, format: date-time, nullable: true}
+        '404': {description: 对象不存在、无可见记录或未启用采集}
+  /cost/monitor:
+    post:
+      summary: 启用、立即更新或停止指定地域的监控采集，需要额外的 cost.sync 权限
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Scope, Enabled]
+              properties:
+                Scope: {type: integer, description: 地域范围 ID}
+                Enabled: {type: boolean}
+                UserID: {type: string, description: 百度云启用时填写 BCM 用户 ID}
+      responses:
+        '204': {description: 已更新计划}
+        '400': {description: 参数不合法}
+        '403': {description: 权限不足}
+        '409': {description: 未配置托管账号}
   /cost:
     get:
       summary: 查询成本中心及按当前筛选导出月度账单

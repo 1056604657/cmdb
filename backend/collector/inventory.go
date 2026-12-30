@@ -113,7 +113,7 @@ func (r *reader) inventory() {
 	r.group("EIP", "弹性公网 IP", func() {
 		eip := pick("beip", "veip")
 		for _, x := range r.rows(eip) {
-			a := r.add(item("net.eip", "EIP", "").read(eip, x))
+			a := r.add(item("net.eip", "EIP", "").read(eip, x, "state="+pick("status", "Status")))
 			linkEIP(a)
 		}
 	})

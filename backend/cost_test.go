@@ -104,6 +104,7 @@ func TestCostDatabase(t *testing.T) {
 	t.Setenv("CMDB_DEMO", "1")
 	must(bootstrap(db))
 	must(bootstrap(db))
+	t.Run("optimization", checkOptimization)
 	now := time.Now().Add(-time.Minute)
 	must(scheduleCosts(db, now, true))
 	must(scheduleCosts(db, now, true))

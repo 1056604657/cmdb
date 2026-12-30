@@ -111,7 +111,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, table := range []string{"cost_lines", "cost_totals"} {
@@ -480,6 +480,9 @@ func publish(tx *gorm.DB, run Run, items map[string]*collector.Asset, held map[s
 		if err := tx.CreateInBatches(observed, 500).Error; err != nil {
 			return err
 		}
+	}
+	if err := observeIdle(tx, run, resources, links); err != nil {
+		return err
 	}
 	return saveHistory(tx, run, resources, archived, links, pages, previousRows, events, false)
 }

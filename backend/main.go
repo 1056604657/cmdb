@@ -37,6 +37,9 @@ func routes() *gin.Engine {
 	v := r.Group("/api/v1")
 	v.POST("/auth/login", new(loginLimiter).login)
 	v.Use(auth)
+	v.GET("/cost/optimization", optimization)
+	v.GET("/cost/metrics/:id", metricDetail)
+	v.POST("/cost/monitor", monitorControl)
 	v.GET("/cost", costReport)
 	v.POST("/cost/sync", costSync)
 	v.POST("/auth/logout", func(c *gin.Context) {
@@ -347,6 +350,7 @@ func main() {
 		var scopes []Scope
 		must(db.Where("demo").Find(&scopes).Error)
 		go costWorker(nil, true)
+		go monitorWorker(nil, true)
 		go poll(scopes, func(s Scope) collector.Fetch { return collector.Replay(s.Provider) })
 	}
 	addr := os.Getenv("CMDB_ADDR")

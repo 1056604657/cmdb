@@ -45,5 +45,21 @@ with sync_playwright() as p:
     with page.expect_response(lambda r: r.url.endswith("/cost/sync")) as sync:
         click("重新采集")
     assert sync.value.status == 204
+    click("成本优化")
+    click("主机监控")
+    expect(page.locator(".opt tbody")).to_contain_text("数据完整", timeout=25000)
+    click("历史趋势")
+    expect(page.locator(".trend svg")).to_be_visible()
+    page.get_by_label("监控指标").select_option("memory")
+    click("7 天")
+    expect(page.locator(".trend")).to_contain_text("168 / 168")
+    assert page.evaluate("document.body.scrollWidth") <= 390
+    page.set_viewport_size({"width": 1440, "height": 950})
+    page.get_by_text("监控设置",exact=False).first.click()
+    with page.expect_response(lambda r:r.url.endswith("/cost/monitor")) as updated:
+        page.get_by_role("button",name="立即更新",exact=True).first.click()
+    assert updated.value.status == 204
+    click("闲置资源")
+    expect(page.locator(".opt")).to_contain_text("连续观察")
     assert not errors, errors
     browser.close()
