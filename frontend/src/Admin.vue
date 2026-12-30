@@ -65,9 +65,13 @@ const target = ref("用户"),
   region = ref(0),
   deny = ref(false),
   expires = ref("");
-const scopes = computed(
-  () => data.value?.scopes.filter((s) => accountKey(s) === account.value) || [],
-);
+const allAccounts = computed(() => account.value === "*");
+const scopes = computed(() => {
+  const registered = data.value?.scopes ?? [];
+  return allAccounts.value
+    ? registered
+    : registered.filter((s) => accountKey(s) === account.value);
+});
 function label(id: number) {
   const s = data.value?.scopes.find((s) => s.id === id);
   return s
@@ -147,8 +151,12 @@ function grant() {
     return;
   }
   const selected = scopes.value.filter(
-    (s) => !region.value || region.value === s.id,
+    (s) => allAccounts.value || !region.value || region.value === s.id,
   );
+  if (!selected.length) {
+    msg.value = "没有可授权的地域，请检查云账号登记";
+    return;
+  }
   let changed = 0;
   for (const s of selected) {
     const g: Grant = {
@@ -173,8 +181,9 @@ function grant() {
     d.policy.Grants.push(g);
     changed++;
   }
+  const skipped = selected.length - changed;
   msg.value = changed
-    ? "新增 " + changed + " 条授权，保存后生效"
+    ? `新增 ${changed} 条授权${skipped ? "，跳过已有 " + skipped + " 条" : ""}，保存后生效`
     : "授权已存在，修改期限请先移除原授权";
 }
 async function loadPage() {
@@ -406,7 +415,7 @@ onMounted(loadPage);
         <div v-if="tab === '账号授权'" class="pad">
           <h2>云账号与地域授权</h2>
           <p>
-            拒绝优先于允许。选择全部地域只包含该账号当前已登记的地域，新增地域需要单独授权。
+            拒绝优先于允许。全选只包含当前已登记的账号和地域，后续新增的账号和地域需要另行授权。
           </p>
           <form v-if="!mock" class="row" @submit.prevent="grant">
             <select
@@ -435,16 +444,34 @@ onMounted(loadPage);
               v-model="account"
               :scopes="data.scopes"
               @update:model-value="region = 0"
-            />
-            <select v-model="region" aria-label="授权地域">
+              required
+            >
+              <option value="">选择云账号</option>
+              <option value="*" :disabled="!data.scopes.length">
+                全部云账号
+              </option>
+            </AccountSelect>
+            <select
+              v-model="region"
+              aria-label="授权地域"
+              :disabled="!account || allAccounts"
+            >
               <option :value="0">全部已登记地域</option>
-              <option v-for="s in scopes" :value="s.id">{{ s.region }}</option>
+              <option v-for="s in allAccounts ? [] : scopes" :value="s.id">
+                {{ s.region }}
+              </option>
             </select>
             <label
               >截止时间（可选）<input type="datetime-local" v-model="expires"
             /></label>
             <label><input type="checkbox" v-model="deny" />拒绝</label
-            ><button class="btn">添加授权</button>
+            ><button class="btn" :disabled="!account || !scopes.length">
+              {{
+                allAccounts
+                  ? "添加授权（" + scopes.length + " 个地域范围）"
+                  : "添加授权"
+              }}
+            </button>
           </form>
           <p v-if="!data.scopes.length">
             暂无云账号范围，请先在「云账号登记」中登记账号和地域。

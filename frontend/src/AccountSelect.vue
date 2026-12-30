@@ -5,7 +5,7 @@ const value = defineModel<string>({ required: true });
 </script>
 <template>
   <select aria-label="云账号" v-model="value">
-    <option value="">全部云账号</option>
+    <slot><option value="">全部云账号</option></slot>
     <option
       v-for="s in accounts(scopes)"
       :key="accountKey(s)"
