@@ -368,6 +368,10 @@ select,
   padding: 17px 20px;
   flex-wrap: wrap;
 }
+.filters .ledger-kind {
+  max-width: 100%;
+  min-width: 0;
+}
 .filters h2 {
   margin-right: auto;
 }
@@ -805,6 +809,9 @@ details summary .pill {
     padding: 13px;
     display: grid;
     grid-template-columns: 1fr 1fr;
+  }
+  .filters .ledger-kind {
+    grid-column: 1 / -1;
   }
   .filters h2 {
     display: none;

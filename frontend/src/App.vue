@@ -17,6 +17,7 @@ import {
   type Count,
   type Run,
 } from "./api";
+import { ledgerKinds } from "./ledgerKinds";
 import { kinds, actionNames } from "./labels";
 import Icon from "./Icon.vue";
 import Topology from "./Topology.vue";
@@ -815,10 +816,19 @@ if (mock) go("list");
                 {{ account ? s.region : s.name + " / " + s.region }}
               </option>
             </select>
-            <select aria-label="资源类型" v-model="kind" @change="filter()">
+            <select
+              class="ledger-kind"
+              aria-label="资源类型"
+              v-model="kind"
+              @change="filter()"
+            >
               <option value="">全部资源类型</option>
-              <option v-for="(_, k) in kinds" :value="k">
-                {{ ledgerKind(k) }}
+              <option
+                v-for="item in ledgerKinds"
+                :key="item.kind"
+                :value="item.kind"
+              >
+                {{ item.label }}
               </option></select
             ><button type="button" class="link" @click="reset()">重置</button>
           </form>

@@ -36,6 +36,12 @@ with sync_playwright() as pw:
             {childList:true, subtree:true, characterData:true});
     }""")
     kind = page.get_by_label("资源类型", exact=True)
+    choices = {o.get_attribute("value"): o.inner_text() for o in kind.locator("option").all()}
+    assert choices["compute.instance"] == "云服务器（BCC / ECS）"
+    assert choices["storage.disk"] == "云盘（CDS / EBS）"
+    assert choices["k8s.cluster"] == "容器集群（CCE / VKE）"
+    assert all(any(c.isascii() and c.isalpha() for c in label)
+               for key, label in choices.items() if key)
     host = "bj-api-gateway-01"
     row = page.locator("tr[data-open]").filter(has_text=host).first
     kind.select_option("compute.instance")
