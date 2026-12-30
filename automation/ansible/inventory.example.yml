@@ -1,0 +1,7 @@
+# Documentation-only address. CMDB will generate a new inventory for each batch.
+cmdb_targets:
+  hosts:
+    host_01:
+      ansible_host: 192.0.2.10
+      ansible_port: 22
+      ansible_user: ansible

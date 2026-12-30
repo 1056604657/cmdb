@@ -1,0 +1,15 @@
+.venv*/
+.ansible/
+__pycache__/
+*.retry
+*.key
+*.pem
+id_*
+inventory/
+inventory.local.*
+reports/
+artifacts/
+.env
+.env.*
+*.pub
+known_hosts*

@@ -1,0 +1,25 @@
+version: 1
+playbooks:
+  - id: system-inspection
+    title: Linux 系统巡检
+    description: 查看负载、内存、根分区和运行时间，可选采集已安装的软件包版本。
+    path: playbooks/system-inspection.yml
+    group: cmdb_targets
+    result_schema: cmdb.linux-inspection.v1
+    inputs:
+      disk_warn_pct:
+        title: 根分区使用率告警阈值（%）
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 85
+      memory_warn_pct:
+        title: 内存使用率告警阈值（%）
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 90
+      collect_packages:
+        title: 采集已安装软件包及版本
+        type: boolean
+        default: false

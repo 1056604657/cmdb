@@ -1,0 +1,47 @@
+---
+- name: Linux 系统巡检
+  hosts: cmdb_targets
+  remote_user: ansible
+  gather_facts: false
+  become: false
+  vars:
+    output_dir: "{{ lookup('ansible.builtin.env', 'CMDB_REPORT_DIR') }}"
+  tasks:
+    - name: 禁止覆盖远程身份和启用提权
+      ansible.builtin.assert:
+        that:
+          - (ansible_user | default('ansible')) == 'ansible'
+          - not (ansible_become | default(false) | bool)
+        quiet: true
+        fail_msg: 巡检只允许 ansible 普通账号，禁止提权。
+
+    - name: 检查主机别名和报告目录
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname is match('^host_[A-Za-z0-9_-]+$')
+          - output_dir == '' or (output_dir is abs and output_dir != '/')
+          - not (collect_packages | default(false) | bool) or output_dir != ''
+        quiet: true
+        fail_msg: 请使用 host_ 前缀的安全别名。采集软件包时必须设置独立的 CMDB_REPORT_DIR 绝对路径。
+
+    - name: 读取系统指标及可选软件包清单
+      cmdb_system_inspection:
+        memory_warn_pct: "{{ memory_warn_pct | default(90) }}"
+        disk_warn_pct: "{{ disk_warn_pct | default(85) }}"
+        collect_packages: "{{ collect_packages | default(false) }}"
+      register: inspection
+      no_log: "{{ collect_packages | default(false) | bool }}"
+
+    - name: 在执行端保存每台主机的独立报告
+      ansible.builtin.copy:
+        content: "{{ inspection.report | to_json }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}.json"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: output_dir != '' and not ansible_check_mode
+
+    - name: 返回巡检摘要
+      ansible.builtin.debug:
+        msg: "{{ inspection.report.summary }}"
