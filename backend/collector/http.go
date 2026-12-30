@@ -2,6 +2,7 @@ package collector
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -148,6 +149,18 @@ func (w Worker) request(source string, p M) (*http.Request, error) {
 	cred := base.Credentials{Service: op.Service, Region: w.Region, AccessKeyID: w.Access, SecretAccessKey: w.Secret, SessionToken: w.Token}
 	return cred.Sign(req), nil
 }
+
+// RetryLog receives only fixed reason codes, status numbers and durations.
+type RetryLog func(message string)
+
+func (w Worker) WithRetryLog(log RetryLog) Fetch {
+	return func(s string, p M) (M, error) {
+		if s == "vbuckets" {
+			return w.tosBuckets()
+		}
+		return w.readHTTP(context.Background(), s, p, http.DefaultTransport, time.Sleep, 3, log)
+	}
+}
 func (w Worker) Fetch(s string, p M) (M, error) {
 	if s == "vbuckets" {
 		return w.tosBuckets()
@@ -155,17 +168,65 @@ func (w Worker) Fetch(s string, p M) (M, error) {
 	return w.fetchHTTP(s, p, http.DefaultTransport, time.Sleep)
 }
 func (w Worker) fetchHTTP(s string, p M, transport http.RoundTripper, sleep func(time.Duration)) (M, error) {
+	return w.readHTTP(context.Background(), s, p, transport, sleep, 3, nil)
+}
+
+// Check a small set of independent read-only lists. A product permission
+// denial is inconclusive for the account and must not short-circuit the rest.
+func (w Worker) Probe(ctx context.Context) string {
+	return w.probe(ctx, http.DefaultTransport)
+}
+func (w Worker) probe(ctx context.Context, transport http.RoundTripper) string {
+	ops := []string{"blist", "bvpcs", "beip"}
+	args := M{"maxKeys": 1}
+	if w.Provider == "volcengine" {
+		ops = []string{"vlist", "vvpcs", "veip"}
+		args = M{"MaxResults": 10}
+	}
+	for _, s := range ops {
+		if ctx.Err() != nil {
+			break
+		}
+		attempt, cancel := context.WithTimeout(ctx, 4*time.Second)
+		d, err := w.readHTTP(attempt, s, args, transport, func(time.Duration) {}, 1, nil)
+		cancel()
+		if err != nil || d["code"] != nil {
+			continue
+		}
+		if meta, ok := d["ResponseMetadata"].(M); ok && meta["Error"] != nil {
+			continue
+		}
+		root := Ops[s].Root
+		if key, rest, nested := strings.Cut(root, "."); nested {
+			d, _ = d[key].(M)
+			root = rest
+		}
+		if _, ok := d[root].([]any); ok {
+			return Ops[s].Label
+		}
+	}
+	return ""
+}
+func (w Worker) readHTTP(ctx context.Context, s string, p M, transport http.RoundTripper, sleep func(time.Duration), attempts int, retry RetryLog) (M, error) {
 	client := http.Client{Transport: transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	delay := 250 * time.Millisecond
-	for i := 0; i < 3; i++ {
+	reason := ""
+	for i := 0; i < attempts; i++ {
+		if i > 0 && retry != nil {
+			retry(fmt.Sprintf("%s · 等待 %s 后进行第 %d/%d 次尝试", reason, delay, i+1, attempts))
+		}
 		sleep(delay)
 		delay = 500 * time.Millisecond << i
 		req, e := w.request(s, clone(p))
 		if e != nil {
 			return nil, e
 		}
-		resp, e := client.Do(req)
+		resp, e := client.Do(req.WithContext(ctx))
 		if e != nil {
+			reason = "网络连接异常"
+			if errors.Is(e, context.DeadlineExceeded) {
+				reason = "接口请求超时"
+			}
 			continue
 		}
 		buf, e := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
@@ -173,10 +234,16 @@ func (w Worker) fetchHTTP(s string, p M, transport http.RoundTripper, sleep func
 		if resp.StatusCode == 401 || resp.StatusCode == 403 {
 			return nil, invalid("认证或授权失败")
 		}
-		if resp.StatusCode == 429 && i == 2 {
+		if resp.StatusCode == 429 && i == attempts-1 {
 			return nil, invalid("接口限流，重试已耗尽")
 		}
 		if resp.StatusCode == 429 || resp.StatusCode >= 500 || resp.StatusCode == 408 || (resp.StatusCode == 200 && e != nil) {
+			reason = fmt.Sprintf("云端返回 HTTP %d", resp.StatusCode)
+			if resp.StatusCode == 429 {
+				reason = "接口限流"
+			} else if e != nil {
+				reason = "响应读取中断"
+			}
 			// Respect bounded Retry-After hints without holding a worker for an arbitrary period.
 			if hint := resp.Header.Get("Retry-After"); hint != "" {
 				var wait time.Duration
@@ -207,7 +274,8 @@ func (w Worker) fetchHTTP(s string, p M, transport http.RoundTripper, sleep func
 				case "AccessDenied", "Forbidden", "UnauthorizedOperation", "InvalidAccessKeyId", "SignatureDoesNotMatch":
 					return nil, invalid("认证或授权失败")
 				case "Throttling", "RequestLimitExceeded", "LimitExceededException", "TooManyRequests":
-					if i == 2 {
+					reason = "接口限流"
+					if i == attempts-1 {
 						return nil, invalid("接口限流，重试已耗尽")
 					}
 					continue
@@ -223,11 +291,12 @@ func (w Worker) fetchHTTP(s string, p M, transport http.RoundTripper, sleep func
 		}
 		var out M
 		if e = json.Unmarshal(buf, &out); e != nil || out == nil {
+			reason = "响应格式异常"
 			continue
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("read retries exceeded")
+	return nil, invalid(reason + "，重试已耗尽")
 }
 func clone(p M) M {
 	out := M{}

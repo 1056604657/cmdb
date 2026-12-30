@@ -73,6 +73,10 @@ func (r *reader) group(key, label string, collect func()) {
 			}
 		} else {
 			result.Count = len(r.added)
+			// Interface discovery enriches existing hosts instead of adding rows.
+			if key == "bcc_interfaces" {
+				result.Count = len(r.ofKind(vm))
+			}
 		}
 		r.report[key] = result
 		if r.observer != nil {

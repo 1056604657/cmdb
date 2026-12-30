@@ -80,6 +80,8 @@ func TestPlatform(t *testing.T) {
 		return txt(call("POST", "auth/login", "", M{"name": name, "password": pw}, 200)["token"])
 	}
 	admin := login("ops")
+	t.Run("per account collection retention", testRunRetention)
+	t.Run("credential evidence", testAccessEvidence)
 	t.Run("live progress and interrupted worker recovery", func(t *testing.T) {
 		scope := Scope{ID: 1, Region: "bj", Provider: "baidu"}
 		run := Run{Scope: 1, Status: "running", Started: time.Now()}
@@ -87,6 +89,13 @@ func TestPlatform(t *testing.T) {
 		defer db.Delete(&run)
 		reporter := startReport(db, scope, run)
 		reporter.Request("云服务器", "blist", 1)
+		// A slow first page must show activity before any product completes.
+		time.Sleep(1300 * time.Millisecond)
+		waiting := call("GET", fmt.Sprintf("runs?batch=%d", run.ID), admin, nil, 200)["items"].([]any)[0].(M)["progress"].(M)
+		if waiting["awaiting"] != true || waiting["verified_by"] != nil || !strings.Contains(encoded(waiting["recent"]), "请求 #1") {
+			reporter.finish()
+			t.Fatal(waiting)
+		}
 		reporter.Page(8)
 		reporter.Product("BCC", collector.Result{Label: "云服务器", Status: "ok", Count: 8})
 		reporter.Request("云盘", "bdisk", 2)
@@ -94,7 +103,7 @@ func TestPlatform(t *testing.T) {
 		reporter.finish()
 		data := call("GET", fmt.Sprintf("runs?batch=%d", run.ID), admin, nil, 200)["items"].([]any)[0].(M)
 		p := data["progress"].(M)
-		if p["product"] != "云盘" || p["page"] != 2.0 || p["records"] != 8.0 || data["results"].(M)["BCC"] == nil || data["heartbeat"] == nil || len(p["recent"].([]any)) != 1 {
+		if p["product"] != "云盘" || p["page"] != 2.0 || p["records"] != 8.0 || data["results"].(M)["BCC"] == nil || data["heartbeat"] == nil || p["verified_by"] != "云服务器" || p["awaiting"] != true || !strings.Contains(encoded(p["recent"]), "请求 #2") || !strings.Contains(encoded(p["recent"]), "响应 #1") {
 			t.Fatal(data)
 		}
 		expireInterrupted(db)
@@ -801,7 +810,7 @@ func TestPlatform(t *testing.T) {
 			t.Fatal("legacy worker claimed managed scope")
 		}
 		invoked := false
-		managedPass(key, func(w collector.Worker) collector.Fetch {
+		managedPass(key, func(w collector.Worker, _ collector.RetryLog) collector.Fetch {
 			invoked = w.Access == data["access"] && w.Secret == data["secret"] && w.Region == "bj"
 			return collector.Replay(w.Provider)
 		})
@@ -816,7 +825,7 @@ func TestPlatform(t *testing.T) {
 		must(db.Save(&pol).Error)
 		due := time.Now().Add(-time.Minute)
 		must(db.Create(&Plan{Scope: second.ID, Minutes: 60, Next: &due, Owner: "ops"}).Error)
-		managedPass(key, func(w collector.Worker) collector.Fetch { return collector.Replay(w.Provider) })
+		managedPass(key, func(w collector.Worker, _ collector.RetryLog) collector.Fetch { return collector.Replay(w.Provider) })
 		run = Run{}
 		must(db.Where("scope=?", second.ID).First(&run).Error)
 		if run.Status != "complete" || run.Trigger != "scheduled" || run.Counts["bzones"] != nil || run.Counts["bbuckets"] != nil || run.Counts["bcfw"] != nil || run.Counts["bcdn"] != nil || run.Counts["bcert"] != nil || run.Counts["bkafka"] == nil {

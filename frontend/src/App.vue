@@ -975,6 +975,9 @@ if (mock) go("list");
         </details>
         <SyncPanel :me="me" :runs="runs" @update="runs = $event" />
         <h2 class="pad">采集记录</h2>
+        <p class="pad">
+          每个云账号保留最近两次已结束的采集，展开查看各产品结果。
+        </p>
         <details v-for="r in runs" :key="r.batch">
           <summary>
             #{{ r.batch }} · {{ vendor(r.scope) }} · {{ at(r.scope)?.name }} /
@@ -994,7 +997,6 @@ if (mock) go("list");
               · {{ r.progress.product || r.progress.stage }}
               {{ r.progress.api }}</template
             >
-            {{ r.error }}
           </summary>
           <ProductResults :run="r" />
           <table>

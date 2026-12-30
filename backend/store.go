@@ -115,7 +115,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, table := range []string{"cost_lines", "cost_totals"} {
@@ -156,6 +156,9 @@ func bootstrap(db *gorm.DB) error {
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := baseline(tx); err != nil {
+			return err
+		}
+		if err := trimRuns(tx); err != nil {
 			return err
 		}
 		var count int64
@@ -201,7 +204,9 @@ func syncScope(db *gorm.DB, s Scope, fetch collector.Fetch, actor string) (Run, 
 	return execute(db, s, fetch, run)
 }
 func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) {
-	reporter := startReport(db, s, run)
+	return executeReported(db, s, fetch, run, startReport(db, s, run))
+}
+func executeReported(db *gorm.DB, s Scope, fetch collector.Fetch, run Run, reporter *runReporter) (Run, error) {
 	stop := sync.OnceFunc(reporter.finish)
 	defer stop()
 	isHome, e := accountHome(db, s)
@@ -234,12 +239,6 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 	run.Heartbeat = &now
 	run.Finished = &now
 	run.Counts = c
-	for _, v := range run.Results {
-		if v.Status == "failed" {
-			run.Error = "部分采集失败，未更新的产品保留上次数据"
-			break
-		}
-	}
 	if e == nil {
 		e = db.Transaction(func(tx *gorm.DB) error {
 			var hold Run
@@ -249,24 +248,30 @@ func execute(db *gorm.DB, s Scope, fetch collector.Fetch, run Run) (Run, error) 
 			if err := publish(tx, run, a, held); err != nil {
 				return err
 			}
-			progress.Stage = "发布完成"
-			progress.Updated = time.Now().UTC()
+			progress.stage("发布完成")
 			run.Finished = &progress.Updated
 			run.Status = "complete"
 			return tx.Save(&run).Error
 		})
 	}
 	if e != nil {
-		progress.Stage = "执行失败"
-		progress.Updated = time.Now().UTC()
+		if progress.VerifiedBy != "" {
+			progress.stage("已读取云端数据，未发布")
+		} else {
+			progress.stage("未取得可用清单")
+		}
 		run.Finished = &progress.Updated
 		run.Status = "failed"
-		run.Error = "采集或发布失败"
+		run.Error = "未能写入资产清单，保留原有数据。请检查数据库与 Worker 日志。"
 		if a == nil {
 			run.Error = e.Error()
+			if progress.VerifiedBy != "" {
+				run.Error = "已通过云端读取验证，但没有完整的产品清单可发布。"
+			}
 		}
 		db.Model(&Run{}).Where("id=? AND status='running'", run.ID).Updates(&run)
 	}
+	cleanRuns(db)
 	log.Printf("%s status=%s elapsed=%s", reporter.prefix, run.displayStatus(), time.Since(run.Started).Round(time.Millisecond))
 	return run, e
 }
@@ -541,8 +546,18 @@ func liveWorker(db *gorm.DB, id string, rotate bool) (Scope, func(Scope) collect
 }
 
 func (r Run) displayStatus() string {
-	if r.Status == "complete" && r.Error != "" {
-		return "partial"
+	if r.Status == "failed" && r.Progress != nil && r.Progress.VerifiedBy != "" {
+		return "unpublished"
+	}
+	if r.Status == "complete" {
+		if r.Error != "" {
+			return "partial"
+		} // Historical rows.
+		for _, result := range r.Results {
+			if result.Status == "failed" {
+				return "partial"
+			}
+		}
 	}
 	return r.Status
 }

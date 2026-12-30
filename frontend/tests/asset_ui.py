@@ -478,9 +478,9 @@ with sync_playwright() as p:
         page.route('**/scopes/1/atlas',stale_inventory)
         page.locator('aside').get_by_text('账号全景',exact=True).click()
         warning = page.locator('.freshness').first
-        warning.locator('summary').click()
+        warning.locator('summary').filter(has_text='未计入架构').click()
         text = warning.inner_text()
-        assert '999998' in text and '采集不完整' in text and '上次采到 #21' in text and '上次采到 #22' in text,text
+        assert '999998' in text and '项未更新' in text and '上次采到 #21' in text and '上次采到 #22' in text,text
         warning.get_by_text('查看采集核查 ›',exact=True).click()
         page.get_by_text('独立清单对账',exact=False).first.click()
         field=page.get_by_label('云端清单').first
@@ -491,26 +491,46 @@ with sync_playwright() as p:
         print('Retained inventory and ambiguous IDs PASS')
         page.locator('aside').get_by_text('采集管理', exact=True).click()
         page.get_by_text('定时采集日报',exact=True).wait_for()
-        page.locator('.sync .primary').first.click()
+        with page.expect_response('**/scopes/*/sync') as submitted:
+            page.locator('.sync .primary').first.click()
+        scope = int(submitted.value.url.split('/')[-2])
         dialog = page.locator('.sync dialog[open]')
         dialog.get_by_text('对象存储',exact=False).first.wait_for(timeout=18000)
         assert '已完成' in dialog.inner_text()
         dialog.get_by_text('关闭',exact=True).click()
         # Synthetic responses exercise partial failure rendering in a local demo.
-        sample = dict(scope=1, batch=999999, status='partial', trigger='scheduled',
+        sample = dict(scope=scope, batch=999999, status='partial', trigger='scheduled', error='部分采集失败，未更新的产品保留上次数据',
                       started='2026-01-01T16:00:00Z', results=dict(
                           cdn=dict(status='failed',label='CDN 加速',reason='接口限流',api='ListDomains'),
                           rds=dict(status='ok',label='RDS 数据库',count=0)))
+        page.route('**/runs', lambda route: route.fulfill(json={'items':[sample]}))
         page.route('**/scopes/*/sync', lambda route: route.fulfill(status=202,json={'batch':999999}))
-        page.route('**/runs?batch=999999',lambda route: route.fulfill(json={'items':[dict(sample,trigger='manual')]}))
+        polls = []
+        def slow_request(route):
+            polls.append(True)
+            row = dict(sample, trigger='manual')
+            if len(polls) == 1:
+                row.update(status='running', error='', results={}, progress=dict(
+                    stage='采集云资源', product='私有网络', api='查询VPC列表', page=1, pages=0,
+                    records=0, requests=1, awaiting=True, updated=sample['started'],
+                    recent=[dict(at=sample['started'], message="请求 #1 · 私有网络")]))
+            route.fulfill(json={'items':[row]})
+        page.route('**/runs?batch=999999',slow_request)
         page.locator('.sync .primary').first.click()
-        dialog.get_by_text('采集结果 #999999 · 部分成功').wait_for()
+        dialog.get_by_role('log').get_by_text("请求 #1 · 私有网络").wait_for()
+        assert "等待接口返回" in dialog.inner_text()
+        dialog.get_by_text('采集结果 #999999 · 已完成').wait_for()
+        assert len(polls) == 2
+        record = page.locator('summary').filter(has_text='#999999')
+        record.wait_for()
+        assert '已完成' in record.inner_text() and '部分采集失败' not in record.inner_text()
+        assert '部分采集失败' not in dialog.inner_text()
         assert 'ListDomains' in dialog.inner_text() and '接口限流' in dialog.inner_text()
         dialog.get_by_text('关闭',exact=True).click()
         page.route('**/runs?day=*',lambda route: route.fulfill(json={'items':[sample]}))
         page.get_by_text('昨天',exact=True).click()
         page.locator('.daily').get_by_text('查看结果',exact=True).first.click()
-        assert '部分成功' in dialog.inner_text()
+        assert '已完成' in dialog.inner_text() and '部分采集失败' not in dialog.inner_text()
         assert '接口限流' in dialog.inner_text() and '0 条' in dialog.inner_text()
         page.set_viewport_size({'width':390,'height':844})
         assert dialog.evaluate('e => e.scrollWidth <= e.clientWidth')

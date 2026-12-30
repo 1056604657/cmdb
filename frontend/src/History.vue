@@ -434,9 +434,10 @@ async function download(batch: number) {
     <template v-if="coverage">
       <details v-for="r in list">
         <summary>
-          #{{ r.batch }} · {{ time(r.started) }} · {{ statusText(r.status) }}
-          {{ r.error }} · 保护 {{ r.release.protected }} 项
+          #{{ r.batch }} · {{ time(r.started) }} · {{ statusText(r.status) }} ·
+          保护 {{ r.release.protected }} 项
         </summary>
+        <p v-if="r.error && r.status !== 'partial'">{{ r.error }}</p>
         <button @click="download(r.batch)">导出脱敏计数</button>
         <p v-for="(v, k) in r.release.products">
           {{ k }}

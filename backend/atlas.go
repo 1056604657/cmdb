@@ -255,11 +255,24 @@ func atlas(c *gin.Context) {
 		if err := tx.Where("scope=? AND status='complete'", scope.ID).Order("id desc").Limit(1).Find(&success).Error; err != nil {
 			return err
 		}
+		if success.ID == 0 {
+			if err := tx.Table("inventory_states").Where("scope=? AND slot='published'", scope.ID).Find(&success).Error; err != nil {
+				return err
+			}
+		}
 		result["batch"] = success.ID
 		if coverage && cursor == "" {
 			var last Run
 			if err := tx.Where("scope=?", scope.ID).Order("id desc").Limit(1).Find(&last).Error; err != nil {
 				return err
+			}
+			if last.ID == 0 {
+				if err := tx.Table("inventory_states").Where("scope=? AND slot='freshness'", scope.ID).Find(&last).Error; err != nil {
+					return err
+				}
+				if last.ID == success.ID {
+					last = success
+				}
 			}
 			ops := []M{}
 			for k, op := range collector.Ops {

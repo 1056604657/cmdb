@@ -96,9 +96,7 @@ async function submit(action: "test" | "save" | "remove" | "region") {
   if (
     action === "save" &&
     prior.value &&
-    !confirm(
-      "确认轮换该账号所有地域的凭据？请核对新密钥属于同一云账号。",
-    )
+    !confirm("确认轮换该账号所有地域的凭据？请核对新密钥属于同一云账号。")
   )
     return;
   if (
@@ -118,7 +116,7 @@ async function submit(action: "test" | "save" | "remove" | "region") {
     };
     if (action === "region") await api("iam/scopes", "POST", account);
     else {
-      const res = await api<{ ok: boolean }>(
+      const res = await api<{ ok: boolean; verified_by?: string }>(
         "iam/credentials/" + action,
         "POST",
         {
@@ -131,10 +129,12 @@ async function submit(action: "test" | "save" | "remove" | "region") {
       if (action === "test") {
         if (res.ok)
           notice.value =
-            "云服务器列表读取成功。其他产品权限请通过首次采集核对。";
+            "凭据已验证 · " +
+            (res.verified_by || "云资源列表") +
+            "。其他产品权限请查看采集结果。";
         else
           error.value =
-            "连接测试失败，请核对凭据、地域、云服务器读取权限和网络。";
+            "暂未验证。云服务器、VPC 和公网 IP 列表均未读取成功，请检查地域、网络和读取权限，或保存后通过完整采集验证。";
         return;
       }
     }

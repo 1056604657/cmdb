@@ -59,7 +59,7 @@ func syncRequest(c *gin.Context) {
 			if e := expire(tx, s.ID, now); e != nil {
 				return e
 			}
-			run = Run{Scope: s.ID, Actor: u.Name, Trigger: "manual", Started: now, Status: "queued"}
+			run = Run{Scope: s.ID, Actor: u.Name, Trigger: "manual", Started: now, Status: "queued", Progress: queuedProgress()}
 			return tx.Create(&run).Error
 		}
 		if e := tx.Where("scope=?", s.ID).Find(&plan).Error; e != nil {
@@ -84,6 +84,7 @@ func syncRequest(c *gin.Context) {
 	if schedule {
 		c.JSON(200, plan)
 	} else {
+		log.Printf("collection batch=%d scope=%d status=queued", run.ID, run.Scope)
 		c.JSON(202, M{"batch": run.ID, "status": run.Status})
 	}
 }
@@ -174,10 +175,17 @@ func claimMode(db *gorm.DB, s Scope, now time.Time, managed bool) (Run, error) {
 		if !allowed {
 			run.Status = "cancelled"
 			run.Error = "执行权限已失效"
+			if run.Progress == nil {
+				run.Progress = &CollectionProgress{}
+			}
+			run.Progress.stage("授权已失效，任务取消")
 			run.Finished = &now
 		}
 		return tx.Save(&run).Error
 	})
+	if err == nil && run.Status == "cancelled" {
+		cleanRuns(db)
+	}
 	return run, err
 }
 func poll(scopes []Scope, fetch func(Scope) collector.Fetch) {

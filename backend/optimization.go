@@ -175,7 +175,10 @@ func observeIdle(tx *gorm.DB, run Run, resources []Resource, links []Edge) error
 	}
 	if len(prior) > 0 {
 		var failed int64
-		if e := tx.Model(&Run{}).Where("scope=? and status in ('failed','expired') and started>?", run.Scope, prior[0].Last).Count(&failed).Error; e != nil {
+		if e := tx.Raw(`select count(*) from (
+        select scope from runs where scope=? and status in ('failed','expired') and started>?
+        union all select scope from inventory_states where scope=? and slot='freshness' and status in ('failed','expired') and (finished is null or finished>?)
+        ) failures`, run.Scope, prior[0].Last, run.Scope, prior[0].Last).Scan(&failed).Error; e != nil {
 			return e
 		}
 		old := map[string]IdleWatch{}
@@ -253,7 +256,10 @@ func optimizationData(scopes []Scope, writers []uint, onlyDecision bool) M {
 	var assets []Resource
 	must(db.Select("scope,id,name,native,kind,product,fields,missing,paused,sources,batch").Order("scope,native,id").Where("scope in ? and (kind in ('compute.instance','data.database','net.eip') or id in (?))", allowed, db.Model(&IdleWatch{}).Select("resource").Where("scope in ?", allowed)).Find(&assets).Error)
 	var runs []Run
-	must(db.Raw("select distinct on (scope) scope,id,status,finished,results from runs where scope in ? and status in ('complete','failed','expired') order by scope,id desc", allowed).Scan(&runs).Error)
+	must(db.Raw(`select distinct on (scope) * from (
+    select scope,id,status,finished,results from runs where scope in ? and status in ('complete','failed','expired')
+    union all select scope,id,status,finished,results from inventory_states where scope in ? and slot='freshness'
+    ) current_inventory order by scope,id desc`, allowed, allowed).Scan(&runs).Error)
 	latest := map[uint]Run{}
 	for _, v := range runs {
 		latest[v.Scope] = v

@@ -88,7 +88,7 @@ func routes() *gin.Engine {
 			}
 			q = q.Where("id=?", id)
 		} else {
-			q = q.Limit(100)
+			q = q.Where("status IN ('queued','running') OR id IN (SELECT id FROM (" + rankedRuns + ") ranked WHERE pos<=2)")
 		}
 		must(q.Find(&rows).Error)
 		for i, r := range rows {

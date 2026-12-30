@@ -1,9 +1,32 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { type Run } from "./api";
 const props = defineProps<{ run: Run }>();
 const live = computed(() => ["queued", "running"].includes(props.run.status));
 const progress = computed(() => props.run.progress);
+const now = ref(Date.now());
+watch(
+  live,
+  (active, _, cleanup) => {
+    if (!active) return;
+    now.value = Date.now();
+    const timer = window.setInterval(() => {
+      now.value = Date.now();
+    }, 1000);
+    cleanup(() => window.clearInterval(timer));
+  },
+  { immediate: true },
+);
+const published = computed(() =>
+  ["complete", "partial"].includes(props.run.status),
+);
+const verified = computed(
+  () =>
+    progress.value?.verified_by ||
+    Object.values(props.run.results || {}).find(
+      (v) => v.status === "ok" && v.count > 0,
+    )?.label,
+);
 const clock = (value: string) =>
   new Date(value).toLocaleTimeString("zh-CN", {
     timeZone: "Asia/Shanghai",
@@ -13,7 +36,7 @@ const seconds = (value: string) =>
   Math.max(
     0,
     Math.floor(
-      ((props.run.finished ? Date.parse(props.run.finished) : Date.now()) -
+      ((props.run.finished ? Date.parse(props.run.finished) : now.value) -
         Date.parse(value)) /
         1000,
     ),
@@ -47,17 +70,30 @@ const recent = computed(() =>
   (progress.value?.recent || [])
     .slice()
     .reverse()
-    .map((e) => ({ ...e, item: props.run.results?.[e.key] })),
+    .map((e) => ({
+      ...e,
+      item: e.key ? props.run.results?.[e.key] : undefined,
+    })),
 );
+function resultText(key: string | undefined, count: number) {
+  return key === "bcc_interfaces"
+    ? "已核对 " + count + " 台服务器"
+    : count + " 条";
+}
+function reasonText(value?: string) {
+  return verified.value && value === "认证或授权失败"
+    ? "此接口拒绝访问，请核对权限或签名"
+    : value;
+}
 const groups = computed(() => {
   const rows = Object.entries(props.run.results || {});
   return [
-    { key: "failed", label: "失败或依赖未完成" },
+    { key: "failed", label: "未更新的产品及原因" },
     {
       key: "ok",
       label: live.value
         ? "已读取，等待发布"
-        : ["failed", "expired"].includes(props.run.status)
+        : !published.value
           ? "读取成功但未发布"
           : "成功",
     },
@@ -69,7 +105,17 @@ const groups = computed(() => {
 </script>
 <template>
   <div class="results">
-    <p v-if="run.error" role="alert">{{ run.error }}</p>
+    <div class="outcome">
+      <span :class="{ verified: !!verified }"
+        >{{ verified ? "凭据已验证" : live ? "等待云端验证" : "凭据未确认"
+        }}<small v-if="verified"> · {{ verified }}</small></span
+      >
+      <span v-if="!live">{{ published ? "资产已发布" : "资产未发布" }}</span>
+      <span v-if="run.status === 'partial'">未更新的产品保留原数据</span>
+    </div>
+    <p v-if="run.error && run.status !== 'partial'" role="alert">
+      {{ run.error }}
+    </p>
     <div v-if="live || progress" class="progress">
       <div class="summary">
         <b>{{
@@ -88,6 +134,9 @@ const groups = computed(() => {
         <p v-if="progress.product">
           {{ progress.product }} · {{ progress.api }} · 第
           {{ progress.page }} 页
+          <strong v-if="live && progress.awaiting" class="pending"
+            >等待接口返回 · {{ elapsed(progress.updated) }}</strong
+          >
         </p>
         <p>
           请求 {{ progress.requests }} 次 · 已读取 {{ progress.pages }} 页 ·
@@ -106,20 +155,37 @@ const groups = computed(() => {
         >
       </template>
       <p v-if="warning" role="alert">{{ warning }}</p>
-      <details v-if="recent.length" :open="live">
-        <summary>最近产品日志（最新 {{ recent.length }} 条）</summary>
-        <div class="event" v-for="e in recent" :key="e.key">
-          <time>{{ clock(e.at) }}</time>
-          <span>{{ e.item?.label || e.key }}</span>
-          <span :class="{ failed: e.item?.status === 'failed' }">{{
-            e.item?.status === "ok"
-              ? "已读取 " + e.item.count + " 条"
-              : e.item?.reason || "未完成"
-          }}</span>
+      <details v-if="live || recent.length" :open="live" class="activity">
+        <summary>{{ live ? "实时日志" : "执行日志" }} · 最新在前</summary>
+        <div class="log" role="log" aria-label="采集执行日志">
+          <div v-if="!recent.length" class="event">
+            <time>{{ clock(run.started) }}</time>
+            <span>{{
+              run.status === "queued"
+                ? "已提交，等待 Worker 领取"
+                : "任务已启动，等待 Worker 上报首条日志"
+            }}</span>
+          </div>
+          <div v-for="(e, i) in recent" class="event" :key="e.at + '-' + i">
+            <time>{{ clock(e.at) }}</time>
+            <span v-if="e.message">{{ e.message }}</span>
+            <span v-else :class="{ failed: e.item?.status === 'failed' }">
+              {{ e.item?.label || e.key }} ·
+              {{
+                e.item?.status === "ok"
+                  ? e.key === "bcc_interfaces"
+                    ? resultText(e.key, e.item.count)
+                    : "已读取 " + e.item.count + " 条"
+                  : reasonText(e.item?.reason) || "未完成"
+              }}
+            </span>
+          </div>
         </div>
       </details>
     </div>
-    <p v-if="!groups.length && !live && !run.error">
+    <p
+      v-if="!groups.length && !live && (!run.error || run.status === 'partial')"
+    >
       本批次没有产品明细，不能确认采集范围。
     </p>
     <section v-for="g of groups" :key="g.key" :class="g.key">
@@ -127,14 +193,59 @@ const groups = computed(() => {
       <div class="products">
         <div v-for="[key, item] of g.items" :key="key">
           <span>{{ item.label }}</span>
-          <strong v-if="item.status === 'ok'">{{ item.count }} 条</strong>
-          <small v-if="item.reason">{{ item.api }} {{ item.reason }}</small>
+          <strong v-if="item.status === 'ok'">{{
+            resultText(key, item.count)
+          }}</strong>
+          <small v-if="item.reason"
+            >{{ item.api }} {{ reasonText(item.reason) }}</small
+          >
         </div>
       </div>
     </section>
   </div>
 </template>
 <style scoped>
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  font-size: 13px;
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+.verified {
+  color: #117754;
+  font-weight: 600;
+}
+.verified small {
+  font-size: inherit;
+  font-weight: 400;
+}
+.pending {
+  display: block;
+  margin-top: 6px;
+  color: #2358b4;
+}
+.log {
+  max-height: 218px;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+.log .event {
+  flex-wrap: nowrap;
+  align-items: baseline;
+  line-height: 1.55;
+}
+.event time {
+  flex-shrink: 0;
+}
+.event span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .progress {
   background: #f4f8ff;
   padding: 14px;

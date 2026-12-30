@@ -122,10 +122,12 @@ func credentialAPI(c *gin.Context) {
 				return
 			}
 		}
-		ok := probeCloud(collector.Worker{Provider: in.Provider, Region: in.Region, Access: k.Access, Secret: k.Secret})
+		w := collector.Worker{Provider: in.Provider, Region: in.Region, Access: k.Access, Secret: k.Secret}
+		verifiedBy := w.Probe(c.Request.Context())
+		ok := verifiedBy != ""
 		audit.Action += fmt.Sprintf(" ok=%t", ok)
 		must(db.Create(&audit).Error)
-		c.JSON(200, M{"ok": ok})
+		c.JSON(200, M{"ok": ok, "verified_by": verifiedBy})
 		return
 	}
 	e = db.Transaction(func(tx *gorm.DB) error {
@@ -202,18 +204,6 @@ func (in credentialInput) change(tx *gorm.DB, a cipher.AEAD, remove bool) error 
 	return tx.Save(&v).Error
 }
 
-func probeCloud(w collector.Worker) bool {
-	if w.Provider == "baidu" {
-		r, e := w.Fetch("blist", M{"maxKeys": 1})
-		_, ok := r["instances"].([]any)
-		return e == nil && ok
-	}
-	r, e := w.Fetch("vlist", M{"MaxResults": 10})
-	result, _ := r["Result"].(M)
-	_, ok := result["Instances"].([]any)
-	return e == nil && ok
-}
-
 func managedPoll() {
 	a, e := keyCipher()
 	must(e)
@@ -222,12 +212,12 @@ func managedPoll() {
 	go costWorker(a, false)
 	go monitorWorker(a, false)
 	for {
-		managedPass(a, func(w collector.Worker) collector.Fetch { return w.Fetch })
+		managedPass(a, collector.Worker.WithRetryLog)
 		time.Sleep(5 * time.Second)
 	}
 }
 
-func managedPass(a cipher.AEAD, fetch func(collector.Worker) collector.Fetch) {
+func managedPass(a cipher.AEAD, fetch func(collector.Worker, collector.RetryLog) collector.Fetch) {
 	var scopes []Scope
 	err := db.Raw(`SELECT s.* FROM scopes s JOIN cloud_credentials k USING(provider,account)
  WHERE NOT s.demo AND (EXISTS (SELECT 1 FROM runs r WHERE r.scope=s.id AND r.status='queued')
@@ -250,11 +240,18 @@ func managedPass(a cipher.AEAD, fetch func(collector.Worker) collector.Fetch) {
 		k, unlockErr := v.unlock(a)
 		if err != nil || unlockErr != nil || checkAccount(db, s, digest(k.Access)) != nil {
 			log.Printf("collection batch=%d scope=%d credential unavailable", run.ID, s.ID)
-			db.Model(&run).Updates(M{"status": "failed", "error": "凭据不可用，请检查主密钥和账号绑定", "finished": time.Now().UTC()})
+			if run.Progress == nil {
+				run.Progress = &CollectionProgress{}
+			}
+			run.Progress.stage("托管凭据读取异常，尚未请求云端")
+			now := time.Now().UTC()
+			db.Model(&run).Where("status='running'").Select("Status", "Error", "Finished", "Progress").Updates(&Run{Status: "failed", Error: "凭据不可用，请检查主密钥和账号绑定", Finished: &now, Progress: run.Progress})
+			cleanRuns(db)
 			continue
 		}
 		w := collector.Worker{Provider: s.Provider, Region: s.Region, Access: k.Access, Secret: k.Secret}
-		if _, err = execute(db, s, fetch(w), run); err != nil {
+		reporter := startReport(db, s, run)
+		if _, err = executeReported(db, s, fetch(w, reporter.retry), run, reporter); err != nil {
 			log.Printf("managed collection failed scope=%d", s.ID)
 		}
 	}

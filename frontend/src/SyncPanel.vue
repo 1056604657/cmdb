@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ProductResults from "./ProductResults.vue";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { api, mock, statusText, type Me, type Run } from "./api";
 type Plan = {
   scope: number;
@@ -49,15 +49,16 @@ const scope = computed(() =>
 const waiting = (r: Run) => ["queued", "running"].includes(r.status);
 const summary = (r: Run) => {
   const all = Object.values(r.results || {});
-  if (!all.length) return r.error || "暂无产品明细";
+  if (!all.length) return "暂无产品明细";
   const ok = all.filter((v) => v.status === "ok").length;
   const failed = all.filter((v) => v.status === "failed");
   return (
-    (r.status === "failed" ? "未发布" : "成功 " + ok + " 项") +
+    (["unpublished", "failed", "expired"].includes(r.status)
+      ? "未发布"
+      : "成功 " + ok + " 项") +
     " · 失败 " +
     failed.length +
-    " 项" +
-    (failed.length ? "（" + failed.map((v) => v.label).join("、") + "）" : "")
+    " 项"
   );
 };
 let request = 0;
@@ -83,23 +84,65 @@ function show(run: Run) {
   pollError.value = "";
   if (!modal.value?.open) modal.value?.showModal();
 }
-const tracking = ref<number[]>([]);
-async function poll(batch: number) {
-  const data = await api<{ items: Run[] }>("runs?batch=" + batch);
-  const r = data.items?.[0];
-  if (!r) {
-    tracking.value = tracking.value.filter((id) => id !== batch);
-    throw Error("无法查看批次 #" + batch + "，请检查采集记录权限。");
-  }
-  if (selected.value?.batch === batch) {
-    selected.value = r;
-    pollError.value = "";
-  }
-  if (!waiting(r)) {
-    tracking.value = tracking.value.filter((id) => id !== batch);
-    if (r.status !== "complete" && !modal.value?.open) show(r);
-  }
-}
+// Poll the open job independently. A slow schedules or daily-report query
+// must never block the progress dialog. Only one request can be in flight.
+watch(
+  () =>
+    selected.value && waiting(selected.value)
+      ? selected.value.batch
+      : undefined,
+  (batch, _, cleanup) => {
+    if (!batch || mock) return;
+    let stopped = false,
+      timer: number | undefined;
+    let controller: AbortController | undefined;
+    cleanup(() => {
+      stopped = true;
+      window.clearTimeout(timer);
+      controller?.abort();
+    });
+    async function read() {
+      if (stopped) return;
+      if (document.hidden) {
+        timer = window.setTimeout(read, 1000);
+        return;
+      }
+      controller = new AbortController();
+      const timeout = window.setTimeout(() => controller?.abort(), 6000);
+      try {
+        const data = await api<{ items: Run[] }>(
+          "runs?batch=" + batch,
+          "GET",
+          undefined,
+          controller.signal,
+        );
+        if (stopped) return;
+        const job = data.items?.[0];
+        if (!job || job.batch !== batch) {
+          pollError.value = "批次已清理或无查看权限，请刷新采集记录。";
+          return;
+        }
+        selected.value = job;
+        pollError.value = "";
+        if (!waiting(job)) {
+          emit(
+            "update",
+            props.runs.map((r) => (r.batch === job.batch ? job : r)),
+          );
+          return;
+        }
+      } catch {
+        if (!stopped)
+          pollError.value =
+            "暂时无法刷新进度，正在重试。当前显示上次收到的日志。";
+      } finally {
+        window.clearTimeout(timeout);
+      }
+      if (!stopped) timer = window.setTimeout(read, 1000);
+    }
+    void read();
+  },
+);
 let busy = false;
 async function tick() {
   if (busy || pending.value || document.hidden) return;
@@ -112,10 +155,7 @@ async function tick() {
       today = dayKey(0);
       if (wasYesterday) await loadDay(dayKey(-1));
     }
-    const ids = new Set(tracking.value);
-    if (selected.value && waiting(selected.value))
-      ids.add(selected.value.batch);
-    await Promise.all([refresh(), ...[...ids].map(poll)]);
+    await refresh();
     if (
       !loading.value &&
       (day.value === dayKey(0) || daily.value.some(waiting))
@@ -125,7 +165,7 @@ async function tick() {
       if (before === request) daily.value = data.items || [];
     }
   } catch (e) {
-    message.value = pollError.value = String(e);
+    message.value = String(e);
   } finally {
     busy = false;
   }
@@ -156,7 +196,6 @@ async function configure(id: number, manual = false) {
     if (manual) {
       const job = await api<{ batch: number }>(root + "/sync", "POST");
       message.value = "已提交采集 #" + job.batch + "，处理进度见下方记录。";
-      tracking.value.push(job.batch);
       show({
         batch: job.batch,
         scope: id,
@@ -167,7 +206,7 @@ async function configure(id: number, manual = false) {
         trigger: "manual",
         counts: {},
       });
-      await Promise.all([poll(job.batch), refresh()]);
+      await refresh();
     } else {
       const plan = await api<Plan>(root + "/schedule", "PUT", {
         minutes: drafts.value[id],
@@ -179,7 +218,7 @@ async function configure(id: number, manual = false) {
         : "已关闭定时采集，已提交的任务继续执行。";
     }
   } catch (e) {
-    message.value = pollError.value = String(e);
+    message.value = String(e);
   } finally {
     pending.value = 0;
   }
@@ -195,7 +234,7 @@ onMounted(async () => {
     }
     ready.value = true;
   } catch (e) {
-    message.value = pollError.value = String(e);
+    message.value = String(e);
   }
 });
 if (!mock) timer = window.setInterval(tick, 5000);
@@ -208,7 +247,7 @@ onUnmounted(() => window.clearInterval(timer));
       {{
         mock
           ? "离线样本仅供查看。连接服务后可提交采集和保存计划。"
-          : "自动采集全部已接入产品。选择每天 00:00 并保存计划即可开启凌晨同步。页面每 5 秒刷新，时间均为北京时间。"
+          : "自动采集全部已接入产品。选择每天 00:00 并保存计划即可开启凌晨同步。任务列表每 5 秒刷新，打开进度后每秒更新日志。时间均为北京时间。"
       }}
     </p>
     <div v-for="s in scopes" :key="s.id" class="entry">
@@ -222,7 +261,10 @@ onUnmounted(() => window.clearInterval(timer));
           >#{{ last(s.id)?.batch }} · {{ statusText(last(s.id)!.status) }} ·
           {{ date(last(s.id)?.finished || last(s.id)?.started) }}</small
         >
-        <small v-if="active(s.id) && last(s.id)?.progress"
+        <small v-if="last(s.id)?.progress?.verified_by"
+          >本批次凭据已验证 · {{ last(s.id)?.progress?.verified_by }}</small
+        >
+        <small v-if="last(s.id)?.status === 'running' && last(s.id)?.progress"
           >{{ last(s.id)?.progress?.product || last(s.id)?.progress?.stage }}
           {{ last(s.id)?.progress?.api }} ·
           {{ last(s.id)?.progress?.records }} 条接口记录</small
@@ -312,7 +354,7 @@ onUnmounted(() => window.clearInterval(timer));
         />
       </div>
       <p>
-        按北京时间的任务开始日期统计。凌晨执行的任务计入当天，手动采集单独列在下方记录。
+        按北京时间的任务开始日期统计，仅显示每个云账号最近两次采集中保留的定时任务。
       </p>
       <p v-if="loading">正在查询…</p>
       <p v-else-if="dayError" role="alert">{{ dayError }}</p>
@@ -320,12 +362,8 @@ onUnmounted(() => window.clearInterval(timer));
         <section v-for="s in scopes" :key="s.id" class="daily">
           <strong>{{ s.name }} · {{ s.account }} / {{ s.region }}</strong>
           <p v-if="!daily.some((r) => r.scope === s.id)">
-            当日无定时执行记录 ·
-            {{
-              plans[s.id]?.next
-                ? "当前已启用，请核对计划和 Worker"
-                : "当前未启用定时"
-            }}
+            未保留当日定时记录 ·
+            {{ plans[s.id]?.next ? "当前已启用定时" : "当前未启用定时" }}
           </p>
           <div
             class="entry"
@@ -333,9 +371,13 @@ onUnmounted(() => window.clearInterval(timer));
             :key="r.batch"
           >
             <div>
-              <b :class="{ warn: !waiting(r) && r.status !== 'complete' }">{{
-                statusText(r.status)
-              }}</b>
+              <b
+                :class="{
+                  warn:
+                    !waiting(r) && !['complete', 'partial'].includes(r.status),
+                }"
+                >{{ statusText(r.status) }}</b
+              >
               · #{{ r.batch }} · {{ date(r.started)
               }}<small>{{ summary(r) }}</small>
             </div>
@@ -351,11 +393,15 @@ onUnmounted(() => window.clearInterval(timer));
         <template v-if="selected">
           <header class="entry">
             <h2 id="result-title">
-              采集结果 #{{ selected.batch }} · {{ statusText(selected.status) }}
+              {{ waiting(selected) ? "采集进度" : "采集结果" }} #{{
+                selected.batch
+              }}
+              · {{ statusText(selected.status) }}
             </h2>
             <button autofocus class="btn" @click="modal?.close()">关闭</button>
           </header>
           <p>
+            <span v-if="scope?.demo">演示回放 · </span>
             {{ scope?.name }} · {{ scope?.account }} / {{ scope?.region }} ·
             {{ date(selected.started) }}
           </p>

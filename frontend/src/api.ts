@@ -79,7 +79,8 @@ export function statusText(s: string) {
         queued: "排队中",
         running: "采集中",
         complete: "已完成",
-        partial: "部分成功",
+        partial: "已完成",
+        unpublished: "已读取 · 未发布",
         expired: "已超时",
         cancelled: "已取消",
         failed: "失败",
@@ -98,7 +99,9 @@ export interface Run {
     requests: number;
     records: number;
     updated: string;
-    recent?: { at: string; key: string }[];
+    verified_by?: string;
+    awaiting?: boolean;
+    recent?: { at: string; key?: string; message?: string }[];
   };
   results?: Record<
     string,

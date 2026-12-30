@@ -474,12 +474,15 @@ const stats = computed(() => [
             m.batch ? "当前展示已发布批次 #" + m.batch : "尚无已发布清单"
           }}。
         </p>
-        <p v-if="m.coverage?.published_failures?.length">
-          批次 #{{ m.batch }} 采集不完整 ·
+        <details v-if="m.coverage?.published_failures?.length">
+          <summary>
+            批次 #{{ m.batch }} ·
+            {{ m.coverage.published_failures.length }} 项未更新
+          </summary>
           {{
             m.coverage.published_failures.join("、")
           }}。相关资源和关系可能缺失。
-        </p>
+        </details>
         <details v-if="stale.length">
           <summary>未计入架构的历史记录 · {{ stale.length }} 项</summary>
           <div class="retained">
@@ -694,7 +697,9 @@ const stats = computed(() => [
           <strong
             >最近任务 #{{ m.coverage.last }} ·
             {{ statusText(m.coverage.status) || "尚未执行" }}
-            {{ m.coverage.error }}</strong
+            {{
+              m.coverage.status === "partial" ? "" : m.coverage.error
+            }}</strong
           >
           <p>
             最近发布时间
