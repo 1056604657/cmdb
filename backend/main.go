@@ -37,6 +37,8 @@ func routes() *gin.Engine {
 	v := r.Group("/api/v1")
 	v.POST("/auth/login", new(loginLimiter).login)
 	v.Use(auth)
+	v.GET("/cost", costReport)
+	v.POST("/cost/sync", costSync)
 	v.POST("/auth/logout", func(c *gin.Context) {
 		must(db.Delete(&Session{}, "id=?", digest(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))).Error)
 		c.Status(204)
@@ -344,6 +346,7 @@ func main() {
 	if os.Getenv("CMDB_DEMO") == "1" {
 		var scopes []Scope
 		must(db.Where("demo").Find(&scopes).Error)
+		go costWorker(nil, true)
 		go poll(scopes, func(s Scope) collector.Fetch { return collector.Replay(s.Provider) })
 	}
 	addr := os.Getenv("CMDB_ADDR")

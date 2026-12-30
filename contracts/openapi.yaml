@@ -1,12 +1,74 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.22.0
+  version: 0.23.0
 servers:
 - url: /api/v1
 security:
 - Bearer: []
 paths:
+  /cost:
+    get:
+      summary: 查询成本中心及按当前筛选导出月度账单
+      description: 账期为 YYYY-MM，金额单位为百万分之一元。账号所有已配置地域须具备 asset.read 和 cost.read，detail 与 delta 还需 cost.detail，export 额外需要 cost.export。
+      parameters:
+      - {in: query, name: 'from', description: '起始账期', required: true, schema: {type: string}}
+      - {in: query, name: 'to', description: '结束账期，最多 36 个月', required: true, schema: {type: string}}
+      - {in: query, name: 'month', description: '分析月份，须位于起止范围内', required: true, schema: {type: string}}
+      - {in: query, name: 'view', description: '查询内容', required: false, schema: {type: string, enum: [overview, detail, delta, export]}}
+      - {in: query, name: 'metric', description: '统计口径', required: false, schema: {type: string, enum: [due, paid, share]}}
+      - {in: query, name: 'scope', description: '账号的代表地域 ID，取自 accounts', required: false, schema: {type: integer}}
+      - {in: query, name: 'provider', description: '云厂商', required: false, schema: {type: string}}
+      - {in: query, name: 'product', description: '统一产品类别', required: false, schema: {type: string}}
+      - {in: query, name: 'sku', description: '云产品代码', required: false, schema: {type: string}}
+      - {in: query, name: 'owner', description: '账单资源账号', required: false, schema: {type: string}}
+      - {in: query, name: 'region', description: '地域', required: false, schema: {type: string}}
+      - {in: query, name: 'spec', description: '规格', required: false, schema: {type: string}}
+      - {in: query, name: 'mode', description: '计费方式', required: false, schema: {type: string}}
+      - {in: query, name: 'group', description: '分组维度', required: false, schema: {type: string, enum: [provider, scope, product, tag]}}
+      - {in: query, name: 'key', description: '标签分组键', required: false, schema: {type: string}}
+      - {in: query, name: 'tag', description: '可重复传入 key=value 取交集', required: false, schema: {type: array, items: {type: string}}}
+      - {in: query, name: 'missing', description: '缺少指定标签键', required: false, schema: {type: string}}
+      - {in: query, name: 'untagged', description: '传 1 表示无标签', required: false, schema: {type: string}}
+      - {in: query, name: 'q', description: '明细或增减搜索', required: false, schema: {type: string}}
+      - {in: query, name: 'sort', description: '明细排序，默认金额降序', required: false, schema: {type: string}}
+      - {in: query, name: 'page', description: '从 1 开始，每页 25 条', required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 总览 series 与 facets、明细 lines 或增减 changes。jobs 为当前口径同步状态。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounts: {type: array, items: {type: object}}
+                  jobs: {type: array, items: {type: object}}
+                  series: {type: array, nullable: true, items: {type: object}}
+                  lines: {type: array, nullable: true, items: {type: object}}
+                  changes: {type: array, nullable: true, items: {type: object}}
+                  sums: {type: object}
+                  facets: {type: object}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: {type: string, format: binary}
+        '403': {description: 账号或操作权限不足}
+        '413': {description: 超过 Excel 单表行数上限}
+  /cost/sync:
+    post:
+      summary: 重新采集单个账号的指定月份，另需 cost.sync
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Scope, Period]
+              properties:
+                Scope: {type: integer}
+                Period: {type: string, example: '2026-01'}
+      responses:
+        '204': {description: 已加入队列}
+        '403': {description: 权限不足}
+        '409': {description: 未托管或任务正在执行}
   /auth/login:
     post:
       summary: 本地 Name + Password 或由企业登录客户端提供的 IDToken

@@ -111,8 +111,13 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
+	}
+	for _, table := range []string{"cost_lines", "cost_totals"} {
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS " + table + "_lookup ON " + table + " (scope,book,period)").Error; err != nil {
+			return err
+		}
 	}
 	for _, ddl := range []string{
 		"CREATE INDEX IF NOT EXISTS history_range ON editions(scope,resource,first,until)",

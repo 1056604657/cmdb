@@ -375,4 +375,8 @@ export const actionNames: Record<string, string> = {
   "cloud.sync.run": "手动采集",
   "cloud.sync.schedule": "管理定时采集",
   "asset.owner.write": "修改业务归属",
+  "cost.read": "费用总览（账号全部地域）",
+  "cost.detail": "费用明细与增减分析",
+  "cost.export": "导出账单",
+  "cost.sync": "重新同步账单",
 };

@@ -31,6 +31,9 @@ import AccountSelect from "./AccountSelect.vue";
 import { accounts, accountKey, accountParams } from "./api";
 import History from "./History.vue";
 import Admin from "./Admin.vue";
+import Costs from "./Costs.vue";
+const costState = ref({}),
+  costVersion = ref(0);
 import CloudAccounts from "./CloudAccounts.vue";
 const me = ref<Me>(),
   username = ref(""),
@@ -46,6 +49,7 @@ const nav: Record<string, string[]> = {
   atlas: ["账号全景", "cloud"],
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
+  cost: ["成本中心", "graph"],
   access: ["我的权限", "shield"],
   accounts: ["云账号管理", "cloud"],
   admin: ["权限管理", "settings"],
@@ -330,6 +334,7 @@ async function load(
   if (signal?.aborted) return;
   // Commit data and view in the same Vue update. Never render the ledger
   // or a generic section while replacing one asset with another.
+  if (section === "cost") costVersion.value++;
   if (section === "atlas") atlasKey.value++;
   if (section === "accounts") accountVersion.value++;
   if (listing) {
@@ -456,7 +461,7 @@ function go(section: string, id = "", refresh = false) {
       if (signal.aborted) return;
       const changed = id !== from.id;
       if (!asset.value) trail.value = [];
-      else if (changed && from.id)
+      else if (changed && (from.id || from.section === "cost"))
         trail.value = [...trail.value, from].slice(-12);
       else if (changed) trail.value = [];
       remember(!!asset.value && changed);
@@ -529,9 +534,12 @@ if (mock) go("list");
   </div>
   <div v-else :class="{ open }">
     <aside>
-      <div class="brand"><Icon name="stack" />CMDB <small>v0.22.0</small></div>
+      <div class="brand"><Icon name="stack" />CMDB <small>v0.23.0</small></div>
       <div class="label">资产管理</div>
       <template v-for="(entry, k) in nav" :key="k">
+        <div v-if="k === 'cost' && !mock && any('cost.read')" class="label">
+          费用管理
+        </div>
         <div v-if="k === 'access'" class="label">系统管理</div>
         <button
           v-if="
@@ -539,13 +547,15 @@ if (mock) go("list");
               ? false
               : k === 'admin' || k === 'accounts'
                 ? me.admin
-                : k === 'timeline'
-                  ? !mock && any('asset.history.read')
-                  : k === 'runs'
-                    ? any('coverage.read')
-                    : k === 'atlas'
-                      ? any('relation.read')
-                      : true
+                : k === 'cost'
+                  ? !mock && any('cost.read')
+                  : k === 'timeline'
+                    ? !mock && any('asset.history.read')
+                    : k === 'runs'
+                      ? any('coverage.read')
+                      : k === 'atlas'
+                        ? any('relation.read')
+                        : true
           "
           class="nav"
           :class="{ active: (asset ? 'list' : view) === k }"
@@ -575,7 +585,9 @@ if (mock) go("list");
         >{{
           view === "admin" || view === "accounts" || view === "access"
             ? "系统管理"
-            : "云资源管理"
+            : view === "cost"
+              ? "费用管理"
+              : "云资源管理"
         }}
         <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
@@ -751,6 +763,12 @@ if (mock) go("list");
           </div>
         </section></template
       >
+      <Costs
+        v-else-if="view === 'cost'"
+        :memory="costState"
+        :version="costVersion"
+        @asset="(id, history) => go(history ? 'history' : 'list', id)"
+      />
       <History v-else-if="view === 'timeline'" :me="me" /><template
         v-else-if="view === 'list'"
       >

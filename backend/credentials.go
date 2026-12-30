@@ -217,6 +217,7 @@ func probeCloud(w collector.Worker) bool {
 func managedPoll() {
 	a, e := keyCipher()
 	must(e)
+	go costWorker(a, false)
 	for {
 		managedPass(a, func(w collector.Worker) collector.Fetch { return w.Fetch })
 		time.Sleep(5 * time.Second)

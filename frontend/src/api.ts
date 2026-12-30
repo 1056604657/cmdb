@@ -265,3 +265,16 @@ export async function readImpact(asset: Asset, signal?: AbortSignal) {
     throw Error("采集批次已变化，请刷新资源后重试");
   return result;
 }
+
+export async function downloadBills(params: string, month: string) {
+  const response = await fetch("/api/v1/cost?" + params, {
+    headers: { Authorization: "Bearer " + token },
+  });
+  if (!response.ok) throw Error("账单导出失败，请检查权限或缩小筛选范围");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "cost-" + month + ".xlsx";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
