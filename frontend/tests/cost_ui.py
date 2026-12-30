@@ -61,5 +61,26 @@ with sync_playwright() as p:
     assert updated.value.status == 204
     click("闲置资源")
     expect(page.locator(".opt")).to_contain_text("连续观察")
+    click("规格建议与节省追踪")
+    expect(page.locator(".advice tbody")).to_contain_text("i-demo-01", timeout=20000)
+    click("查看依据")
+    page.get_by_placeholder("按合同报价，可留空").fill("500")
+    page.get_by_label("处理依据").fill("演示报价")
+    with page.expect_response(lambda r:r.url.endswith("/cost/decision")) as saved:
+        click("开始处理")
+    assert saved.value.status==204
+    expect(page.locator(".advice tbody")).to_contain_text("处理中")
+    click("查看依据")
+    click("恢复待评估")
+    expect(page.locator(".advice tbody")).to_contain_text("待处理")
+    click("预算与预警")
+    click("设置预算")
+    page.get_by_label("月预算（元）").fill("2000")
+    with page.expect_response(lambda r:r.url.endswith("/cost/budgets") and r.request.method=="PUT") as saved:
+        click("保存预算")
+    assert saved.value.status == 204
+    expect(page.locator(".budget tbody")).to_contain_text("已达预算")
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.evaluate("document.body.scrollWidth") <= 390
     assert not errors, errors
     browser.close()

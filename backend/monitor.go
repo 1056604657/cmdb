@@ -23,9 +23,10 @@ import (
 )
 
 type MonitorPlan struct {
-	Scope   uint `gorm:"primaryKey;autoIncrement:false"`
-	Enabled bool
-	UserID  string
+	Scope    uint `gorm:"primaryKey;autoIncrement:false"`
+	Enabled  bool
+	Extended bool
+	UserID   string
 }
 type Stats struct {
 	Count              int
@@ -49,7 +50,7 @@ var bcmID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
 func metricDetail(c *gin.Context) {
 	ids := costIDs(optimizationScopes(who(c), false))
 	var m MonitorSample
-	if db.Where("resource=? and scope in ? and exists(select 1 from resources where id=monitor_samples.resource and kind='compute.instance' and scope=monitor_samples.scope)", c.Param("id"), ids).Take(&m).Error != nil {
+	if db.Where("resource=? and scope in ? and exists(select 1 from resources where id=monitor_samples.resource and kind in ('compute.instance','data.database','net.eip') and scope=monitor_samples.scope)", c.Param("id"), ids).Take(&m).Error != nil {
 		fail(c, 404)
 		return
 	}
@@ -99,14 +100,14 @@ func monitorControl(c *gin.Context) {
 	fail(c, 403)
 }
 func enqueueMonitors(d *gorm.DB) error {
-	return d.Exec(`insert into monitor_samples(resource,scope,next) select r.id,r.scope,now() from resources r join monitor_plans p on p.scope=r.scope where p.enabled and r.kind='compute.instance' and not r.paused and r.missing=0 on conflict do nothing`).Error
+	return d.Exec(`insert into monitor_samples(resource,scope,next) select r.id,r.scope,now() from resources r join monitor_plans p on p.scope=r.scope where p.enabled and (r.kind='compute.instance' or (p.extended and r.kind in ('data.database','net.eip'))) and not r.paused and r.missing=0 on conflict do nothing`).Error
 }
 func monitorWorker(a cipher.AEAD, demo bool) {
 	var next time.Time
 	for {
 		if time.Now().After(next) {
 			if demo {
-				db.Exec("insert into monitor_plans(scope,enabled) select id,true from scopes where demo on conflict do nothing")
+				db.Exec("insert into monitor_plans(scope,enabled,extended) select id,true,true from scopes where demo on conflict do nothing")
 			}
 			if e := enqueueMonitors(db); e != nil {
 				log.Print("monitor scheduler unavailable")
@@ -132,7 +133,7 @@ func monitorPass(d *gorm.DB, a cipher.AEAD, demo bool) (bool, error) {
 	lease := uuid.NewString()
 	res := d.Raw(`update monitor_samples set lease=?,next=now()+interval '5 minutes' where resource=(
  select m.resource from monitor_samples m join scopes s on s.id=m.scope join monitor_plans p on p.scope=m.scope join resources r on r.id=m.resource and r.scope=s.id
- where p.enabled and s.demo=? and m.next<=now() and r.missing=0 and not r.paused and r.kind='compute.instance'
+ where p.enabled and s.demo=? and m.next<=now() and r.missing=0 and not r.paused and (r.kind='compute.instance' or (p.extended and r.kind in ('data.database','net.eip')))
  order by m.next,m.resource limit 1 for update of m skip locked) returning *`, lease, demo).Scan(&m)
 	if res.Error != nil || res.RowsAffected == 0 {
 		return false, res.Error
@@ -143,7 +144,7 @@ func monitorPass(d *gorm.DB, a cipher.AEAD, demo bool) (bool, error) {
 	if e := d.First(&s, m.Scope).Error; e != nil {
 		return true, e
 	}
-	if e := d.Select("id,native").Where("id=? and scope=?", m.Resource, m.Scope).Take(&r).Error; e != nil {
+	if e := d.Select("id,native,kind,product,fields").Where("id=? and scope=?", m.Resource, m.Scope).Take(&r).Error; e != nil {
 		return true, e
 	}
 	if e := d.Where("scope=?", s.ID).Take(&p).Error; e != nil || !p.Enabled {
@@ -155,10 +156,11 @@ func monitorPass(d *gorm.DB, a cipher.AEAD, demo bool) (bool, error) {
 	if m.Checked != nil && m.Message == "" && m.Checked.After(start) && m.Checked.Before(now) {
 		start = m.Checked.Truncate(time.Hour).Add(-time.Hour)
 	}
-	fresh, msg := readMonitor(d, a, p, s, r.Native, start, end)
+	profile := metricProfile(r)
+	fresh, msg := readMonitor(d, a, p, s, r.Native, start, end, profile)
 	mergeMetrics(&m, fresh, end)
 	m.Message = msg
-	for _, metric := range metrics {
+	for _, metric := range profile.items {
 		if m.Stats[metric.key].Count < 303 && m.Message == "" {
 			m.Message = "部分指标缺失或覆盖率不足"
 			break
@@ -170,12 +172,36 @@ func monitorPass(d *gorm.DB, a cipher.AEAD, demo bool) (bool, error) {
 	return true, d.Model(&MonitorSample{}).Where("resource=? and lease=?", m.Resource, lease).Select("Next", "Checked", "Lease", "Stats", "Data", "Message").Updates(&m).Error
 }
 
-var metrics = []struct{ key, baidu, volc string }{
+type metricName struct{ key, baidu, volc string }
+
+var metrics = []metricName{
 	{"cpu", "CPUUsagePercent", "CpuTotal"}, {"memory", "MemUsedPercent", "MemoryUsedUtilization"},
 	{"in", "vNicInBytes", "NetInRate"}, {"out", "vNicOutBytes", "NetOutRate"},
 	{"read", "vDiskReadOpCountPerSecond", "DiskReadIOPS"}, {"write", "vDiskWriteOpCountPerSecond", "DiskWriteIOPS"},
 }
 
+type metricSet struct {
+	bce, namespace, sub, dimension string
+	items                          []metricName
+}
+
+var databaseMetrics = []metricName{{"cpu", "CPUUsagePercent", "CpuUtilization"}, {"memory", "MemUsagePercent", "MemoryUtilization"}, {"connections", "ConnectionUsagePercent", "ConnectionUtilization"}, {"iops", "DataDiskIops", "IOPS"}}
+var bandwidthMetrics = []metricName{{"egress", "WebOutBitsPerSecond", "OutRate"}, {"ingress", "WebInBitsPerSecond", "InRate"}}
+
+func metricProfile(r Resource) metricSet {
+	switch r.Kind {
+	case "data.database":
+		ns := "VCM_RDS_MYSQL"
+		if r.Product == "RDS PostgreSQL" {
+			ns = "VCM_RDS_POSTGRESQL"
+		}
+		return metricSet{"BCE_RDS", ns, "Instance", "InstanceId", databaseMetrics}
+	case "net.eip":
+		return metricSet{"BCE_EIP", "VCM_EIP", "Instance", "ResourceID", bandwidthMetrics}
+	default:
+		return metricSet{"BCE_BCC", "VCM_ECS", "Instance", "InstanceId", metrics}
+	}
+}
 func (s Series) add(k string, t time.Time, v *float64, start, end time.Time) {
 	if v == nil || *v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0) || (k == "cpu" || k == "memory") && *v > 100 || t.Before(start) || !t.Before(end) {
 		return
@@ -190,7 +216,10 @@ func mergeMetrics(m *MonitorSample, fresh Series, end time.Time) {
 		m.Data = Series{}
 	}
 	m.Stats = map[string]Stats{}
-	for _, spec := range metrics {
+	for _, spec := range slices.Concat(metrics, databaseMetrics, bandwidthMetrics) {
+		if m.Data[spec.key] == nil && fresh[spec.key] == nil {
+			continue
+		}
 		k := spec.key
 		if m.Data[k] == nil {
 			m.Data[k] = map[int64]float64{}
@@ -216,12 +245,15 @@ func mergeMetrics(m *MonitorSample, fresh Series, end time.Time) {
 		}
 	}
 }
-func readMonitor(d *gorm.DB, a cipher.AEAD, p MonitorPlan, s Scope, id string, start, end time.Time) (Series, string) {
+func readMonitor(d *gorm.DB, a cipher.AEAD, p MonitorPlan, s Scope, id string, start, end time.Time, profile metricSet) (Series, string) {
 	out := Series{}
 	if s.Demo {
-		for i, spec := range metrics {
+		for i, spec := range profile.items {
 			for t := start; t.Before(end); t = t.Add(time.Hour) {
 				v := float64((int(t.Unix()/3600)+i*7+len(id))%55 + 5)
+				if id == "i-demo-01" && i < 2 {
+					v = 4 + math.Mod(v, 7)
+				}
 				if i > 1 {
 					v *= 100
 				}
@@ -249,23 +281,23 @@ func readMonitor(d *gorm.DB, a cipher.AEAD, p MonitorPlan, s Scope, id string, s
 		timeout := 20 * time.Second
 		cli.Config.HTTPClientTimeout = &timeout
 		var names []string
-		for _, spec := range metrics {
+		for _, spec := range profile.items {
 			names = append(names, spec.baidu)
 		}
-		result, e := cli.BatchGetMetricData(&model.BatchGetMetricDataRequest{UserId: p.UserID, Scope: "BCE_BCC", MetricNames: names, Dimensions: map[string]string{"InstanceId": id}, Statistics: []string{"average"}, PeriodInSecond: 3600, StartTime: start.Format(time.RFC3339), EndTime: end.Format(time.RFC3339)})
+		result, e := cli.BatchGetMetricData(&model.BatchGetMetricDataRequest{UserId: p.UserID, Scope: profile.bce, MetricNames: names, Dimensions: map[string]string{"InstanceId": id}, Statistics: []string{"average"}, PeriodInSecond: 3600, StartTime: start.Format(time.RFC3339), EndTime: end.Format(time.RFC3339)})
 		if e != nil || result == nil || result.Code != "OK" {
 			return nil, "BCM 查询失败，请核对用户 ID、地域和监控读取权限"
 		}
-		parseBCM(out, result, id, start, end)
+		parseBCM(out, result, id, start, end, profile)
 	} else {
-		for _, spec := range metrics {
-			req := volcMetricRequest(k, s.Region, id, spec.volc, start, end)
+		for _, spec := range profile.items {
+			req := volcMetricRequest(k, s.Region, id, spec.volc, start, end, profile)
 			res, e := monitorHTTP.Do(req)
 			if e != nil {
 				return out, "火山云监控连接失败"
 			}
 			if res.StatusCode == 200 {
-				e = parseVolc(out, res.Body, spec.key, spec.volc, id, start, end)
+				e = parseVolc(out, res.Body, spec.key, spec.volc, id, start, end, profile)
 			}
 			res.Body.Close()
 			time.Sleep(150 * time.Millisecond)
@@ -280,12 +312,12 @@ func readMonitor(d *gorm.DB, a cipher.AEAD, p MonitorPlan, s Scope, id string, s
 	if len(out) == 0 {
 		return nil, "未取得监控点，请检查监控权限、指标和采集插件"
 	}
-	if len(out) < len(metrics) {
+	if len(out) < len(profile.items) {
 		return out, "部分指标未返回，已保留既有历史"
 	}
 	return out, ""
 }
-func parseBCM(out Series, result *model.BatchGetMetricDataResponse, id string, start, end time.Time) {
+func parseBCM(out Series, result *model.BatchGetMetricDataResponse, id string, start, end time.Time, profile metricSet) {
 	for _, row := range result.SuccessList {
 		if row == nil {
 			continue
@@ -299,7 +331,7 @@ func parseBCM(out Series, result *model.BatchGetMetricDataResponse, id string, s
 		if !match {
 			continue
 		}
-		for _, spec := range metrics {
+		for _, spec := range profile.items {
 			if spec.baidu == row.MetricName {
 				for _, pt := range row.DataPoints {
 					if pt != nil {
@@ -315,14 +347,14 @@ func parseBCM(out Series, result *model.BatchGetMetricDataResponse, id string, s
 
 var monitorHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func volcMetricRequest(k cloudKeys, region, id, name string, start, end time.Time) *http.Request {
-	body := M{"Namespace": "VCM_ECS", "SubNamespace": "Instance", "MetricName": name, "Period": "3600s", "StartTime": start.Unix(), "EndTime": end.Unix(), "StatisticsMethods": []string{"avg"}, "Instances": []M{{"Dimensions": []M{{"Name": "InstanceId", "Value": id}}}}}
+func volcMetricRequest(k cloudKeys, region, id, name string, start, end time.Time, profile metricSet) *http.Request {
+	body := M{"Namespace": profile.namespace, "SubNamespace": profile.sub, "MetricName": name, "Period": "3600s", "StartTime": start.Unix(), "EndTime": end.Unix(), "StatisticsMethods": []string{"avg"}, "Instances": []M{{"Dimensions": []M{{"Name": profile.dimension, "Value": id}}}}}
 	req, _ := http.NewRequest("POST", "https://open.volcengineapi.com/?Action=GetMetricData&Version=2018-01-01", strings.NewReader(encoded(body)))
 	req.Header.Set("Content-Type", "application/json")
 	cred := base.Credentials{Service: "cloudmonitor", Region: region, AccessKeyID: k.Access, SecretAccessKey: k.Secret}
 	return cred.Sign(req)
 }
-func parseVolc(out Series, reader io.Reader, key, name, id string, start, end time.Time) error {
+func parseVolc(out Series, reader io.Reader, key, name, id string, start, end time.Time, profile metricSet) error {
 	var payload struct {
 		ResponseMetadata struct{ Error any }
 		Result           struct {
@@ -347,7 +379,7 @@ func parseVolc(out Series, reader io.Reader, key, name, id string, start, end ti
 	}
 	for _, row := range data.MetricDataResults {
 		for _, dim := range row.Dimensions {
-			if dim.Name == "InstanceId" && dim.Value == id {
+			if strings.EqualFold(dim.Name, profile.dimension) && dim.Value == id {
 				for _, point := range row.DataPoints {
 					out.add(key, time.Unix(point.Timestamp, 0), point.Value, start, end)
 				}

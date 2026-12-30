@@ -218,21 +218,40 @@ func optimization(c *gin.Context) {
 		fail(c, 403)
 		return
 	}
-	allowed := costIDs(scopes)
-	now := time.Now()
-	period := costMonth(now, -1)
+	out := optimizationData(scopes, costWriters(u), false)
+	var verified []VerifiedSaving
+	must(db.Where("scope in ? and month>=?", costIDs(scopes), costMonth(time.Now(), -12)).Order("month desc").Find(&verified).Error)
+	out["verified"] = verified
+	out["months"] = []string{}
+	for i := 12; i > 0; i-- {
+		out["months"] = append(out["months"].([]string), costMonth(time.Now(), -i))
+	}
 	manage := costIDs(optimizationScopes(u, true))
-	var plans []MonitorPlan
-	must(db.Where("scope in ?", allowed).Find(&plans).Error)
+	out["manage"] = manage
+	plans := out["plans"].([]MonitorPlan)
 	for i := range plans {
 		if !slices.Contains(manage, plans[i].Scope) {
 			plans[i].UserID = ""
 		}
 	}
+	c.JSON(200, out)
+}
+func optimizationData(scopes []Scope, writers []uint, onlyDecision bool) M {
+	allowed := costIDs(scopes)
+	now := time.Now()
+	period := costMonth(now, -1)
+
+	var plans []MonitorPlan
+	must(db.Where("scope in ?", allowed).Find(&plans).Error)
+	planByID := map[uint]MonitorPlan{}
+	for _, p := range plans {
+		planByID[p.Scope] = p
+	}
+	suggestions := map[string]*Suggestion{}
 	var watches []IdleWatch
 	must(db.Where("scope in ?", allowed).Order("first").Find(&watches).Error)
 	var assets []Resource
-	must(db.Select("scope,id,name,native,kind,product,jsonb_build_object('tags',fields->'tags') as fields,missing,paused,jsonb_build_object('tags',sources->'tags') as sources,batch").Order("scope,native,id").Where("scope in ? and (kind='compute.instance' or id in (?))", allowed, db.Model(&IdleWatch{}).Select("resource").Where("scope in ?", allowed)).Find(&assets).Error)
+	must(db.Select("scope,id,name,native,kind,product,fields,missing,paused,sources,batch").Order("scope,native,id").Where("scope in ? and (kind in ('compute.instance','data.database','net.eip') or id in (?))", allowed, db.Model(&IdleWatch{}).Select("resource").Where("scope in ?", allowed)).Find(&assets).Error)
 	var runs []Run
 	must(db.Raw("select distinct on (scope) scope,id,status,finished,results from runs where scope in ? and status in ('complete','failed','expired') order by scope,id desc", allowed).Scan(&runs).Error)
 	latest := map[uint]Run{}
@@ -245,10 +264,12 @@ func optimization(c *gin.Context) {
 		Due                 int64
 	}
 	var charges []costRef
-	must(db.Raw(`select s.id as scope,l.region,l.native,upper(l.sku) as sku,sum(l.due) as due
+	if !onlyDecision {
+		must(db.Raw(`select s.id as scope,l.region,l.native,upper(l.sku) as sku,sum(l.due) as due
  from cost_lines l join scopes a on a.id=l.scope join scopes s on s.provider=a.provider and s.account=a.account and s.region=l.region
  join cost_jobs j on j.scope=l.scope and j.period=l.period and j.book=l.book and j.state='ready'
  where s.id in ? and l.period=? and l.book='bill' and l.native<>'' group by s.id,l.region,l.native,upper(l.sku)`, allowed, period).Scan(&charges).Error)
+	}
 	prices := map[costRef]int64{}
 	for _, v := range charges {
 		n := v.Due
@@ -282,6 +303,14 @@ func optimization(c *gin.Context) {
 		}
 		run := latest[r.Scope]
 		fresh := run.Status == "complete" && run.ID == r.Batch && run.Finished != nil && now.Sub(*run.Finished) <= inventoryGap && r.Missing == 0 && !r.Paused
+		w := watched[r.ID]
+		if run.Finished == nil || !w.Last.Equal(*run.Finished) {
+			w = IdleWatch{}
+		}
+		d := suggestion(r, metrics[r.ID], planByID[r.Scope], w, now, fresh)
+		if d.Resource != "" {
+			suggestions[r.ID] = &d
+		}
 		if r.Kind == "compute.instance" {
 			m := metrics[r.ID]
 			row["monitor"] = m
@@ -312,5 +341,6 @@ func optimization(c *gin.Context) {
 			}
 		}
 	}
-	c.JSON(200, M{"scopes": scopes, "manage": manage, "plans": plans, "idle": idle, "hosts": hosts, "period": period, "warnings": warnings})
+	applySavings(suggestions, allowed, writers, now)
+	return M{"suggestions": suggestions, "scopes": scopes, "plans": plans, "idle": idle, "hosts": hosts, "period": period, "warnings": warnings}
 }

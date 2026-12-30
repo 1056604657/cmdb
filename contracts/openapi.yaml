@@ -1,12 +1,89 @@
 openapi: 3.0.3
 info:
   title: CMDB API
-  version: 0.25.0
+  version: 0.27.0
 servers:
 - url: /api/v1
 security:
 - Bearer: []
 paths:
+  /cost/decision/{id}:
+    get:
+      summary: 资源最近一百条处理记录
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 当前授权范围内的记录}
+  /cost/decision:
+    post:
+      summary: 处理优化建议，需 cost.optimize
+      description: 金额传入元的十进制字符串，账期使用 YYYY-MM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Resource, Status, Version]
+              properties:
+                Resource: {type: string}
+                Status: {type: string, enum: [working, done, snooze, ignore, open]}
+                Version: {type: integer}
+                Quote: {type: string}
+                Note: {type: string}
+      responses:
+        '204': {description: 已保存}
+        '400': {description: 参数错误}
+        '403': {description: 权限不足}
+        '409': {description: 数据已变化或重复登记}
+  /cost/verify:
+    post:
+      summary: 登记实际节省，需 cost.optimize
+      description: 金额传入元的十进制字符串，账期使用 YYYY-MM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Resource, Decision, Month, Value, Note]
+              properties:
+                Resource: {type: string}
+                Decision: {type: integer}
+                Month: {type: string}
+                Value: {type: string}
+                Note: {type: string}
+                ConfirmedZero: {type: boolean}
+      responses:
+        '204': {description: 已保存}
+        '400': {description: 参数错误}
+        '403': {description: 权限不足}
+        '409': {description: 数据已变化或重复登记}
+  /cost/budgets:
+    get:
+      summary: 按账号查看预算、应付和预测
+      responses:
+        '200': {description: 金额为百万分之一元}
+    put:
+      summary: 设置账号月预算，需 cost.budget
+      description: 金额传入元的十进制字符串，账期使用 YYYY-MM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Scope, Period, Limit, Threshold]
+              properties:
+                Scope: {type: integer}
+                Period: {type: string}
+                Limit: {type: string}
+                Threshold: {type: integer}
+      responses:
+        '204': {description: 已保存}
+        '400': {description: 参数错误}
+        '403': {description: 权限不足}
+        '409': {description: 数据已变化或重复登记}
   /cost/optimization:
     get:
       summary: 各授权地域的闲置检查、上月应付和近 14 天主机监控摘要
@@ -23,6 +100,9 @@ paths:
                   scopes: {type: array, items: {type: object}}
                   manage: {type: array, items: {type: integer}}
                   plans: {type: array, items: {type: object}}
+                  suggestions: {type: object, additionalProperties: {type: object}}
+                  verified: {type: array, items: {type: object}}
+                  months: {type: array, items: {type: string}}
                   idle: {type: array, items: {type: object}}
                   hosts: {type: array, items: {type: object}}
                   warnings: {type: array, items: {type: string}}
@@ -57,6 +137,7 @@ paths:
               properties:
                 Scope: {type: integer, description: 地域范围 ID}
                 Enabled: {type: boolean}
+                Extended: {type: boolean, description: 附加采集 MySQL RDS 和 EIP}
                 UserID: {type: string, description: 百度云启用时填写 BCM 用户 ID}
       responses:
         '204': {description: 已更新计划}

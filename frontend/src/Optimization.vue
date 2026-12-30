@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
+import Savings from "./Savings.vue";
+import type { Offer, Verified } from "./savings";
 import { api, type Scope } from "./api";
 type Stat = { Count: number; Average: number; P95: number; Peak: number };
 type Sample = {
@@ -25,9 +27,17 @@ type Item = {
   fresh: boolean;
 };
 type Report = {
+  suggestions: Record<string, Offer>;
+  verified: Verified[];
+  months: string[];
   scopes: Scope[];
   manage: number[];
-  plans: { Scope: number; Enabled: boolean; UserID: string }[];
+  plans: {
+    Scope: number;
+    Enabled: boolean;
+    Extended: boolean;
+    UserID: string;
+  }[];
   idle: Item[];
   hosts: Item[];
   warnings: string[];
@@ -53,6 +63,7 @@ const data = ref<Report>(),
   error = ref(""),
   config = ref(false),
   users = reactive<Record<number, string>>({});
+const extended = reactive<Record<number, boolean>>({});
 const detail = ref<Sample>(),
   active = ref(""),
   pending = ref(false);
@@ -113,6 +124,8 @@ async function load() {
     data.value = r;
     for (const p of r.plans)
       if (users[p.Scope] === undefined) users[p.Scope] = p.UserID;
+    for (const p of r.plans)
+      if (extended[p.Scope] === undefined) extended[p.Scope] = p.Extended;
     if (r.hosts.some((x) => x.fresh && waiting(x)))
       timer = window.setTimeout(load, 8000);
   } catch (e) {
@@ -143,6 +156,7 @@ async function control(s: Scope, on: boolean) {
     await api("cost/monitor", "POST", {
       Scope: s.id,
       Enabled: on,
+      Extended: !!extended[s.id],
       UserID: users[s.id]?.trim() || "",
     });
     if (!on) users[s.id] = "";
@@ -173,7 +187,14 @@ const all = computed(() => [
 const tags = (x: Item) =>
   Object.entries(x.tags || {}).map(([k, v]) => k + "=" + v);
 const options = computed(() =>
-  Array.from(new Set(all.value.flatMap(tags))).sort(),
+  Array.from(
+    new Set([
+      ...all.value.flatMap(tags),
+      ...Object.values(data.value?.suggestions || {}).flatMap((x) =>
+        Object.entries(x.Tags || {}).map(([k, v]) => k + "=" + v),
+      ),
+    ]),
+  ).sort(),
 );
 const matches = (x: Item) =>
   (!f.scope || x.scope === f.scope) &&
@@ -293,6 +314,10 @@ const elapsed = (x: Item) =>
             {{ s.demo ? " · 模拟数据" : "" }}</span
           >
           <template v-if="data.manage.includes(s.id)">
+            <label
+              ><input type="checkbox" v-model="extended[s.id]" /> 同时读取 RDS
+              和 EIP 指标</label
+            >
             <input
               v-if="s.provider === 'baidu' && !s.demo"
               aria-label="BCM 用户 ID"
@@ -347,7 +372,7 @@ const elapsed = (x: Item) =>
         <summary>有 {{ data.warnings.length }} 个地域需要核对采集情况</summary>
         <p v-for="v in data.warnings">{{ v }}</p>
       </details>
-      <div class="kpis">
+      <div class="kpis" v-if="f.tab !== 'saving'">
         <div>
           建议核查<strong>{{ candidates.length }} 项</strong>观察中
           {{ idle.length - candidates.length }} 项
@@ -381,6 +406,12 @@ const elapsed = (x: Item) =>
         >
           主机监控
         </button>
+        <button
+          :class="f.tab === 'saving' ? 'primary' : 'btn'"
+          @click="f.tab = 'saving'"
+        >
+          规格建议与节省追踪
+        </button>
         <select v-if="f.tab === 'idle'" aria-label="检查类型" v-model="f.kind">
           <option value="">全部类型</option>
           <option
@@ -396,180 +427,195 @@ const elapsed = (x: Item) =>
           </option>
         </select>
       </div>
-      <p v-if="f.tab === 'idle'">
-        未挂载云盘、未绑定公网 IP、无后端负载均衡连续观察 7 天，源盘缺失快照观察
-        30 天。间隔超过 36
-        小时重新计时。账单金额仅供核查，实际节省需确认业务和合同。
-      </p>
-      <p v-else>
-        每项指标至少需要 303
-        个小时样本。未返回的指标显示为「—」，不会当作零负载。P95
-        和峰值均按小时均值计算。
-      </p>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>资源 / 账号</th>
-              <th>{{ data.period }} 应付</th>
-              <template v-if="f.tab === 'idle'"
-                ><th>检查依据</th>
-                <th>观察进度</th>
-                <th>状态</th></template
-              >
-              <template v-else
-                ><th>CPU P95</th>
-                <th>内存 P95</th>
-                <th>最近查询</th>
-                <th>监控状态</th></template
-              >
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="x in page" :key="x.id"
-              ><tr>
-                <td>
-                  <button class="link" @click="$emit('asset', x.id)">
-                    {{ x.name || x.native }}</button><small
-                    >{{ x.product }} · {{ x.native }}</small
-                  ><small>{{ scopeName(scope(x.scope)) }}</small>
-                </td>
-                <td>{{ cost(x.amount) }}</td>
+      <Savings
+        v-if="f.tab === 'saving'"
+        :offers="data.suggestions"
+        :months="data.months"
+        :verified="data.verified"
+        :scopes="data.scopes"
+        :scope="f.scope"
+        :tag="f.tag"
+        :q="f.q"
+        @reload="load"
+        @asset="(id) => $emit('asset', id)"
+      />
+      <template v-else>
+        <p v-if="f.tab === 'idle'">
+          未挂载云盘、未绑定公网 IP、无后端负载均衡连续观察 7
+          天，源盘缺失快照观察 30 天。间隔超过 36
+          小时重新计时。账单金额仅供核查，实际节省需确认业务和合同。
+        </p>
+        <p v-else>
+          每项指标至少需要 303
+          个小时样本。未返回的指标显示为「—」，不会当作零负载。P95
+          和峰值均按小时均值计算。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>资源 / 账号</th>
+                <th>{{ data.period }} 应付</th>
                 <template v-if="f.tab === 'idle'"
-                  ><td class="reason">
-                    {{ x.watch.Evidence
-                    }}<small
-                      >首次 {{ time(x.watch.First) }} · 最近
-                      {{ time(x.watch.Last) }}</small
-                    >
-                  </td>
-                  <td>
-                    {{ elapsed(x) }} / {{ x.watch.Days }} 天<progress
-                      :value="elapsed(x)"
-                      :max="x.watch.Days"
-                    />
-                  </td>
-                  <td>{{ x.candidate ? "建议核查" : "观察中" }}</td>
+                  ><th>检查依据</th>
+                  <th>观察进度</th>
+                  <th>状态</th></template
+                >
+                <template v-else
+                  ><th>CPU P95</th>
+                  <th>内存 P95</th>
+                  <th>最近查询</th>
+                  <th>监控状态</th></template
+                >
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="x in page" :key="x.id"
+                ><tr>
                   <td>
                     <button class="link" @click="$emit('asset', x.id)">
-                      核对资产
-                    </button>
-                  </td></template
-                >
-                <template v-else>
-                  <td v-for="k in ['cpu', 'memory']">
-                    {{
-                      x.monitor.Stats?.[k]
-                        ? fmt(x.monitor.Stats[k].P95) + "%"
-                        : "—"
-                    }}
+                      {{ x.name || x.native }}</button><small
+                      >{{ x.product }} · {{ x.native }}</small
+                    ><small>{{ scopeName(scope(x.scope)) }}</small>
                   </td>
-                  <td>{{ time(x.monitor.Checked) }}</td>
-                  <td class="reason">{{ state(x) }}</td>
-                  <td>
-                    <button
-                      v-if="x.monitor.Checked"
-                      class="link"
-                      @click="inspect(x)"
-                    >
-                      {{ active === x.id ? "收起" : "历史趋势" }}</button><span
-                      v-else
-                      >—</span
-                    >
-                  </td>
-                </template>
-              </tr>
-              <tr v-if="active === x.id">
-                <td colspan="7">
-                  <div class="trend" v-if="detail">
-                    <div class="toolbar">
-                      <select aria-label="监控指标" v-model="f.metric">
-                        <option v-for="(label, key) in labels" :value="key">
-                          {{ label }}
-                        </option></select
-                      ><button
-                        v-for="d in [7, 14, 30]"
-                        :class="f.days === d ? 'primary' : 'btn'"
-                        @click="f.days = d"
+                  <td>{{ cost(x.amount) }}</td>
+                  <template v-if="f.tab === 'idle'"
+                    ><td class="reason">
+                      {{ x.watch.Evidence
+                      }}<small
+                        >首次 {{ time(x.watch.First) }} · 最近
+                        {{ time(x.watch.Last) }}</small
                       >
-                        {{ d }} 天
+                    </td>
+                    <td>
+                      {{ elapsed(x) }} / {{ x.watch.Days }} 天<progress
+                        :value="elapsed(x)"
+                        :max="x.watch.Days"
+                      />
+                    </td>
+                    <td>{{ x.candidate ? "建议核查" : "观察中" }}</td>
+                    <td>
+                      <button class="link" @click="$emit('asset', x.id)">
+                        核对资产
                       </button>
-                    </div>
-                    <div class="toolbar">
-                      <b
-                        >{{ labels[f.metric] }} ·
+                    </td></template
+                  >
+                  <template v-else>
+                    <td v-for="k in ['cpu', 'memory']">
+                      {{
+                        x.monitor.Stats?.[k]
+                          ? fmt(x.monitor.Stats[k].P95) + "%"
+                          : "—"
+                      }}
+                    </td>
+                    <td>{{ time(x.monitor.Checked) }}</td>
+                    <td class="reason">{{ state(x) }}</td>
+                    <td>
+                      <button
+                        v-if="x.monitor.Checked"
+                        class="link"
+                        @click="inspect(x)"
+                      >
                         {{
-                          ["cpu", "memory"].includes(f.metric)
-                            ? "%"
-                            : ["read", "write"].includes(f.metric)
-                              ? "次/秒"
-                              : scope(x.scope).provider === "baidu"
-                                ? "Bytes / 采样周期"
-                                : "云端速率"
-                        }}</b
-                      >
-                      <span>均值 {{ fmt(chart.mean) }}</span
-                      ><span>P95 {{ fmt(chart.p95) }}</span
-                      ><span>峰值 {{ fmt(chart.peak) }}</span
-                      ><span>覆盖 {{ chart.count }} / {{ chart.n }} 小时</span>
-                    </div>
-                    <template v-if="chart.count">
-                      <div>{{ fmt(chart.max) }}</div>
-                      <svg
-                        viewBox="0 0 810 150"
-                        role="img"
-                        :aria-label="labels[f.metric] + '历史曲线'"
-                      >
-                        <path
-                          d="M0 10H810 M0 77H810 M0 145H810"
-                          stroke="#dde5f0"
-                          fill="none"
-                        />
-                        <path
-                          :d="chart.path"
-                          fill="none"
-                          stroke="#2663dc"
-                          stroke-width="2"
-                        />
-                      </svg>
+                          active === x.id ? "收起" : "历史趋势"
+                        }}</button><span v-else>—</span>
+                    </td>
+                  </template>
+                </tr>
+                <tr v-if="active === x.id">
+                  <td colspan="7">
+                    <div class="trend" v-if="detail">
                       <div class="toolbar">
-                        <span>0 · {{ f.days }} 天前</span
-                        ><span style="margin-left: auto">当前</span>
-                      </div></template
-                    >
-                    <p v-else>此指标暂时没有有效样本</p>
-                  </div>
-                  <p v-else>{{ pending ? "读取历史监控…" : "暂无数据" }}</p>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-      <p v-if="!rows.length">
-        {{
-          f.tab === "hosts"
-            ? "当前范围没有云服务器"
-            : "当前范围没有符合条件的观测记录，请确认已完成资产采集。"
-        }}
-      </p>
-      <div class="toolbar pager">
-        共 {{ rows.length }} 项<button
-          class="btn"
-          :disabled="f.page <= 1"
-          @click="f.page--"
-        >
-          上一页</button
-        >{{ f.page
-        }}<button
-          class="btn"
-          :disabled="f.page * 15 >= rows.length"
-          @click="f.page++"
-        >
-          下一页
-        </button>
-      </div>
+                        <select aria-label="监控指标" v-model="f.metric">
+                          <option v-for="(label, key) in labels" :value="key">
+                            {{ label }}
+                          </option></select
+                        ><button
+                          v-for="d in [7, 14, 30]"
+                          :class="f.days === d ? 'primary' : 'btn'"
+                          @click="f.days = d"
+                        >
+                          {{ d }} 天
+                        </button>
+                      </div>
+                      <div class="toolbar">
+                        <b
+                          >{{ labels[f.metric] }} ·
+                          {{
+                            ["cpu", "memory"].includes(f.metric)
+                              ? "%"
+                              : ["read", "write"].includes(f.metric)
+                                ? "次/秒"
+                                : scope(x.scope).provider === "baidu"
+                                  ? "Bytes / 采样周期"
+                                  : "云端速率"
+                          }}</b
+                        >
+                        <span>均值 {{ fmt(chart.mean) }}</span
+                        ><span>P95 {{ fmt(chart.p95) }}</span
+                        ><span>峰值 {{ fmt(chart.peak) }}</span
+                        ><span
+                          >覆盖 {{ chart.count }} / {{ chart.n }} 小时</span
+                        >
+                      </div>
+                      <template v-if="chart.count">
+                        <div>{{ fmt(chart.max) }}</div>
+                        <svg
+                          viewBox="0 0 810 150"
+                          role="img"
+                          :aria-label="labels[f.metric] + '历史曲线'"
+                        >
+                          <path
+                            d="M0 10H810 M0 77H810 M0 145H810"
+                            stroke="#dde5f0"
+                            fill="none"
+                          />
+                          <path
+                            :d="chart.path"
+                            fill="none"
+                            stroke="#2663dc"
+                            stroke-width="2"
+                          />
+                        </svg>
+                        <div class="toolbar">
+                          <span>0 · {{ f.days }} 天前</span
+                          ><span style="margin-left: auto">当前</span>
+                        </div></template
+                      >
+                      <p v-else>此指标暂时没有有效样本</p>
+                    </div>
+                    <p v-else>{{ pending ? "读取历史监控…" : "暂无数据" }}</p>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!rows.length">
+          {{
+            f.tab === "hosts"
+              ? "当前范围没有云服务器"
+              : "当前范围没有符合条件的观测记录，请确认已完成资产采集。"
+          }}
+        </p>
+        <div class="toolbar pager">
+          共 {{ rows.length }} 项<button
+            class="btn"
+            :disabled="f.page <= 1"
+            @click="f.page--"
+          >
+            上一页</button
+          >{{ f.page
+          }}<button
+            class="btn"
+            :disabled="f.page * 15 >= rows.length"
+            @click="f.page++"
+          >
+            下一页
+          </button>
+        </div>
+      </template>
     </template>
     <p v-else-if="!error">正在读取资产检查结果…</p>
   </section>

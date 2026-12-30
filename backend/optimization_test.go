@@ -17,15 +17,15 @@ func TestMonitorContract(t *testing.T) {
 	var b model.BatchGetMetricDataResponse
 	must(json.Unmarshal([]byte(`{"code":"OK","successList":[{"metricName":"CPUUsagePercent","dimensions":[{"name":"InstanceId","value":"i"}],"dataPoints":[{"timestamp":"`+start.Format(time.RFC3339)+`","average":0}]},{"metricName":"MemUsedPercent","dimensions":[{"name":"InstanceId","value":"other"}],"dataPoints":[{"timestamp":"`+start.Format(time.RFC3339)+`","average":22}]}]}`), &b))
 	points := Series{}
-	parseBCM(points, &b, "i", start, end)
+	parseBCM(points, &b, "i", start, end, metricProfile(Resource{}))
 	if len(points["cpu"]) != 1 || len(points["memory"]) != 0 {
 		t.Fatal(points)
 	}
-	req := volcMetricRequest(cloudKeys{"a", "b"}, "cn-beijing", "i", "CpuTotal", start, end)
+	req := volcMetricRequest(cloudKeys{"a", "b"}, "cn-beijing", "i", "CpuTotal", start, end, metricProfile(Resource{}))
 	if req.Header.Get("Authorization") == "" || req.URL.Query().Get("Action") != "GetMetricData" {
 		t.Fatal("request signing")
 	}
-	must(parseVolc(points, strings.NewReader(`{"Result":{"Data":{"MetricName":"CpuTotal","MetricDataResults":[{"Dimensions":[{"Name":"InstanceId","Value":"i"}],"DataPoints":[{"Timestamp":1800003600,"Value":20},{"Timestamp":1800007200,"Value":40},{"Timestamp":1800000000,"Value":null}]}]}}}`), "cpu", "CpuTotal", "i", start, end))
+	must(parseVolc(points, strings.NewReader(`{"Result":{"Data":{"MetricName":"CpuTotal","MetricDataResults":[{"Dimensions":[{"Name":"InstanceId","Value":"i"}],"DataPoints":[{"Timestamp":1800003600,"Value":20},{"Timestamp":1800007200,"Value":40},{"Timestamp":1800000000,"Value":null}]}]}}}`), "cpu", "CpuTotal", "i", start, end, metricProfile(Resource{})))
 	m := MonitorSample{}
 	mergeMetrics(&m, points, end)
 	mergeMetrics(&m, points, end)

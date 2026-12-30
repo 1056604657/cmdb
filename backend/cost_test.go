@@ -118,6 +118,7 @@ func TestCostDatabase(t *testing.T) {
 			break
 		}
 	}
+	t.Run("savings", checkSavings)
 	u := principal{Perm: map[uint][]string{1: actions}}
 	rt := gin.New()
 	rt.Use(func(c *gin.Context) { c.Set("user", u) })

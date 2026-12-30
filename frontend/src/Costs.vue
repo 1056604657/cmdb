@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, reactive, watch, onUnmounted } from "vue";
 import Optimization from "./Optimization.vue";
+import Budgets from "./Budgets.vue";
 import { api, downloadBills, type Scope } from "./api";
 const props = defineProps<{
   memory: { filters?: ReturnType<typeof defaults> };
@@ -150,6 +151,7 @@ const tabs = {
   detail: "月度明细",
   delta: "增减分析",
   optimize: "成本优化",
+  budgets: "预算与预警",
 };
 const colors = [
   "#3166db",
@@ -255,7 +257,7 @@ let controller: AbortController | undefined,
 async function load(force = false) {
   window.clearTimeout(timer);
   controller?.abort();
-  if (f.view === "optimize") {
+  if (["optimize", "budgets"].includes(f.view)) {
     busy.value = false;
     return;
   }
@@ -500,14 +502,14 @@ const deltaMax = computed(() =>
           @click="changeView(k)"
         >
           {{ title }}</button><button
-          v-if="f.view !== 'optimize'"
+          v-if="!['optimize', 'budgets'].includes(f.view)"
           style="margin-left: auto"
           @click="status = !status"
         >
           账单同步 {{ status ? "▴" : "▾" }}
         </button>
       </div>
-      <div v-if="f.view !== 'optimize'" class="box">
+      <div v-if="!['optimize', 'budgets'].includes(f.view)" class="box">
         <div class="controls">
           <select aria-label="费用口径" v-model="f.metric">
             <option v-for="(v, k) in metrics" :value="k">{{ v }}（元）</option>
@@ -631,8 +633,9 @@ const deltaMax = computed(() =>
         </div>
       </div>
     </section>
+    <Budgets v-if="f.view === 'budgets'" :version="version" />
     <Optimization
-      v-if="f.view === 'optimize'"
+      v-else-if="f.view === 'optimize'"
       :version="version"
       :memory="props.memory"
       @asset="(id) => $emit('asset', id, false)"

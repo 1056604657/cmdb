@@ -290,6 +290,8 @@ export const labels: Record<string, string> = {
   name: "资源名称",
   native_id: "云资源 ID",
   hostname: "主机名",
+  bandwidth_mbps: "带宽上限 (Mbps)",
+  shared_bandwidth: "共享带宽 ID",
   state: "原始状态",
   zone: "可用区",
   sku: "实例规格",
@@ -378,5 +380,7 @@ export const actionNames: Record<string, string> = {
   "cost.read": "费用总览（账号全部地域）",
   "cost.detail": "费用明细与增减分析",
   "cost.export": "导出账单",
+  "cost.optimize": "处理成本优化建议",
+  "cost.budget": "设置账号月预算",
   "cost.sync": "重新同步账单",
 };
