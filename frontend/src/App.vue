@@ -17,6 +17,7 @@ import {
   type Count,
   type Run,
 } from "./api";
+import { resourceIcon } from "./resourceLayout";
 import { ledgerKinds } from "./ledgerKinds";
 import { kinds, actionNames } from "./labels";
 import Icon from "./Icon.vue";
@@ -268,11 +269,11 @@ async function navigate(
 }
 const loadingRelations = "正在加载资源关联和拓扑节点…";
 const relationState = ref("");
-// Keep the host summary in place as the slower related resources arrive.
-const hostLoading = computed(
+// Keep the resource summary in place as the slower related resources arrive.
+const detailLoading = computed(
   () =>
     view.value === "list" &&
-    asset.value?.kind === "compute.instance" &&
+    !!asset.value &&
     relationState.value === loadingRelations,
 );
 let relationRequest: AbortController | undefined;
@@ -361,7 +362,10 @@ async function load(
   me.value = user;
   category.value =
     restoredCategory ?? (id === asset.value?.id ? category.value : "");
-  if (id !== asset.value?.id) hostGroup.value = "";
+  if (id !== asset.value?.id) {
+    detailGroup.value = "";
+    expandedTables.value = [];
+  }
   asset.value = detail;
   view.value = section;
   window.scrollTo(0, 0);
@@ -372,7 +376,8 @@ async function load(
   if (detail && section === "history") void readChanges(detail.id);
 }
 const category = ref("");
-const hostGroup = ref("");
+const detailGroup = ref("");
+const expandedTables = ref<string[]>([]);
 const atlasKey = ref(0);
 
 const sessionKey = String(Math.random());
@@ -383,7 +388,8 @@ type LocationState = {
   name: string;
   scroll: number;
   category: string;
-  hostGroup: string;
+  detailGroup: string;
+  expandedTables: string[];
   sizes: Record<string, number>;
   size: number;
   filters: [string, string, string, string, number, number];
@@ -397,7 +403,8 @@ function snapshot(): LocationState {
     name: asset.value?.name || nav[view.value][0],
     scroll: window.scrollY,
     category: category.value,
-    hostGroup: hostGroup.value,
+    detailGroup: detailGroup.value,
+    expandedTables: [...expandedTables.value],
     size: edges.value.length,
     sizes: asset.value
       ? Object.fromEntries(
@@ -434,7 +441,8 @@ async function restore(
     loc.filters;
   await load(loc.section, loc.id, signal, false, loc.category);
   if (signal.aborted) return;
-  hostGroup.value = loc.hostGroup;
+  detailGroup.value = loc.detailGroup;
+  expandedTables.value = loc.expandedTables;
   trail.value = previousTrail;
   if (loc.size && edges.value.length < loc.size) await relationTask;
   if (signal.aborted) return;
@@ -638,13 +646,10 @@ if (mock) go("list");
           </button></template
         >
       </div>
-      <div
-        class="heading"
-        :class="{ 'host-heading': asset?.kind === 'compute.instance' }"
-      >
+      <div class="heading" :class="{ 'resource-heading': !!asset }">
         <div>
-          <span v-if="asset?.kind === 'compute.instance'" class="host-icon"
-            ><Icon name="server"
+          <span v-if="asset" class="resource-icon"
+            ><Icon :name="resourceIcon(asset.kind)"
           /></span>
           <h1>{{ title }}</h1>
         </div>
@@ -709,7 +714,7 @@ if (mock) go("list");
           <div
             v-if="
               relationState &&
-              !hostLoading &&
+              !detailLoading &&
               (view === 'list' || view === 'graph')
             "
             class="pad"
@@ -760,7 +765,8 @@ if (mock) go("list");
           </div>
           <AssetDetail
             v-else
-            v-model:host-group="hostGroup"
+            v-model:detail-group="detailGroup"
+            v-model:expanded-tables="expandedTables"
             :scope="at(asset.scope)"
             :asset="asset"
             :key="asset.id"
@@ -774,7 +780,7 @@ if (mock) go("list");
             @tag="byTag"
             @graph="go('graph', asset.id)"
           >
-            <div v-if="hostLoading" class="pad" role="status">
+            <div v-if="detailLoading" class="pad" role="status">
               {{ relationState }}
             </div>
           </AssetDetail>
@@ -877,10 +883,7 @@ if (mock) go("list");
                   <td>
                     <button class="pair">
                       <span class="icon"
-                        ><Icon
-                          :name="
-                            r.kind.startsWith('compute') ? 'server' : 'box'
-                          "
+                        ><Icon :name="resourceIcon(r.kind)"
                       /></span>
                       <div>
                         <strong>{{ r.name }}</strong>

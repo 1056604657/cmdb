@@ -87,6 +87,18 @@ export const kinds: Record<string, string> = {
   "lb.rule": "转发规则",
 };
 export const labels: Record<string, string> = {
+  description: "描述",
+  memory_mb: "内存（MB）",
+  db_role: "实例角色",
+  character_set: "字符集",
+  disk_type: "存储类型",
+  minor_version: "内核版本",
+  sync_mode: "同步模式",
+  category: "实例架构",
+  type: "类型",
+  encrypted: "加密",
+  auto_renew: "自动续费",
+  public_domain: "公网域名",
   min_nodes: "最小实例数",
   max_nodes: "最大实例数",
   desired_nodes: "期望实例数",

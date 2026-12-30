@@ -1,5 +1,5 @@
 import { type Asset, type Edge, type Profile, type Route } from "./api";
-import { labels } from "./labels";
+import { kinds, labels } from "./labels";
 
 export type Cell = { text: string; id?: string; sub?: string };
 export type Section = {
@@ -16,7 +16,7 @@ export const raw = (v: unknown): string =>
         ? "是"
         : "否"
       : String(v ?? "");
-const clean = (a: Asset, k: string) =>
+export const clean = (a: Asset, k: string) =>
   a.field_meta?.[k]?.retained ? "" : raw(a.fields[k]);
 function pick(n: Profile | undefined, ...keys: string[]) {
   for (const k of keys) {
@@ -33,6 +33,23 @@ const terms: Record<string, string> = {
   inuse: "使用中",
   healthy: "健康",
   unhealthy: "异常",
+  enabled: "已启用",
+  protected: "受保护",
+  primary: "主节点",
+  secondary: "从节点",
+  private: "私网",
+  public: "公网",
+  readwrite: "读写",
+  readonly: "只读",
+  disabled: "已禁用",
+  normal: "正常",
+  online: "在线",
+  offline: "离线",
+  inservice: "服务中",
+  bound: "已绑定",
+  binding: "绑定中",
+  unbound: "未绑定",
+  unbinding: "解绑中",
   prepaid: "预付费",
   postpaid: "后付费",
   accept: "允许",
@@ -47,6 +64,8 @@ const terms: Record<string, string> = {
 export const term = (v: string) =>
   Object.hasOwn(terms, v.toLowerCase()) ? terms[v.toLowerCase()] : v;
 const keys: Record<string, string[]> = {
+  "net.vpn": ["state", "bandwidth", "local_ip", "peer_ip"],
+  "lb.ip_group": ["type", "state", "check_enabled", "check_port"],
   "storage.bucket": ["region", "created_at", "project", "multi_az"],
   "tls.certificate": ["domain", "expires_at", "issuer", "state"],
   "edge.cdn": ["state", "cname", "origins", "tls"],
@@ -279,13 +298,14 @@ export function ordered(a: Asset) {
 }
 export function details(a: Asset, edges: Edge[], read: boolean) {
   const profiles = a.profiles || {};
-  const direct = [...new Set(edges.map((e) => e.id))]
+  const readable = read && !a.missing && !a.paused;
+  const direct = [...new Set(readable ? edges.map((e) => e.id) : [])]
     .map((id) => profiles[id])
     .filter(Boolean);
   const related = (...kinds: string[]) =>
     direct.filter((x) => kinds.includes(x.kind));
   const routes = (...t: string[]) =>
-    (a.paths || []).filter((p) => t.includes(p.title));
+    (readable ? a.paths || [] : []).filter((p) => t.includes(p.title));
   const byKind = (p: Route, ...k: string[]) =>
     p.steps.find((x) => k.includes(x.kind));
   const current: Profile = {
@@ -332,6 +352,20 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       focus.push({ label, values: values.filter((v) => v.text !== "—") });
   };
   const chain = routes("容器归属");
+  const isGroup = ["policy.group", "policy.enterprise", "policy.acl"].includes(
+    a.kind,
+  );
+  // Only count an explicit binding to this policy, never a referenced peer group.
+  const boundIds = new Set(
+    edges
+      .filter(
+        (e) =>
+          !e.out &&
+          ["绑定安全组", "绑定企业安全组", "绑定网络 ACL"].includes(e.relation),
+      )
+      .map((e) => e.id),
+  );
+  const bound = isGroup ? direct.filter((x) => boundIds.has(x.id)) : [];
   if (isHost) {
     metric("实例状态", a.missing ? "待复核" : term(part("state")));
     metric("私网地址", part("private_ip"));
@@ -375,11 +409,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
           ? term(tag(k))
           : tag(k),
       );
-    if (
-      read &&
-      !a.missing &&
-      ["policy.group", "policy.enterprise"].includes(a.kind)
-    ) {
+    if (readable && ["policy.group", "policy.enterprise"].includes(a.kind)) {
       const rules = related("policy.rule").filter((r) =>
         edges.some((e) => e.id === r.id && e.relation.startsWith("所属")),
       );
@@ -389,10 +419,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
           rules.filter((r) => pick(r, "direction").toLowerCase() === dir)
             .length + " 条",
         );
-      metric(
-        "已加载绑定对象",
-        related("net.eni", "lb.instance", "compute.instance").length + " 个",
-      );
+      metric("已加载绑定对象", bound.length + " 个");
     }
     if (!metrics.length) metric("云资源 ID", a.native_id);
     if (a.kind === "storage.disk")
@@ -401,7 +428,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         ...related("compute.instance").map((x) => link(x)),
         cell(
           !titles("compute.instance") &&
-            read &&
+            readable &&
             !part("instance_ref") &&
             a.fields.instance_ref != null &&
             !a.field_meta?.instance_ref?.retained
@@ -415,7 +442,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         ...related("policy.group", "policy.enterprise").map((x) => link(x)),
       );
     if (lb) line("关联负载均衡", ...related("lb.instance").map((x) => link(x)));
-    if (cluster && read && a.kind !== "k8s.node") {
+    if (cluster && readable && a.kind !== "k8s.node") {
       const nodes = related("k8s.node");
       line(
         "已加载节点",
@@ -432,7 +459,103 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     if (cluster)
       line("所属集群", ...related("k8s.cluster").map((x) => link(x)));
   }
-  if (!read || a.missing || a.paused) return { metrics, focus, sections };
+  if (!readable) return { metrics, focus, sections, direct };
+
+  if (a.kind === "net.vpc" || a.kind === "net.subnet") {
+    const resources = (title: string, ...types: string[]) =>
+      add(
+        title,
+        ["资源", "类型", "地址或网段", "状态"],
+        related(...types).map((x) => [
+          link(x, x.native_id),
+          cell(kinds[x.kind] || x.product),
+          cell(
+            pick(
+              x,
+              "address",
+              "public_ip",
+              "private_ip",
+              "pool",
+              "cidr",
+              "domain",
+            ),
+          ),
+          cell(term(pick(x, "state", "phase"))),
+        ]),
+      );
+    resources(
+      "网关与负载均衡",
+      "net.nat",
+      "net.vpn",
+      "lb.instance",
+      "net.dc_gateway",
+    );
+    resources(
+      "访问控制",
+      "policy.group",
+      "policy.enterprise",
+      "policy.acl",
+      "policy.firewall",
+      "edge.waf",
+    );
+    resources(
+      "应用与数据服务",
+      "data.database",
+      "data.mongodb",
+      "data.cache",
+      "mq.kafka",
+      "mq.rabbit",
+      "k8s.cluster",
+      "compute.function",
+      "compute.scaling",
+      "storage.fs",
+    );
+    resources("网络互联", "net.peer", "net.cen_attachment", "net.interface");
+    add(
+      "路由表",
+      ["路由表", "类型", "关联子网 ID"],
+      related("net.route_table").map((x) => [
+        link(x, x.native_id),
+        cell(pick(x, "type")),
+        cell(pick(x, "subnet_ids")),
+      ]),
+    );
+  }
+  if (a.kind === "net.eip") {
+    const linked = new Set(
+      edges
+        .filter((e) =>
+          ["绑定对象", "绑定公网 IP", "关联网卡公网地址"].includes(e.relation),
+        )
+        .map((e) => e.id),
+    );
+    add(
+      "绑定资源",
+      ["资源", "类型", "云资源 ID", "私网地址", "状态"],
+      direct
+        .filter((x) => linked.has(x.id))
+        .map((x) => [
+          link(x),
+          cell(kinds[x.kind] || x.product, x.product),
+          cell(x.native_id),
+          cell(pick(x, "private_ip", "primary_ip")),
+          cell(term(pick(x, "state", "phase"))),
+        ]),
+    );
+  }
+  if (a.kind === "lb.instance") {
+    add(
+      "后端组",
+      ["名称", "组类型", "目标类型", "健康检查", "检查端口"],
+      related("lb.group", "lb.ip_group").map((x) => [
+        link(x, x.native_id),
+        cell(kinds[x.kind]),
+        cell(pick(x, "target_type", "type")),
+        cell(pick(x, "check_enabled")),
+        cell(pick(x, "check_port")),
+      ]),
+    );
+  }
 
   add(
     "文件挂载",
@@ -527,7 +650,9 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   if (a.kind.startsWith("data.")) {
     line(
       "网络归属",
-      ...related("net.vpc", "net.subnet").map((x) => link(x, pick(x, "cidr"))),
+      ...[...related("net.vpc"), ...related("net.subnet")].map((x) =>
+        link(x, pick(x, "cidr")),
+      ),
     );
     line(
       "所属实例",
@@ -539,16 +664,26 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     );
     line(
       "备份策略",
-      cell(part("backup_days")),
+      cell(part("backup_days") ? "备份日 " + part("backup_days") : ""),
       cell(part("backup_time")),
-      cell(part("retention_days") ? part("retention_days") + " 天" : ""),
+      cell(
+        part("retention_days") ? "保留 " + part("retention_days") + " 天" : "",
+      ),
     );
     add(
       "连接端点",
       ["端点", "网络", "域名", "IP", "端口", "读写模式"],
       related("data.endpoint").map((x) => [
-        link(x),
-        cell(pick(x, "network_type")),
+        link(
+          x,
+          undefined,
+          ["domain", "address", "private_ip", "public_ip"].some(
+            (k) => pick(x, k) === x.name,
+          )
+            ? "查看端点"
+            : x.name,
+        ),
+        cell(term(pick(x, "network_type"))),
         cell(pick(x, "domain")),
         cell(
           [
@@ -560,7 +695,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
             .join("、"),
         ),
         cell(pick(x, "port")),
-        cell(pick(x, "rw_mode")),
+        cell(term(pick(x, "rw_mode"))),
       ]),
     );
     add(
@@ -568,12 +703,29 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       ["节点", "角色", "可用区", "分片", "只读", "状态"],
       related("data.node", "data.mongo_node").map((x) => [
         link(x),
-        cell(pick(x, "role")),
+        cell(term(pick(x, "role"))),
         cell(pick(x, "zone")),
         cell(pick(x, "shard_id", "component_ref")),
         cell(pick(x, "read_only")),
         cell(term(pick(x, "state"))),
       ]),
+    );
+  }
+  if (a.kind === "data.database" && !related("data.node").length) {
+    // Some RDS responses only include node IDs on the instance.
+    const members = (key: string, role: string) => {
+      const field = current.fields[key];
+      return (Array.isArray(field) ? field : [field])
+        .filter((id) => typeof id === "string" && id)
+        .map((id) => [cell(String(id)), cell(role)]);
+    };
+    add(
+      "实例节点",
+      ["节点 ID", "角色"],
+      [
+        ...members("masters", "主节点"),
+        ...members("replica_nodes", "只读副本"),
+      ],
     );
   }
   if (a.kind === "dns.zone") {
@@ -612,7 +764,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     ["监听器", "前端协议 / 端口", "默认组 / 后端端口", "证书", "调度算法"],
     listeners.map((l) => [
       link(l),
-      cell(pick(l, "protocol") + " / " + pick(l, "port")),
+      cell([pick(l, "protocol"), pick(l, "port")].filter(Boolean).join(" / ")),
       cell(pick(l, "group_ref", "backend_port")),
       cell(pick(l, "certs", "cert_ref")),
       cell(pick(l, "scheduler")),
@@ -786,19 +938,14 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   );
   const policies = routes("安全策略", "子网策略");
   const rules = new Map<string, [Profile, Profile | undefined]>();
-  const isGroup = ["policy.group", "policy.enterprise", "policy.acl"].includes(
-    a.kind,
-  );
   for (const x of related("policy.rule", "policy.acl_rule"))
     if (edges.some((e) => e.id === x.id && e.relation.startsWith("所属")))
       rules.set(x.id, [x, current]);
   for (const p of policies) {
     const r = get(p, "policy.rule", "policy.acl_rule");
-    if (r)
-      rules.set(r.id, [
-        r,
-        get(p, "policy.group", "policy.enterprise", "policy.acl"),
-      ]);
+    const owner = get(p, "policy.group", "policy.enterprise", "policy.acl");
+    if (r && (!isGroup || owner?.id === current.id))
+      rules.set(r.id, [r, owner]);
   }
   for (const d of ["ingress", "egress", "unknown"]) {
     const inb = d === "ingress";
@@ -849,13 +996,11 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
     add(
       "绑定对象",
       ["资源", "类型", "地址"],
-      related("net.eni", "lb.instance", "compute.instance", "net.subnet").map(
-        (x) => [
-          link(x),
-          cell(x.product),
-          cell(pick(x, "private_ip", "address", "cidr")),
-        ],
-      ),
+      bound.map((x) => [
+        link(x),
+        cell(kinds[x.kind] || x.product, x.product),
+        cell(pick(x, "private_ip", "address", "cidr", "public_ip")),
+      ]),
     );
     add(
       "组引用",
@@ -906,7 +1051,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   }
   const primaryId =
     a.product === "BCC" ? part("eni_refs") : part("primary_eni");
-  const nics = related("net.eni");
+  const nics = isGroup ? [] : related("net.eni");
   const interfaces = nics.map((x) => [
     cell(isHost && x.native_id === primaryId ? "主网卡" : "弹性网卡"),
     link(x),
@@ -953,7 +1098,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       ),
     ]),
   );
-  if (!isHost)
+  if (!isHost && !isGroup && !part("subnet_ref"))
     add(
       "子网清单",
       ["子网", "网段", "可用区", "可用地址"],
@@ -964,15 +1109,16 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
         cell(pick(x, "free")),
       ]),
     );
-  add(
-    "云服务器",
-    ["主机", "私网地址", "规格", "状态"],
-    related("compute.instance").map((x) => [
-      link(x),
-      cell(pick(x, "private_ip")),
-      cell(pick(x, "sku")),
-      cell(term(pick(x, "state"))),
-    ]),
-  );
-  return { metrics, focus, sections };
+  if (!isGroup)
+    add(
+      "云服务器",
+      ["主机", "私网地址", "规格", "状态"],
+      related("compute.instance").map((x) => [
+        link(x),
+        cell(pick(x, "private_ip")),
+        cell(pick(x, "sku")),
+        cell(term(pick(x, "state"))),
+      ]),
+    );
+  return { metrics, focus, sections, direct };
 }

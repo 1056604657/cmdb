@@ -1019,19 +1019,19 @@ details summary .pill {
   outline: 2px solid var(--blue);
   outline-offset: -3px;
 }
-.host-heading > div:first-child {
+.resource-heading > div:first-child {
   min-width: 0;
   display: flex;
   gap: 12px;
   align-items: center;
   flex: 1;
 }
-.host-heading h1 {
+.resource-heading h1 {
   overflow-wrap: anywhere;
   min-width: 0;
   letter-spacing: 0;
 }
-.host-icon {
+.resource-icon {
   display: grid;
   place-items: center;
   width: 40px;
@@ -1041,25 +1041,25 @@ details summary .pill {
   background: #e4edff;
   border-radius: 10px;
 }
-.host-icon svg {
+.resource-icon svg {
   width: 22px;
   height: 22px;
 }
 @media (max-width: 710px) {
-  .host-heading > div:first-child {
+  .resource-heading > div:first-child {
     gap: 8px;
   }
-  .host-heading h1 {
+  .resource-heading h1 {
     font-size: 18px;
   }
-  .host-heading .primary {
+  .resource-heading .primary {
     padding: 0 9px;
   }
-  .host-icon {
+  .resource-icon {
     width: 32px;
     height: 32px;
   }
-  .host-icon svg {
+  .resource-icon svg {
     width: 18px;
     height: 18px;
   }

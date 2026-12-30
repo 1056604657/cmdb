@@ -45,6 +45,11 @@ with sync_playwright() as p:
     def block(name):
         return page.locator('.overview .block').filter(has=page.locator('h3').filter(has_text=name)).first
 
+    controls = page.get_by_role('group', name='关联配置')
+    def select_group(label):
+        controls.get_by_role('button', name=label, exact=True).click()
+        assert controls.locator('[aria-pressed=true]').inner_text() == label
+
     def graph():
         page.locator('.tabs').get_by_text('关系拓扑').click()
         page.wait_for_selector('.map')
@@ -52,6 +57,13 @@ with sync_playwright() as p:
     for name, port in [('bj-orders-mysql', '3306'), ('cn-orders-postgres', '5432'), ('cn-orders-redis', '6379')]:
         openname(name)
         assert port in block('连接端点').inner_text()
+        assert block('连接端点').get_by_label('复制域名').first.is_visible()
+        assert not controls.get_by_text('其他配置').count()
+        if live and name == 'bj-orders-mysql':
+            assert 'MySQL 8.0' in page.locator('.overview .metrics').inner_text()
+            assert 'mysql-02' in block('实例节点').inner_text()
+            select_group('备份与参数')
+            assert block('实例参数').is_visible()
         graph()
         assert port in page.locator('.map').inner_text()
     openname('bj-orders-redis')
@@ -69,15 +81,66 @@ with sync_playwright() as p:
         assert '没有已确认' in page.locator('.map').inner_text()
     openname('web-access')
     assert block('入站规则').is_visible() and block('出站规则').is_visible()
+    if live:
+        select_group('绑定与引用')
+        bound = block('绑定对象')
+        if bound.locator('button.expand').count():
+            bound.locator('button.expand').click()
+        assert 'bj-thumbnail' in bound.inner_text() and 'bj-events' in bound.inner_text()
+        assert not block('入站规则').count()
+        bound.get_by_text('bj-thumbnail', exact=True).click()
+        block('函数依赖').wait_for()
+        page.go_back()
+        bound.locator('button.expand[aria-expanded=true]').wait_for()
+        assert bound.locator('tbody tr').count() > 5
     openname('gateway-public')
     txt = block('负载均衡与入口').inner_text()
     assert '8443' in txt and '9443' not in txt and ('api.example.com' in txt), txt
+    if live:
+        select_group('后端与健康')
+        assert 'IP 组' in block('后端组').inner_text() and '服务器组' in block('后端组').inner_text()
+        assert block('健康检查').is_visible()
+        page.locator('.intro').get_by_role('button', name='eip-1', exact=True).click()
+        assert 'gateway-public' in block('绑定资源').inner_text()
+        assert '192.0.2.20' in page.locator('.overview .metrics').inner_text()
+        page.go_back()
+        block('后端组').wait_for()
+        assert controls.locator('[aria-pressed=true]').inner_text() == '后端与健康'
+        openname('data-network')
+        assert 'compute-zone' in block('子网清单').inner_text()
+        assert '10.20.0.0/16' in page.locator('.overview .metrics').inner_text()
+        select_group('应用与数据')
+        assert 'cn-orders-mysql' in block('应用与数据服务').inner_text()
+        select_group('网络服务')
+        assert 'data-egress' in block('网关与负载均衡').inner_text()
+        select_group('子网与路由')
+        block('子网清单').get_by_text('compute-zone', exact=True).click()
+        block('云服务器').wait_for()
+        assert '204' in page.locator('.overview .metrics').inner_text()
+        assert all(page.locator('.intro').get_by_role('button', name=value, exact=True).is_visible()
+                   for value in ('app-acl', 'data-network', 'core-routes'))
+        for width in [320, 390]:
+            page.set_viewport_size(dict(width=width,height=844))
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert block('云服务器').locator('.scroll').evaluate('el=>el.scrollWidth<=el.clientWidth')
+        page.set_viewport_size(dict(width=1440,height=950))
+        print('Network, access, binding and load balancer views PASS')
     openname('prod-web')
     assert 'web-workers' in block('集群节点').inner_text()
     openname('data-egress')
     assert '未获取云标签' in page.locator('.overview .tagbox').inner_text()
     assert '198.51.100.40' in block('DNAT 规则').inner_text()
     if live:
+        assert block('SNAT 规则').is_visible()
+        assert not block('NAT 候选路径').count()
+        block('DNAT 规则').locator('button').first.click()
+        page.get_by_label('复制转换目标').wait_for()
+        assert '10.20.1.11:8443' in page.locator('.overview .metrics').inner_text()
+        page.go_back()
+        block('DNAT 规则').wait_for()
+        select_group('候选路径')
+        assert '仅供核查' in block('NAT 候选路径').inner_text()
+        assert not block('DNAT 规则').count()
         for name in ['cn-analytics-04', 'bj-analytics-04']:
             openname(name)
             graph()
@@ -161,7 +224,6 @@ with sync_playwright() as p:
     assert len({int(d.bounding_box()['y']) for d in info.all()}) == 1
     assert page.get_by_role('button', name='复制私网地址').is_visible()
     assert page.get_by_role('button', name='复制实例 ID').is_visible()
-    controls = page.get_by_role('group', name='关联配置')
     assert '10.20.1.11' in block('网卡').inner_text()
     controls.get_by_text('安全规则').click()
     assert block('入站规则').is_visible() and block('出站规则').is_visible()
@@ -294,6 +356,8 @@ with sync_playwright() as p:
             assert topic in block('日志归属').inner_text()
         for name,key in [('cn-orders-rabbit','heartbeat'),('cn-orders-mysql','max_connections'),('bj-orders-redis','maxmemory-policy')]:
             openname(name)
+            if key != 'heartbeat':
+                select_group('备份与参数')
             assert key in block('实例参数').inner_text()
             if key!='heartbeat':
                 assert '0' in block('备份计划').inner_text()
