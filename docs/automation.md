@@ -1,6 +1,6 @@
 # CMDB 中的 Ansible
 
-使用 [独立容器部署](../deploy/independent.md) 时，本页的 SSH 准备步骤仍适用。启动和停止请用 `bash deploy/run.sh automation` 和 `bash deploy/run.sh automation stop`，跳过 Compose 的 `worker.sh` 命令。
+使用 [独立容器部署](independent.md) 时，本页的 SSH 准备步骤仍适用。启动和停止请用 `bash deploy/run.sh automation` 和 `bash deploy/run.sh automation stop`，跳过 Compose 的 `worker.sh` 命令。
 
 在 **自动化 → 批量执行** 筛选服务器，选择 GitLab Playbook 或填写 Bash，设置并发并确认。确认后直接入队。任务页可以查看 Ansible 日志、每台机器的状态和输出。「我的执行记录」展示本人最近 200 条逐机记录。审批和强制首台试跑已移除。
 
@@ -15,14 +15,14 @@
 | SSH 接入检查、内置 Linux 巡检 | `automation.playbook.run`，查看日志再加 `automation.output.read` |
 | 每天巡检 | `automation.playbook.run`、`automation.schedule` |
 
-**升级前**请复核已有 Bash 和自定义执行授权。它们现在能直接使用普通账户在目标机上执行代码。升级会从角色中移除旧审批权限，取消旧版未执行的申请，保留历史记录。升级前停止新提交，等待已运行任务结束，执行 `bash automation/worker.sh stop`，再按主 README 备份并升级。恢复快照时先核对未完成任务和计划，再启用执行器。数据库和 `.local/env/<项目名>.env` 一并安全备份，丢失 `CMDB_AUTOMATION_KEY` 后无法解密项目和输出。
+**升级前**请复核已有 Bash 和自定义执行授权。它们现在能直接使用普通账户在目标机上执行代码。升级会从角色中移除旧审批权限，取消旧版未执行的申请，保留历史记录。升级前停止新提交，等待已运行任务结束，执行 `bash automation/worker.sh stop`，再按 [Compose 说明](compose.md) 备份并升级。恢复快照时先核对未完成任务和计划，再启用执行器。数据库和 `.local/env/<项目名>.env` 一并安全备份，丢失 `CMDB_AUTOMATION_KEY` 后无法解密项目和输出。
 
 ## 部署独立执行器
 
-在 Linux 部署机的 CMDB 仓库根目录操作。先按[公司版部署说明](../README.md)完成同一提交的初始化或升级。新表由初始化命令创建。当前每套 CMDB 只启动一个执行器，服务一个可路由的私网区域，同一时间处理一个批次。若不同 VPC 有重叠网段，先只接入可唯一定位的主机。执行器通过目标私网 IP 的 TCP 22 直连，不切换到公网。
+在 Linux 部署机的 CMDB 仓库根目录操作。先按[Compose 部署说明](compose.md)完成同一提交的初始化或升级。新表由初始化命令创建。当前每套 CMDB 只启动一个执行器，服务一个可路由的私网区域，同一时间处理一个批次。若不同 VPC 有重叠网段，先只接入可唯一定位的主机。执行器通过目标私网 IP 的 TCP 22 直连，不切换到公网。
 
 1. **授权**　按上表给使用者授予对应账号和地域的权限。
-2. **准备登录身份**　按[目标机初始化](ansible/README.md#一次性准备目标机)由管理员创建普通账户 `ansible` 并安装专用登录公钥。受管 Linux 需要 Python 3.9 或以上兼容版本。执行器使用一套专用、无交互口令的 SSH 密钥。不要使用 root 密钥、云 AK/SK 或 GitLab 令牌登录主机。
+2. **准备登录身份**　按[目标机初始化](ansible.md#一次性准备目标机)由管理员创建普通账户 `ansible` 并安装专用登录公钥。受管 Linux 需要 Python 3.9 或以上兼容版本。执行器使用一套专用、无交互口令的 SSH 密钥。不要使用 root 密钥、云 AK/SK 或 GitLab 令牌登录主机。
 3. **登记主机公钥**　在「自动化 → 批量执行」点击每台机器的「主机公钥」，复制该资源代次的完整别名。即使执行器未启动也可查看。通过可信控制台读取目标机的 `/etc/ssh/ssh_host_ed25519_key.pub` 并核实指纹。在部署机准备 `known_hosts` 文件，每行写一个别名、密钥类型和公钥正文。例如下方的占位符需要全部替换。每个别名只登记一次，禁止使用通配符。不要把登录公钥当成服务器的主机公钥。
 
 ```text
@@ -44,7 +44,7 @@ bash automation/worker.sh logs
 
 ## GitLab 接入和发版
 
-将 [ansible/](ansible/) 作为单独私有项目的仓库根目录。下列命令在已克隆的 CMDB 根目录执行，导出当前提交中的文件，不带主仓库历史、未提交文件和本地凭据。
+将 [ansible/](../automation/ansible/) 作为单独私有项目的仓库根目录。下列命令在已克隆的 CMDB 根目录执行，导出当前提交中的文件，不带主仓库历史、未提交文件和本地凭据。
 
 ```bash
 dest="$(mktemp -d)"

@@ -7,7 +7,7 @@ release=.local/releases/$rev
 [[ -f $release/images.lock ]] || bash company.sh build
 mkdir -p "$dest"
 cp "$release"/{company.sh,compose.company.yaml,REVISION,images.lock} "$dest/"
-git show "$rev:deploy/README.md" > "$dest/README.md"
+git show "$rev:docs/offline.md" > "$dest/README.md"
 git show "$rev:deploy/postgres.env.example" > "$dest/postgres.env.example"
 cd "$dest"
 images=()

@@ -1,8 +1,10 @@
 # CMDB Linux 系统巡检
 
-这个目录可以直接作为独立的 GitLab 项目根目录。唯一的入口是 [playbooks/system-inspection.yml](playbooks/system-inspection.yml)，[catalog.yml](catalog.yml) 可为 CMDB 提供显示名称。巡检只读目标机，报告写在执行端。目标组固定为 `cmdb_targets`，远端使用普通用户 `ansible`，不需要 sudo。
+[automation/ansible](../automation/ansible/) 目录可以直接作为独立的 GitLab 项目根目录。唯一的入口是 [playbooks/system-inspection.yml](../automation/ansible/playbooks/system-inspection.yml)，[catalog.yml](../automation/ansible/catalog.yml) 可为 CMDB 提供显示名称。巡检只读目标机，报告写在执行端。目标组固定为 `cmdb_targets`，远端使用普通用户 `ansible`，不需要 sudo。
 
 ## 先在本机验证
+
+下列本机命令在 `automation/ansible/` 目录执行。
 
 执行端使用 Linux、Python 3.12 和 OpenSSH 客户端。被巡检的 Linux 需要 Python 3.9 或更高的兼容版本、可读的 /proc、/etc/os-release 和根文件系统统计。自带模块只使用 Python 标准库和 Ansible 内置功能。安装依赖时可用公司 Python 镜像。
 
@@ -63,7 +65,7 @@ ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
 
 ## 独立执行一次
 
-复制 [inventory.example.yml](inventory.example.yml) 到忽略跟踪的本地文件，替换目标地址。仅使用受信任的清单，别名格式为 `host_` 加字母、数字、下划线或连字符。执行前核对目标数量。每次创建全新的私有目录，避免把上一次的报告算入本次。
+复制 [inventory.example.yml](../automation/ansible/inventory.example.yml) 到忽略跟踪的本地文件，替换目标地址。仅使用受信任的清单，别名格式为 `host_` 加字母、数字、下划线或连字符。执行前核对目标数量。每次创建全新的私有目录，避免把上一次的报告算入本次。
 
 ```bash
 test -e inventory.local.yml || cp inventory.example.yml inventory.local.yml

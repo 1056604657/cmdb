@@ -92,7 +92,7 @@ configure() {
       else
         database
         key CMDB_AUTOMATION_KEY
-        [[ -d .local/automation ]] || fail '请先按 automation/README.md 准备 .local/automation'
+        [[ -d .local/automation ]] || fail '请先按 docs/automation.md 准备 .local/automation'
         flags+=(--stop-timeout 100 -v cmdb-run-jobs:/opt/cmdb/jobs
                 --mount "type=bind,src=$PWD/.local/automation,dst=/run/ssh,readonly")
       fi ;;

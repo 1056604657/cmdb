@@ -12,7 +12,7 @@
 
 ## 1. 每台机器准备同一版本
 
-按[主 README](../README.md) 第 1、2 节准备 Linux、Git、Bash、OpenSSL、启用 BuildKit 的 Docker Engine、数据库和 CA。无需安装 Compose、Go、Node 或 Ansible。自动化构建还需访问 Alpine 软件源和 PyPI。
+按[环境和数据库准备说明](compose.md) 第 1、2 节准备 Linux、Git、Bash、OpenSSL、启用 BuildKit 的 Docker Engine、数据库和 CA。无需安装 Compose、Go、Node 或 Ansible。自动化构建还需访问 Alpine 软件源和 PyPI。
 
 ```bash
 git clone --single-branch --branch main https://github.com/1056604657/cmdb.git
@@ -65,7 +65,7 @@ vi .local/env/cmdb-company.env
 
 ## 3. 按机器启动
 
-第一次接入可以先启动 CMDB 和采集，登录并采集服务器。按 [Ansible 说明](../automation/README.md) 准备目标账号、主机公钥和自动化机的 `.local/automation/id`、`known_hosts`，跳过其中的 Compose 启动命令。已有 SSH 文件的单机直接执行 `bash deploy/run.sh all`。
+第一次接入可以先启动 CMDB 和采集，登录并采集服务器。按 [Ansible 说明](automation.md) 准备目标账号、主机公钥和自动化机的 `.local/automation/id`、`known_hosts`，跳过其中的 Compose 启动命令。已有 SSH 文件的单机直接执行 `bash deploy/run.sh all`。
 
 ```bash
 # A
@@ -76,7 +76,7 @@ bash deploy/run.sh managed-worker
 bash deploy/run.sh automation
 ```
 
-默认从服务器本地访问 http://127.0.0.1:9361/ 。团队访问按主 README 配置 HTTPS 反代。前后端也能拆开，分别执行 `bash deploy/build.sh api` 和 `bash deploy/build.sh frontend`，用以下启动命令代替 cmdb。示例使用 HTTP 内网通信，仅用于受信任的隔离网络，安全组仅允许前端机访问 API。跨不可信网络使用加密隧道。每次重建保留相同的地址参数。
+默认从服务器本地访问 http://127.0.0.1:9361/ 。团队访问请配置 HTTPS 反代。前后端也能拆开，分别执行 `bash deploy/build.sh api` 和 `bash deploy/build.sh frontend`，用以下启动命令代替 cmdb。示例使用 HTTP 内网通信，仅用于受信任的隔离网络，安全组仅允许前端机访问 API。跨不可信网络使用加密隧道。每次重建保留相同的地址参数。
 
 ```bash
 # API 主机
@@ -94,11 +94,11 @@ docker restart cmdb-run-managed-worker
 curl -i http://127.0.0.1:9361/api/v1/automation
 ```
 
-未登录时接口应返回 401。登录后按主 README 验收采集和账单，再对一台测试服务器执行 SSH 接入检查。启动命令返回容器 ID 仅代表已提交启动，持续重启时检查对应日志。
+未登录时接口应返回 401。登录后按[接入与验收说明](compose.md#4-接入云账号并验收)核对采集和账单，再对一台测试服务器执行 SSH 接入检查。启动命令返回容器 ID 仅代表已提交启动，持续重启时检查对应日志。
 
 ## 4. 迁移、升级和回滚
 
 1. 记录原版本和启动参数，暂停计划和提交，等待任务结束。备份主库快照、密钥、数据库配置及 SSH 文件。已有默认 Compose 部署直接沿用原文件。自定义项目名需把原 `.local/env/<项目名>.env` 的两行密钥安全迁移至默认文件。禁止对已有库重新 init。
 2. 在旧版本停止各机对应组件，例如 `bash deploy/run.sh all stop`。首次从 Compose 切换时，在旧仓库执行 `bash automation/worker.sh stop`（如已启用）和 `bash company.sh stop`，另行停掉手动启动的采集进程。避免同一任务被两套服务处理。
 3. 各机执行 `git fetch origin main` 和 `git checkout --detach <目标完整提交号>`。按第 1 节构建，按第 2 节分发原密钥，运行对应的 `bash deploy/run.sh <组名> check`。仅在 API 机器执行一次 `bash deploy/init-db.sh upgrade`，成功后按第 3 节启动。
-4. 回滚时停掉新容器。若已执行数据库迁移，先将升级前快照恢复至独立库并更新各机 `.env.rds`，核对升级后新增数据和已执行任务，避免重复执行。恢复配套密钥、SSH 配置和原提交，用原镜像及原方式启动。回到 Compose 时按原版本主 README 升级启动流程操作。核对未完成任务后再开 Worker 和计划。
+4. 回滚时停掉新容器。若已执行数据库迁移，先将升级前快照恢复至独立库并更新各机 `.env.rds`，核对升级后新增数据和已执行任务，避免重复执行。恢复配套密钥、SSH 配置和原提交，用原镜像及原方式启动。回到 Compose 时按原版本的 Compose 说明 升级启动流程操作。核对未完成任务后再开 Worker 和计划。
