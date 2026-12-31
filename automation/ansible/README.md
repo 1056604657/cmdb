@@ -1,6 +1,6 @@
 # CMDB Linux 系统巡检
 
-这个目录可以直接作为独立的 GitLab 项目根目录。唯一的入口是 [playbooks/system-inspection.yml](playbooks/system-inspection.yml)，[catalog.yml](catalog.yml) 给 CMDB 展示名称、参数和输出版本。巡检只读目标机，报告写在执行端。目标组固定为 `cmdb_targets`，远端使用普通用户 `ansible`，不需要 sudo。
+这个目录可以直接作为独立的 GitLab 项目根目录。唯一的入口是 [playbooks/system-inspection.yml](playbooks/system-inspection.yml)，[catalog.yml](catalog.yml) 可为 CMDB 提供显示名称。巡检只读目标机，报告写在执行端。目标组固定为 `cmdb_targets`，远端使用普通用户 `ansible`，不需要 sudo。
 
 ## 先在本机验证
 

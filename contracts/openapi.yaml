@@ -20,11 +20,10 @@ paths:
                 required: [hosts, online, verified, revision, commit]
                 properties:
                   online: {type: boolean}
-                  changes: {type: boolean, description: 当前执行器能接收脚本和自定义任务}
                   templates:
                     type: array
                     nullable: true
-                    items: {type: object, description: 可选 GitLab 模板，包含 id、title、path、parameters 和 program}
+                    items: {type: object, description: 原生 GitLab Playbook，包含 id、title、path}
                   verified: {type: boolean}
                   revision: {type: string}
                   commit: {type: string}
@@ -56,12 +55,13 @@ paths:
                         ID: {type: integer}
                         Batch: {type: string, format: uuid}
                         Target: {$ref: '#/components/schemas/AutomationTarget'}
-                        Operation: {type: string, enum: [ping, inspect, shell, custom]}
+                        Operation: {type: string, enum: [ping, inspect, shell, playbook, custom]}
                         Disk: {type: integer}
                         Memory: {type: integer}
                         Commit: {type: string}
-                        State: {type: string, enum: [pending, held, queued, running, success, failed, unknown, cancelled, rejected]}
+                        State: {type: string, enum: [queued, running, success, failed, unknown, cancelled, rejected, skipped]}
                         Title: {type: string}
+                        Forks: {type: integer}
                         HasOutput: {type: boolean}
                         ScheduleID: {type: integer}
                         Message: {type: string}
@@ -70,8 +70,8 @@ paths:
                         Summary: {type: object, nullable: true, description: 巡检成功时包含操作系统、负载、内存、根分区、运行时长和告警}
         '403': {description: 没有自动化读取权限}
     post:
-      summary: 创建 SSH 检查、巡检、每日计划或待审批的变更
-      description: 所有目标均需读取权限及对应的动作权限。inspect 需要 Revision，shell 和 custom 需携带预览返回的 Hash 以及同一份完整输入。Daily 仅支持 inspect。
+      summary: 确认后直接创建 Playbook、Bash、SSH 检查、巡检或每日巡检计划
+      description: 所有目标均需读取权限及对应的动作权限。playbook 和 inspect 需要 Revision。shell 和 playbook 分别需要 automation.shell.run 或 automation.custom.run，并需要 automation.output.read。Daily 仅支持 inspect。
       requestBody:
         required: true
         content:
@@ -81,15 +81,15 @@ paths:
               required: [Request, Hosts, Operation]
               properties:
                 Request: {type: string, format: uuid, description: 该用户本次提交的唯一小写 UUID}
-                Revision: {type: string, description: inspect 必填，使用选机响应中的 revision}
-                Operation: {type: string, enum: [ping, inspect, shell, custom]}
+                Revision: {type: string, description: inspect 和 playbook 必填，使用选机响应中的 revision}
+                Operation: {type: string, enum: [ping, inspect, shell, playbook]}
                 Daily: {type: string, example: "08:00", description: 北京时间 HH:mm，创建计划且不立即执行}
-                Hash: {type: string, description: 变更预览的 SHA-256}
+                Forks: {type: integer, minimum: 1, maximum: 20, default: 5}
                 Script: {type: string, description: 只用于 shell，最多 64 KiB}
-                Template: {type: string, description: 仅 custom 使用的目录 ID}
-                Params: {type: object, additionalProperties: {type: string}}
-                Disk: {type: integer, minimum: 1, maximum: 100, description: ping 和 inspect 必填}
-                Memory: {type: integer, minimum: 1, maximum: 100, description: ping 和 inspect 必填}
+                Template: {type: string, description: playbook 必填，使用 templates 返回的 id}
+                Params: {type: object, additionalProperties: true, description: Playbook 额外变量，最多 64 KiB}
+                Disk: {type: integer, minimum: 1, maximum: 100, description: inspect 必填}
+                Memory: {type: integer, minimum: 1, maximum: 100, description: inspect 必填}
                 Hosts:
                   type: array
                   minItems: 1
@@ -108,73 +108,22 @@ paths:
         '400': {description: 动作、数量、阈值或请求编号无效}
         '403': {description: 演示模式或没有执行权限}
         '409': {description: 重复提交、选机或版本冲突、执行器离线。先核对本人历史记录再刷新选机}
-  /automation/preview:
-    post:
-      summary: 校验 Bash 或解析 GitLab 命令参数，返回绑定目标顺序和内容的计划摘要
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [Operation, Hosts]
-              properties:
-                Operation: {type: string, enum: [shell, custom]}
-                Revision: {type: string}
-                Script: {type: string}
-                Template: {type: string}
-                Params: {type: object, additionalProperties: {type: string}}
-                Hosts:
-                  type: array
-                  minItems: 1
-                  maxItems: 50
-                  items: {$ref: '#/components/schemas/AutomationTarget'}
+  /automation/jobs/{batch}/log:
+    get:
+      summary: 本人已授权批次的实时 Ansible 日志
+      parameters:
+      - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '200':
-          description: 校验通过返回 hash、content 和 commit，语法或参数不合法时返回 error
+          description: 实时日志末尾最多保留约 128 KiB
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  error: {type: string}
-                  hash: {type: string}
-                  commit: {type: string}
-                  content: {type: object}
-        '403': {description: 不具备目标范围的操作权限或命令输出读取权限}
-        '409': {description: 主机快照变化或执行器不可用}
-  /automation/reviews:
-    get:
-      summary: 查看本人可以审批的前 100 个申请
-      responses:
-        '200': {description: items 不含脚本正文，排除本人申请和未完整授权的批次}
-  /automation/changes/{batch}:
-    get:
-      summary: 读取申请正文、计划和有序主机清单
-      parameters:
-      - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
-      responses:
-        '200': {description: 返回 plan、content、tasks、owner。审批人仅在待审批时可读取}
-        '403': {description: 没有覆盖全部目标的权限}
-  /automation/changes/{batch}/{decision}:
-    post:
-      summary: 他人通过或拒绝申请，发起人继续或取消
-      parameters:
-      - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
-      - {name: decision, in: path, required: true, schema: {type: string, enum: [approve, reject, continue, cancel]}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [Hash]
-              properties:
-                Hash: {type: string, minLength: 64, maxLength: 64}
-      responses:
-        '204': {description: 操作成功。通过时只启动首台，取消仅影响未开始主机}
-        '403': {description: 自审或授权不足}
-        '409': {description: 摘要、权限、主机、版本或申请状态变化}
+                  log: {type: string}
+        '403': {description: 不具备整批主机的操作及输出权限}
+        '404': {description: 旧批次没有日志}
   /automation/output/{id}:
     get:
       summary: 查看本人有权限的单机命令输出
@@ -1333,7 +1282,7 @@ paths:
                 allow_http: {type: boolean, default: false, writeOnly: true, description: 仅对当前请求确认内网 HTTP 明文传输风险，连接时校验私有 IP}
                 project: {type: string, description: 数字 ID 或带组名的项目路径}
                 branch: {type: string}
-                directory: {type: string, description: catalog.yml 所在相对目录，默认为根目录}
+                directory: {type: string, description: Ansible 项目相对目录，默认为仓库根目录}
                 ca: {type: string, description: PEM 格式 CA 公共证书}
                 token: {type: string, writeOnly: true, description: 首次或更换地址、项目、CA 时必须重新提供}
       responses:
@@ -1473,7 +1422,6 @@ components:
     GitLabPlaybooks:
       type: array
       nullable: true
-      maxItems: 50
       items:
         type: object
         required: [id, title, path, group]

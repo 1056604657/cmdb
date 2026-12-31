@@ -13,7 +13,7 @@ import (
 	"unicode"
 )
 
-var redactLine = regexp.MustCompile(`(?i)(pass(word|wd)?|authorization|token|secret|access[_-]?key|api[_-]?key|cookie)\s*[:=]`)
+var redactLine = regexp.MustCompile(`(?i)(pass(word|wd)?|authorization|token|secret|access[_-]?key|api[_-]?key|cookie)["']?\s*[:=]`)
 
 func redactOutput(raw string) string {
 	lines := strings.Split(raw, "\n")
@@ -106,6 +106,7 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 				r.State = "failed"
 				r.Message = "未生成巡检报告"
 			}
+			s.append("", true)
 			finishTask(t, r.State, redactOutput(r.Message), r.Output, r.Summary)
 			delete(ready, ev.Host)
 		}
@@ -122,6 +123,8 @@ func finishTask(t AutoTask, state, msg, output string, summary M) {
 	if output != "" {
 		key, e := automationCipher()
 		must(e)
+		output = strings.ReplaceAll(output, "Shared connection to "+t.Target.Alias+" closed.", "")
+		output = strings.ReplaceAll(output, t.Target.Alias, t.Target.Name)
 		t.Output = key.Seal(nil, nil, []byte(redactOutput(output)), []byte(outputAAD(t)))
 		t.HasOutput = true
 	}

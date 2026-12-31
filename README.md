@@ -73,9 +73,9 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 
 已有部署先按第 6 节升级，完成数据库迁移。以管理员身份打开 **系统管理 → GitLab 接入**。GitLab 可只部署在百度云内网，确保 CMDB 的 `api` 容器能解析并访问它的服务地址。在 GitLab 所在 BCC 的安全组中按需放行 CMDB 的实际来源 IP 和 GitLab 服务端口。
 
-1. 把 [automation/ansible](automation/ansible/) 的内容推到私有项目根目录。创建 Reporter 角色的项目访问令牌，只勾选 `read_repository`。
+1. 选择已有的私有 Ansible 项目，或用 [automation/ansible](automation/ansible/) 初始化独立仓库。推荐使用此项目专用的 Reporter 令牌，授予 `read_api` 以读取仓库归档。
 2. 填服务地址（如 `https://gitlab.example.internal:8443`）、项目路径（如 `ops/cmdb-ansible`）或数字 ID、分支 `main` 和令牌。独立仓库的子目录留空。若使用公司内部 CA，展开高级选项粘贴 CA 公共证书。
-3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和「Linux 系统巡检」。当前支持一个仓库。同步本身不会连接目标服务器。
+3. 点击 **测试连接 → 保存配置 → 同步目录**，核对提交号和 Playbook 列表。无需维护模板清单。当前支持一个仓库。同步本身不会连接目标服务器。
 
 **临时内网 HTTP 测试**　填写如 `http://192.168.1.10:8080` 的 GitLab 地址，勾选 **允许内网 HTTP 测试**，使用单独的短期只读令牌，再按上述步骤操作。HTTP 会明文传输令牌和仓库内容，仅限私有内网 IP 或解析到私有地址的域名。重新进入页面后需再次勾选。访问 CMDB 管理页面仍使用 HTTPS 或第 3 节中的 SSH 隧道。
 
@@ -83,12 +83,10 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 
 ### 可选启用 Ansible 批量执行
 
-1. 在 **系统管理 → 权限管理** 为目标账号及地域授权。查看菜单与本人结果需要 `asset.read`、`automation.read`，执行还要 `automation.playbook.run`。包括管理员在内均需显式授权。
-2. 按[执行器部署和公钥登记](automation/README.md#部署独立执行器)准备普通用户 `ansible`、SSH 密钥和可信主机公钥。升级后重新同步一次 GitLab 目录，确认巡检脚本和模块均已核对。
-3. 在 CMDB 仓库根目录执行 `bash automation/worker.sh up`。独立执行器复用外部 PostgreSQL 和同一提交的后端镜像。首次构建还需访问 Alpine 软件源和 PyPI。未启用时不影响资产采集和费用管理。
-4. 进入 **自动化 → 批量执行**，先选一台做 SSH 接入检查，再选「Linux 系统巡检」。执行记录按主机区分任务失败和指标告警。查看执行器状态和日志用 `bash automation/worker.sh ps` 和 `bash automation/worker.sh logs`。
-
-5. 要启用 **Bash 和自定义 GitLab 命令模板**，按[脚本执行与审批](automation/README.md#脚本执行与审批)分别授权给发起人和审批人。首台成功后需发起人再次确认。定时执行仅开放给只读 Linux 巡检，失败和告警见「提醒」。初始化或升级生成的自动化密钥和原凭据密钥同在项目环境文件中，请一并备份。
+1. 在 **系统管理 → 权限管理** 按账号和地域[分配执行权限](automation/README.md#授权)。升级前请核对现有角色。**本版直接执行，原有 Bash 和自定义 Playbook 权限不再要求审批或首台放行。**
+2. 按[执行器部署和公钥登记](automation/README.md#部署独立执行器)准备普通用户 `ansible`、专用 SSH 密钥和可信主机公钥。升级后请重新同步 GitLab 目录。仅使用 Bash 时无需 GitLab。
+3. 在 CMDB 仓库根目录执行 `bash automation/worker.sh up`。一条命令启动 Worker 和隔离的 Ansible 容器。复用外部 PostgreSQL。首次构建需访问 Alpine 软件源和 PyPI。查看状态和日志用 `bash automation/worker.sh ps` 和 `bash automation/worker.sh logs`。
+4. 进入 **自动化 → 批量执行**，选择服务器，选择 GitLab Playbook 或编写 Bash，设置并发数，核对清单后确认执行。任务页显示 Ansible 日志、每台主机结果和输出。定时执行仅开放给只读 Linux 巡检，失败和告警见「提醒」。
 
 ## 5. 排查启动问题
 

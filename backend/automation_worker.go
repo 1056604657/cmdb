@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -183,7 +184,13 @@ func serveBatch(conn net.Conn) {
 	var head AutoTask
 	for {
 		var e error
-		head, e = claimAutoTask()
+		runner, err := autoRunner(db)
+		must(err)
+		if runner.Capability == runnerVersion {
+			head, e = claimAutoTask()
+		} else {
+			e = gorm.ErrRecordNotFound
+		}
 		if errors.Is(e, gorm.ErrRecordNotFound) {
 			if _, err := conn.Write([]byte("\n")); err != nil {
 				return
@@ -258,11 +265,11 @@ func runBatch(conn net.Conn, rows []AutoTask) (string, string) {
 	defer os.RemoveAll(tmp)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	var sessions []*exec.Cmd
+	var sessions []<-chan struct{}
 	defer func() {
 		cancel()
-		for _, cmd := range sessions {
-			_ = cmd.Wait()
+		for _, done := range sessions {
+			<-done
 		}
 		for _, t := range rows {
 			_ = os.Remove(filepath.Join(bridge, t.Target.Alias))
@@ -288,7 +295,7 @@ func runBatch(conn net.Conn, rows []AutoTask) (string, string) {
 	}()
 	type connection struct {
 		task   AutoTask
-		cmd    *exec.Cmd
+		cmd    <-chan struct{}
 		reason string
 	}
 	online := make(chan connection, len(rows))
@@ -303,6 +310,7 @@ func runBatch(conn net.Conn, rows []AutoTask) (string, string) {
 	}
 	ready := map[string]AutoTask{}
 	stream := newStream(rows[0].Batch)
+	stream.append(fmt.Sprintf("正在连接 %d 台主机 · SSH 用户 ansible", len(rows)), true)
 	for range rows {
 		result := <-online
 		t := result.task
@@ -339,7 +347,7 @@ func runBatch(conn net.Conn, rows []AutoTask) (string, string) {
 
 // Use existing OpenSSH sessions only. The playbook container gets neither
 // network interfaces, private key material nor the worker's environment.
-func connectMaster(ctx context.Context, dir string, h AutoTarget, key trustedHost) (*exec.Cmd, string) {
+func connectMaster(ctx context.Context, dir string, h AutoTarget, key trustedHost) (<-chan struct{}, string) {
 	if key.fingerprint == "" || key.fingerprint != h.Fingerprint {
 		return nil, "主机公钥已变化"
 	}
@@ -351,19 +359,36 @@ func connectMaster(ctx context.Context, dir string, h AutoTarget, key trustedHos
 	_ = os.Remove(sock)
 	cmd := exec.CommandContext(ctx, "ssh", "-F", "/dev/null", "-MN", "-S", sock, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile="+known, "-o", "HostKeyAlias="+h.Alias, "-i", "/run/ssh/id", "ansible@"+h.IP)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	var reason bytes.Buffer
+	cmd.Stderr = &reason
 	if e := cmd.Start(); e != nil {
 		return nil, "无法启动 SSH"
 	}
-	for i := 0; i < 100; i++ {
-		if f, e := os.Stat(sock); e == nil && f.Mode()&os.ModeSocket != 0 {
-			return cmd, ""
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
+	timeout := time.NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	tick := time.NewTicker(60 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			switch {
+			case strings.Contains(reason.String(), "Host key verification failed"):
+				return nil, "主机公钥校验失败，请核实主机身份"
+			case strings.Contains(reason.String(), "Permission denied"):
+				return nil, "ansible 登录失败，请核实密钥和授权"
+			default:
+				return nil, "SSH 连接失败，请核对网络、端口和主机状态"
+			}
+		case <-tick.C:
+			if f, e := os.Stat(sock); e == nil && f.Mode()&os.ModeSocket != 0 {
+				return done, ""
+			}
+		case <-timeout.C:
+			_ = cmd.Process.Kill()
+			<-done
+			return nil, "SSH 连接超时"
 		}
-		if ctx.Err() != nil {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
 	}
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	return nil, "SSH 连接失败，请核对网络、登录密钥和主机公钥"
 }

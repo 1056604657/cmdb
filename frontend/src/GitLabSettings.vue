@@ -233,8 +233,8 @@ async function submit(action: Action) {
             "
           />
           <small
-            >建议使用 Reporter 角色，仅授予 read_api。更换地址、项目或 CA
-            需要重新输入。</small
+            >建议使用 专用项目的 Reporter 令牌，仅授予
+            read_api。更换地址、项目或 CA 需要重新输入。</small
           >
         </label>
         <details v-if="!http">
@@ -292,7 +292,8 @@ async function submit(action: Action) {
       </div>
       <p class="hint" v-if="!state && busy">正在读取配置…</p>
       <p class="hint" v-else-if="!source || changed">
-        保存配置后可以同步目录。同步只读取清单和文件，不会在服务器上执行任务。
+        保存后点击同步目录，下载当前分支归档，自动识别
+        Playbook。同步不会启动任务。
       </p>
       <p class="hint" v-else>同步失败时保留上次成功的目录。</p>
       <div class="snapshot">

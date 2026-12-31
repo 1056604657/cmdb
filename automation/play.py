@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import threading
 import subprocess
 import tarfile
 import tempfile
@@ -67,9 +68,11 @@ def run(work, job, emit):
     inventory.write_text(json.dumps({"cmdb_targets": {"hosts": hosts}}))
     variables = work / "vars.json"
     variables.write_text(json.dumps(params, ensure_ascii=False))
+    config = work / "ansible.cfg"
+    config.write_text("[defaults]\n", encoding="utf-8")
     env = {
         "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(work), "LANG": "C.UTF-8",
-        "ANSIBLE_HOME": str(work / "home"), "ANSIBLE_CONFIG": "/dev/null",
+        "ANSIBLE_HOME": str(work / "home"), "ANSIBLE_CONFIG": str(config),
         "ANSIBLE_SSH_ARGS": "-F /dev/null -o BatchMode=yes -o ControlMaster=no "
                             "-o ControlPath=/opt/cmdb/jobs/%h -o StrictHostKeyChecking=yes",
         "ANSIBLE_CALLBACK_PLUGINS": "/opt/cmdb/callbacks",
@@ -106,6 +109,15 @@ def run(work, job, emit):
     emit(Done=True)
 
 
+def watch_worker(sock):
+    # After delivery the only possible next event from the worker is EOF.
+    # Bound a stuck controller even when it produces no stdout.
+    try:
+        sock.recv(1)
+    finally:
+        os._exit(0)
+
+
 def main():
     os.umask(0o077)
     with connect() as sock, sock.makefile("rb") as stream:
@@ -115,6 +127,7 @@ def main():
         for line in stream:
             if not line.strip():
                 continue
+            threading.Thread(target=watch_worker, args=(sock,), daemon=True).start()
             try:
                 with tempfile.TemporaryDirectory() as tmp:
                     run(Path(tmp), json.loads(line), emit)

@@ -546,13 +546,13 @@ function markRead() {
         </h2>
 
         <section class="live" v-if="showLogs">
-          <header>
+          <div class="log-bar">
             <b><i :class="{ running: active }"></i>Ansible 日志</b
             ><span
               >{{ active ? "执行中" : "已结束" }} · 并发
               {{ tasks[0]?.Forks || 1 }} · {{ tasks.length }} 台</span
             >
-          </header>
+          </div>
           <pre ref="logBox" class="output" aria-label="Ansible 执行日志">{{
             logText || (active ? "等待执行器返回日志…" : "此批次没有日志")
           }}</pre>
@@ -920,7 +920,7 @@ function markRead() {
   overflow: hidden;
   color: #ecf4ff;
 }
-.live header {
+.live .log-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1005,8 +1005,10 @@ function markRead() {
 .settings .daily input {
   width: 16px;
 }
-.wide {
-  width: min(720px, 94vw);
+.auto td .link {
+  display: block;
+  text-align: left;
+  margin-top: 3px;
 }
 .output {
   border-radius: 8px;
