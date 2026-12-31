@@ -19,7 +19,6 @@ type Catalog = {
         title: string;
         path: string;
         bundle?: string;
-        program?: unknown;
       }[]
     | null;
 };
@@ -234,7 +233,7 @@ async function submit(action: Action) {
             "
           />
           <small
-            >建议使用 Reporter 角色，仅授予 read_repository。更换地址、项目或 CA
+            >建议使用 Reporter 角色，仅授予 read_api。更换地址、项目或 CA
             需要重新输入。</small
           >
         </label>
@@ -322,20 +321,18 @@ async function submit(action: Action) {
       </div>
       <div v-for="item of catalog?.playbooks" :key="item.id" class="entry">
         <strong>{{ item.title }}</strong><small>{{ item.path }}</small>
-        <small v-if="item.id === 'system-inspection'">{{
-          item.bundle
-            ? "已核对巡检脚本和配套模块"
-            : "尚未通过版本核对，请同步与当前 CMDB 一致的巡检文件。"
-        }}</small><small v-else-if="item.program"
-          >支持自定义命令 · 每次执行前需审批</small
-        ><small v-else>仅同步目录 · 暂不支持此模板格式</small>
+        <small>{{
+          item.bundle ? "内置巡检版本已核对" : "原生 Ansible Playbook"
+        }}</small>
       </div>
       <div class="guide">
-        <h3>目录位置</h3>
-        <code>{{ form.directory ? form.directory + "/" : "" }}catalog.yml</code>
+        <h3>自动发现 Playbook</h3>
+        <code>{{ form.directory || "仓库根目录" }}</code>
         <p class="hint">
-          若将 ansible 文件夹单独推送到 GitLab，子目录留空。若保留 CMDB
-          完整目录结构，填写 automation/ansible。
+          同步完整项目，自动识别 hosts 和 import_playbook，catalog.yml
+          只用于提供名称。若将 ansible 文件夹单独推送到
+          GitLab，子目录留空。若保留 CMDB 完整目录结构，填写
+          automation/ansible。
         </p>
       </div>
     </section>

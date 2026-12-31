@@ -2,7 +2,6 @@
 !go.mod
 !go.sum
 !*.go
-!remote_run.py
 !collector/
 !collector/*.go
 !collector/operations.json

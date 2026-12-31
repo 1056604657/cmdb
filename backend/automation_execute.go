@@ -1,32 +1,17 @@
 package main
 
 import (
-	_ "embed"
-	"encoding/base64"
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"gorm.io/gorm"
-	"os"
-	"path/filepath"
+	"net"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 )
-
-//go:embed remote_run.py
-var remoteRun string
-
-// Only fixed, application-owned tasks reach Ansible. No script, argument or
-// repository text is ever part of an expression, executable name or local argv.
-func writeChangePlay(dir string, body ChangeContent) (string, error) {
-	file := filepath.Join(dir, "approved.json")
-	data := base64.StdEncoding.EncodeToString([]byte(encoded(body)))
-	play := []M{{"hosts": "cmdb_targets", "gather_facts": false, "become": false, "tasks": []M{
-		{"name": "Apply approved remote content", "ansible.builtin.command": M{"argv": []string{"/usr/bin/env", "python3", "-c", remoteRun}, "stdin": data, "stdin_add_newline": false}, "no_log": true, "register": "cmdb_run"},
-		{"name": "Collect bounded response", "ansible.builtin.copy": M{"content": "{{ cmdb_run.stdout }}", "dest": filepath.Join(dir, "result.b64"), "mode": "0600"}, "delegate_to": "localhost", "become": false, "no_log": true},
-	}}}
-	return file, os.WriteFile(file, []byte(encoded(play)), 0600)
-}
 
 var redactLine = regexp.MustCompile(`(?i)(pass(word|wd)?|authorization|token|secret|access[_-]?key|api[_-]?key|cookie)\s*[:=]`)
 
@@ -47,72 +32,104 @@ func redactOutput(raw string) string {
 		return r
 	}, strings.Join(lines, "\n"))
 }
-func readChangeResult(dir string) (string, string, M) {
-	b, err := os.ReadFile(filepath.Join(dir, "result.b64"))
-	var result struct {
-		RC                 *int
-		Step               int
-		Timeout, Truncated bool
-		Output             string
-	}
-	if err != nil || len(b) > 131072 {
-		return "unknown", "未收到命令结果，请核实主机状态", nil
-	}
-	decoded, e := base64.StdEncoding.DecodeString(string(b))
-	if e != nil || json.Unmarshal(decoded, &result) != nil || result.RC == nil || result.Step < 1 || result.Step > 8 || len(result.Output) > 24576 {
-		return "unknown", "命令报告无效，请核实主机状态", nil
-	}
-	report := M{"output": redactOutput(result.Output)}
-	msg := fmt.Sprintf("第 %d 步 · 退出码 %d", result.Step, *result.RC)
-	if result.Truncated {
-		msg += " · 输出已截断"
-	}
-	if result.Timeout {
-		return "unknown", "远端命令超时，请核实运行状态", report
-	}
-	if *result.RC != 0 {
-		return "failed", msg, report
-	}
-	return "success", msg, report
+
+type liveStream struct {
+	batch string
+	text  string
+	dirty bool
+	sent  time.Time
+	mu    sync.Mutex
 }
-func finishAutoTask(t AutoTask, state, msg string, summary M) error {
-	if !isChange(t.Operation) {
-		return db.Model(&t).Where("state='running'").Select("State", "Message", "Summary").Updates(AutoTask{State: state, Message: msg, Summary: summary}).Error
+
+func newStream(batch string) *liveStream { return &liveStream{batch: batch} }
+func (s *liveStream) append(line string, flush bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if line != "" {
+		s.text += redactOutput(line) + "\n"
+		if len(s.text) > 128<<10 {
+			s.text = "… 只保留最后 128 KiB …\n" + strings.ToValidUTF8(s.text[len(s.text)-(126<<10):], "")
+		}
+		s.dirty = true
 	}
-	return db.Transaction(func(tx *gorm.DB) error {
-		changes := M{"state": state, "message": msg}
-		if output, ok := summary["output"].(string); ok {
-			key, e := automationCipher()
-			if e != nil {
-				return e
-			}
-			changes["output"] = key.Seal(nil, nil, []byte(output), []byte(outputAAD(t)))
-			changes["has_output"] = true
+	if !s.dirty || !flush && time.Since(s.sent) < time.Second {
+		return
+	}
+	key, e := automationCipher()
+	must(e)
+	data := key.Seal(nil, nil, []byte(s.text), []byte("log/"+s.batch))
+	must(db.Model(&AutoBatch{}).Where("batch=?", s.batch).UpdateColumn("log", data).Error)
+	s.dirty = false
+	s.sent = time.Now()
+}
+
+type taskReport struct {
+	State, Message, Output string
+	Summary                M
+}
+
+func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (string, string) {
+	defer s.append("", true)
+	scanner := bufio.NewScanner(conn)
+	scanner.Buffer(make([]byte, 4096), 256*1024)
+	for scanner.Scan() {
+		var ev struct {
+			Line, Host string
+			Result     *taskReport
+			Done       bool
+			Error      string
 		}
-		res := tx.Model(&t).Where("state='running'").Updates(changes)
-		if res.Error != nil || res.RowsAffected == 0 {
-			return res.Error
+		if json.Unmarshal(scanner.Bytes(), &ev) != nil {
+			break
 		}
-		if state != "success" {
-			if e := transition(tx, t.Batch, "held,queued", "cancelled", "前序主机未成功，后续已停止"); e != nil {
-				return e
+		if ev.Line != "" {
+			for alias, t := range ready {
+				ev.Line = strings.ReplaceAll(ev.Line, alias, t.Target.Name+" ("+t.Target.IP+")")
 			}
+			s.append(ev.Line, false)
+		}
+		if ev.Error != "" {
+			s.append(ev.Error, true)
+			return "failed", "Playbook 执行失败，请查看日志"
+		}
+		if t, ok := ready[ev.Host]; ok && ev.Result != nil {
+			r := ev.Result
+			switch r.State {
+			case "failed", "success", "unknown", "skipped":
+			default:
+				continue
+			}
+			if t.Operation != "inspect" {
+				r.Summary = nil
+			}
+			if t.Operation == "inspect" && r.State == "success" && r.Summary == nil {
+				r.State = "failed"
+				r.Message = "未生成巡检报告"
+			}
+			finishTask(t, r.State, redactOutput(r.Message), r.Output, r.Summary)
+			delete(ready, ev.Host)
+		}
+		if ev.Done {
+			break
+		}
+	}
+	return "unknown", "未收到完整结果，请核实远程执行状态"
+}
+func finishTask(t AutoTask, state, msg, output string, summary M) {
+	t.State = state
+	t.Message = msg
+	t.Summary = summary
+	if output != "" {
+		key, e := automationCipher()
+		must(e)
+		t.Output = key.Seal(nil, nil, []byte(redactOutput(output)), []byte(outputAAD(t)))
+		t.HasOutput = true
+	}
+	must(db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&t).Where("state='running'").Select("State", "Message", "Summary", "Output", "HasOutput").Updates(t)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
 		}
 		return tx.Create(&Audit{Actor: "automation-worker", Action: fmt.Sprintf("automation.result batch=%s task=%d status=%s", t.Batch, t.ID, state)}).Error
-	})
-}
-func recoverAutoTasks(tx *gorm.DB) error {
-	return tx.Transaction(func(q *gorm.DB) error {
-		for _, item := range []struct{ where, state, msg string }{
-			{"state='running' AND updated_at < now()-interval '3 minutes'", "unknown", "执行中断，结果待核实，未自动重试"},
-			{"state='queued' AND updated_at < now()-interval '30 minutes'", "failed", "排队超时，请重新确认目标"},
-			{"state IN ('pending','held','queued') AND operation IN ('shell','custom') AND created_at < now()-interval '24 hours'", "cancelled", "审批或执行窗口已过期"},
-			{"state IN ('held','queued') AND operation IN ('shell','custom') AND EXISTS (SELECT 1 FROM auto_tasks older WHERE older.batch=auto_tasks.batch AND older.state IN ('failed','unknown'))", "cancelled", "前序主机未成功，后续已停止"},
-		} {
-			if err := q.Model(&AutoTask{}).Where(item.where).Updates(M{"state": item.state, "message": item.msg}).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}))
 }

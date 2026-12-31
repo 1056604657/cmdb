@@ -9,12 +9,12 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
-	"syscall"
+	"sync/atomic"
 	"time"
 )
 
@@ -78,7 +78,10 @@ func runAutomation() {
 	if _, e := ssh.ParsePrivateKey(private); e != nil {
 		log.Fatal("invalid or encrypted SSH identity")
 	}
-	first := true
+	if _, e := automationCipher(); e != nil {
+		log.Fatal("missing automation key")
+	}
+	go serveRunner()
 	for {
 		keys, e := registeredKeys()
 		must(e)
@@ -88,171 +91,279 @@ func runAutomation() {
 				fingerprints[alias] = key.fingerprint
 			}
 		}
-		capability := ""
-		if _, err := automationCipher(); err == nil {
-			capability = runnerVersion
+		version := ""
+		if executorConnected.Load() {
+			version = runnerVersion
 		}
-		must(db.Save(&AutoRunner{ID: 1, HostKeys: fingerprints, Bundle: inspectionBundle, Capability: capability}).Error)
+		must(db.Save(&AutoRunner{ID: 1, HostKeys: fingerprints, Bundle: inspectionBundle, Capability: version}).Error)
 		must(recoverAutoTasks(db))
-		if capability != "" {
+		if version != "" {
 			must(dispatchSchedule(time.Now()))
 		}
-		if first {
-			for i := 0; i < 4; i++ {
-				go autoLoop()
-			}
-			first = false
-		}
-		time.Sleep(8 * time.Second)
-	}
-}
-func claimAutoTask() (AutoTask, error) {
-	var task AutoTask
-	err := db.Transaction(func(tx *gorm.DB) error {
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`state='queued' AND updated_at >= now()-interval '30 minutes'
- AND (operation IN ('ping','inspect') OR (operation IN ('shell','custom')
- AND NOT EXISTS (SELECT 1 FROM auto_tasks prior WHERE prior.batch=auto_tasks.batch AND prior.id<auto_tasks.id AND prior.state<>'success')))
- AND NOT EXISTS (SELECT 1 FROM auto_tasks older WHERE older.resource_id=auto_tasks.resource_id
- AND (older.state='running' OR (older.state='queued' AND older.id<auto_tasks.id)))`).Order("id").Take(&task).Error
-		if err != nil {
-			return err
-		}
-		return tx.Model(&task).Update("state", "running").Error
-	})
-	return task, err
-}
-func autoLoop() {
-	for {
-		task, e := claimAutoTask()
-		if errors.Is(e, gorm.ErrRecordNotFound) {
-			time.Sleep(2 * time.Second)
-			continue
-		}
-		must(e)
-		state, message, summary := executeAuto(task)
-		must(finishAutoTask(task, state, message, summary))
-		log.Printf("automation task=%d batch=%s status=%s", task.ID, task.Batch, state)
+		time.Sleep(5 * time.Second)
 	}
 }
 
-func autoAllowed(t AutoTask) bool {
-	var user User
-	var p Policy
-	if db.Where("id=? AND NOT disabled", t.UID).Take(&user).Error != nil || db.First(&p).Error != nil {
+const bridge = "/opt/cmdb/jobs"
+
+var executorConnected atomic.Bool
+
+func recoverAutoTasks(tx *gorm.DB) error {
+	if err := tx.Model(&AutoTask{}).Where("state='running' AND updated_at < now()-interval '3 minutes'").Updates(M{"state": "unknown", "message": "执行中断，结果待核实，未自动重试"}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&AutoTask{}).Where("state='queued' AND updated_at < now()-interval '30 minutes'").Updates(M{"state": "failed", "message": "排队超时，请重新确认目标"}).Error
+}
+
+// One batch owns the SSH control sockets at a time. Ansible itself schedules
+// its forks, plays and serial groups across the complete selected inventory.
+func claimAutoTask() (AutoTask, error) {
+	var head AutoTask
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if e := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('cmdb/ansible/claim'))").Error; e != nil {
+			return e
+		}
+		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("state='queued' AND updated_at>=now()-interval '30 minutes' AND NOT EXISTS (SELECT 1 FROM auto_tasks WHERE state='running')").Order("id").Take(&head).Error; e != nil {
+			return e
+		}
+		return tx.Model(&AutoTask{}).Where("batch=? AND state='queued'", head.Batch).Updates(M{"state": "running", "message": "正在连接主机"}).Error
+	})
+	return head, err
+}
+
+func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
+	if len(tasks) == 0 {
 		return false
 	}
-	scopes := autoScopes(principal{User: user, Perm: effective(user.Name, p)}, true)
+	t := tasks[0]
+	user := reloadUser(tx, t.UID)
+	scopes := operationScopes(user, t.Operation)
 	if t.ScheduleID != 0 {
-		var active int64
-		if !slices.Contains(allowedScopes(principal{User: user, Perm: effective(user.Name, p)}, "automation.schedule"), t.Target.Scope) || db.Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&active).Error != nil || active != 1 {
+		var n int64
+		if t.Operation != "inspect" || tx.Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&n).Error != nil || n != 1 {
+			return false
+		}
+		scopes = allowedScopes(user, "automation.playbook.run", "automation.schedule")
+	}
+	for _, row := range tasks {
+		if row.UID != t.UID || row.Batch != t.Batch || row.Operation != t.Operation || row.Commit != t.Commit || row.Revision != t.Revision {
 			return false
 		}
 	}
-	runner, e := autoRunner(db)
-	if e != nil || runner.ID == 0 {
+	if !matchesSnapshot(tx, targetsOf(tasks), scopes) {
 		return false
 	}
-	rows, e := autoTargets(db, scopes, []string{t.Target.ResourceID}, runner.HostKeys)
-	if e != nil || len(rows) != 1 || rows[0] != t.Target || rows[0].Blocked != "" {
-		return false
-	}
-	if t.Operation == "ping" {
+	if t.Operation == "ping" || t.Operation == "shell" {
 		return true
 	}
-	s := gitLabCurrent()
-	return t.Operation == "inspect" && approvedInspection(s) && t.Revision == s.Revision && t.Commit == s.Commit
+	var src GitLabSource
+	if tx.Where("id=1 AND revision=? AND commit=?", t.Revision, t.Commit).Take(&src).Error != nil {
+		return false
+	}
+	return t.Operation == "inspect" && approvedInspection(src) || t.Operation == "playbook" && gitCommit.MatchString(t.Commit)
 }
-func executeAuto(t AutoTask) (string, string, M) {
-	var body ChangeContent
-	if isChange(t.Operation) {
-		var err error
-		body, err = verifiedRun(db, t)
-		if err != nil {
-			return "failed", "授权、审批、资产或版本已变化，请重新提交", nil
-		}
-	} else if !autoAllowed(t) {
-		return "failed", "授权、资产或模板发生变化，请重新选机", nil
+
+func serveRunner() {
+	sock := filepath.Join(bridge, "dispatch")
+	for {
+		_ = os.Remove(sock)
+		server, e := net.Listen("unix", sock)
+		must(e)
+		conn, e := server.Accept()
+		must(e)
+		server.Close()
+		executorConnected.Store(true)
+		serveBatch(conn)
+		executorConnected.Store(false)
+		conn.Close()
 	}
-	dir, e := os.MkdirTemp("", "cmdb-task-")
+}
+
+func serveBatch(conn net.Conn) {
+	var head AutoTask
+	for {
+		var e error
+		head, e = claimAutoTask()
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			if _, err := conn.Write([]byte("\n")); err != nil {
+				return
+			}
+			time.Sleep(time.Second)
+			continue
+		}
+		must(e)
+		break
+	}
+	var rows []AutoTask
+	must(db.Where("batch=? AND state='running'", head.Batch).Order("id").Find(&rows).Error)
+	if len(rows) == 0 {
+		return
+	}
+	log.Printf("automation batch=%s start hosts=%d forks=%d", head.Batch, len(rows), head.Forks)
+	state, message := runBatch(conn, rows)
+	must(db.Model(&AutoTask{}).Where("batch=? AND state='running'", head.Batch).Updates(M{"state": state, "message": message}).Error)
+	must(db.Model(&AutoBatch{}).Where("batch=?", head.Batch).UpdateColumn("payload", nil).Error)
+	log.Printf("automation batch=%s ended", head.Batch)
+}
+
+type playRequest struct {
+	Operation    string
+	Forks        int
+	Hosts        []string
+	Archive      []byte
+	Input        batchInput
+	Disk, Memory int
+}
+
+func prepareBatch(rows []AutoTask) (playRequest, error) {
+	t := rows[0]
+	r := playRequest{Operation: t.Operation, Forks: t.Forks, Disk: t.Disk, Memory: t.Memory}
+	if r.Forks < 1 || r.Forks > 20 || !allowedBatch(db, rows) {
+		return r, errors.New("stale batch")
+	}
+	if t.Operation == "ping" || t.Operation == "inspect" {
+		return r, nil
+	}
+	var b AutoBatch
+	if e := db.Where("batch=? AND uid=?", t.Batch, t.UID).Take(&b).Error; e != nil {
+		return r, e
+	}
+	data, e := openAuto(b.Payload, "input/"+t.Batch)
+	if e != nil || json.Unmarshal(data, &r.Input) != nil {
+		return r, errors.New("invalid input")
+	}
+	if t.Operation == "playbook" {
+		var p AutoProject
+		if e := db.Where("revision=? AND commit=?", t.Revision, t.Commit).Take(&p).Error; e != nil {
+			return r, e
+		}
+		r.Archive, e = openAuto(p.Data, string(p.aad()))
+	}
+	return r, e
+}
+
+func runBatch(conn net.Conn, rows []AutoTask) (string, string) {
+	r, e := prepareBatch(rows)
 	if e != nil {
-		return "failed", "无法创建任务目录", nil
+		return "failed", "权限、主机或项目版本已变化，请刷新后重试"
 	}
-	defer os.RemoveAll(dir)
-	alias := t.Target.Alias
 	keys, e := registeredKeys()
-	key := keys[alias]
-	if e != nil || key.fingerprint == "" || key.fingerprint != t.Target.Fingerprint {
-		return "failed", "主机公钥登记已变化，请重新核实", nil
+	if e != nil {
+		return "failed", "请检查主机公钥登记"
 	}
-	if os.WriteFile(filepath.Join(dir, "known_hosts"), []byte(key.line), 0600) != nil {
-		return "failed", "无法创建主机公钥文件", nil
+	tmp, e := os.MkdirTemp("", "ssh-")
+	if e != nil {
+		return "failed", "无法创建 SSH 临时目录"
 	}
-	inv := map[string]any{"cmdb_targets": M{"hosts": M{alias: M{"ansible_host": t.Target.IP, "ansible_user": "ansible", "ansible_port": 22}}}}
-	file := filepath.Join(dir, "inventory.yml")
-	if os.WriteFile(file, []byte(encoded(inv)), 0600) != nil {
-		return "failed", "无法创建主机清单", nil
-	}
-	args := []string{"-i", file, "--private-key", "/run/ssh/id", "-T", "8"}
-	binary := "ansible"
-	if t.Operation == "ping" {
-		args = append(args, "cmdb_targets", "-m", "ansible.builtin.ping")
-	} else if isChange(t.Operation) {
-		binary = "ansible-playbook"
-		play, e := writeChangePlay(dir, body)
-		if e != nil {
-			return "failed", "无法创建执行文件", nil
-		}
-		args = append(args, play)
-	} else {
-		binary = "ansible-playbook"
-		args = append(args, "/opt/cmdb/"+inspectionPath, "-e", encoded(M{"memory_warn_pct": t.Memory, "disk_warn_pct": t.Disk}))
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer os.RemoveAll(tmp)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Dir = dir
-	// Never pass the worker's database credentials into the execution process.
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + dir, "LANG=C.UTF-8", "ANSIBLE_HOME=" + dir + "/ansible", "ANSIBLE_HOST_KEY_CHECKING=True", "CMDB_REPORT_DIR=" + dir,
-		"ANSIBLE_SSH_ARGS=-F /dev/null -o ControlMaster=no -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=" + filepath.Join(dir, "known_hosts") + " -o HostKeyAlias=" + alias}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	out, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		return "unknown", "执行超时，结果待核实", nil
-	}
-	if err != nil {
-		msg := "Ansible 执行失败，请检查执行环境和远端 Python"
-		switch {
-		case strings.Contains(string(out), "Host key verification failed"):
-			msg = "主机公钥校验失败，请核实主机身份"
-		case strings.Contains(string(out), "Permission denied"):
-			msg = "ansible 登录失败，请检查密钥和权限"
-		case strings.Contains(string(out), "UNREACHABLE"):
-			msg = "SSH 不可达，请检查路由、端口及登录配置"
-		default:
-			if isChange(t.Operation) {
-				return "unknown", "未收到执行报告，请核实远程命令状态", nil
+	var sessions []*exec.Cmd
+	defer func() {
+		cancel()
+		for _, cmd := range sessions {
+			_ = cmd.Wait()
+		}
+		for _, t := range rows {
+			_ = os.Remove(filepath.Join(bridge, t.Target.Alias))
+		}
+	}()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		tick := time.NewTicker(15 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				res := db.Model(&AutoTask{}).Where("batch=? AND state='running'", rows[0].Batch).Update("updated_at", time.Now())
+				if res.Error != nil || res.RowsAffected == 0 {
+					cancel()
+					return
+				}
 			}
 		}
-		return "failed", msg, nil
+	}()
+	type connection struct {
+		task   AutoTask
+		cmd    *exec.Cmd
+		reason string
 	}
-	if t.Operation == "ping" {
-		if !strings.Contains(string(out), alias+" | SUCCESS") {
-			return "failed", "未收到主机响应", nil
+	online := make(chan connection, len(rows))
+	slots := make(chan struct{}, r.Forks)
+	for _, t := range rows {
+		go func() {
+			slots <- struct{}{}
+			cmd, msg := connectMaster(ctx, tmp, t.Target, keys[t.Target.Alias])
+			<-slots
+			online <- connection{t, cmd, msg}
+		}()
+	}
+	ready := map[string]AutoTask{}
+	stream := newStream(rows[0].Batch)
+	for range rows {
+		result := <-online
+		t := result.task
+		if result.cmd == nil {
+			stream.append(t.Target.Name+" · "+result.reason, true)
+			finishTask(t, "failed", result.reason, "", nil)
+		} else {
+			sessions = append(sessions, result.cmd)
+			ready[t.Target.Alias] = t
 		}
-		return "success", "SSH 登录及 Python 检查通过", nil
 	}
-	if isChange(t.Operation) {
-		return readChangeResult(dir)
+	for _, t := range rows {
+		if _, ok := ready[t.Target.Alias]; ok {
+			r.Hosts = append(r.Hosts, t.Target.Alias)
+		}
 	}
-	b, e := os.ReadFile(filepath.Join(dir, alias+".json"))
-	var report struct {
-		Schema  string
-		Summary M
+	if len(ready) == 0 {
+		return "failed", "未连接到主机"
 	}
-	if e != nil || len(b) > 32768 || json.Unmarshal(b, &report) != nil || report.Schema != "cmdb.linux-inspection.v1" || report.Summary == nil {
-		return "failed", "未获取有效巡检报告", nil
+	if !allowedBatch(db, rows) {
+		return "failed", "运行前权限或资产发生变化，已停止"
 	}
-	m := report.Summary
-	return "success", fmt.Sprintf("根分区 %v%% · 内存 %v%%", m["root_used_pct"], m["memory_used_pct"]), m
+	must(db.Model(&AutoTask{}).Where("batch=? AND state='running'", rows[0].Batch).Update("message", "Ansible 执行中").Error)
+	stream.append(fmt.Sprintf("已连接 %d / %d 台 · 并发 %d", len(ready), len(rows), r.Forks), true)
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetDeadline(deadline)
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	if json.NewEncoder(conn).Encode(r) != nil {
+		return "unknown", "执行器连接中断，请核实结果"
+	}
+	return collectEvents(conn, ready, stream)
+}
+
+// Use existing OpenSSH sessions only. The playbook container gets neither
+// network interfaces, private key material nor the worker's environment.
+func connectMaster(ctx context.Context, dir string, h AutoTarget, key trustedHost) (*exec.Cmd, string) {
+	if key.fingerprint == "" || key.fingerprint != h.Fingerprint {
+		return nil, "主机公钥已变化"
+	}
+	known := filepath.Join(dir, h.Alias)
+	if os.WriteFile(known, []byte(key.line), 0600) != nil {
+		return nil, "无法准备公钥"
+	}
+	sock := filepath.Join(bridge, h.Alias)
+	_ = os.Remove(sock)
+	cmd := exec.CommandContext(ctx, "ssh", "-F", "/dev/null", "-MN", "-S", sock, "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile="+known, "-o", "HostKeyAlias="+h.Alias, "-i", "/run/ssh/id", "ansible@"+h.IP)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C"}
+	if e := cmd.Start(); e != nil {
+		return nil, "无法启动 SSH"
+	}
+	for i := 0; i < 100; i++ {
+		if f, e := os.Stat(sock); e == nil && f.Mode()&os.ModeSocket != 0 {
+			return cmd, ""
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	return nil, "SSH 连接失败，请核对网络、登录密钥和主机公钥"
 }

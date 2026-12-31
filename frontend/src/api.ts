@@ -192,6 +192,14 @@ export async function api<T>(
     setToken("");
     location.reload();
   }
+  if (!r.ok && path === "automation/jobs" && r.status === 400) {
+    const data = await r.json().catch(() => ({}));
+    throw new Error(
+      data.error === "Bad Request"
+        ? "请检查执行内容、并发数及选机范围"
+        : data.error || "提交参数错误",
+    );
+  }
   if (!r.ok)
     throw new Error(
       (

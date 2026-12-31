@@ -23,6 +23,7 @@ services:
       CMDB_AUTOMATION_KEY: ${CMDB_AUTOMATION_KEY:-}
       CMDB_DEMO: "0"
     volumes:
+      - jobs:/opt/cmdb/jobs
       - type: bind
         source: ${PGSSLROOTCERT:-/etc/ssl/certs/ca-certificates.crt}
         target: /run/cmdb-ca.crt
@@ -33,3 +34,21 @@ services:
         target: /run/ssh
         read_only: true
         bind: {create_host_path: false}
+  play:
+    image: cmdb-inspection:git-${CMDB_REVISION:?use automation/worker.sh}
+    pull_policy: never
+    entrypoint: ["python3", "/opt/cmdb/play.py"]
+    network_mode: none
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 1g
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    volumes:
+      - jobs:/opt/cmdb/jobs:ro
+volumes:
+  jobs:

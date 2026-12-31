@@ -1,16 +1,14 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"crypto/cipher"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
+
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"io"
+
 	"net"
 	"net/http"
 	"net/url"
@@ -23,12 +21,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"gopkg.in/yaml.v3"
+
 	"gorm.io/gorm"
 )
 
-// One Ansible source. Synced entries describe the catalog only. They do not
-// authorize code execution and contain neither raw playbooks nor credentials.
+// One configured source. The encrypted repository is kept separately from public metadata.
 type GitLabSource struct {
 	ID            uint      `json:"-" gorm:"primaryKey;autoIncrement:false"`
 	Revision      string    `json:"revision"`
@@ -50,13 +47,11 @@ type GitLabCatalog struct {
 	Playbooks []GitLabTemplate `json:"playbooks" gorm:"serializer:json;type:jsonb"`
 }
 type GitLabTemplate struct {
-	Program    *CommandPlay        `json:"program,omitempty" yaml:"-"`
-	Parameters map[string][]string `json:"parameters,omitempty" yaml:"parameters"`
-	Bundle     string              `json:"bundle,omitempty" yaml:"-"`
-	ID         string              `json:"id" yaml:"id"`
-	Title      string              `json:"title" yaml:"title"`
-	Path       string              `json:"path" yaml:"path"`
-	Group      string              `json:"group" yaml:"group"`
+	Bundle string `json:"bundle,omitempty" yaml:"-"`
+	ID     string `json:"id" yaml:"id"`
+	Title  string `json:"title" yaml:"title"`
+	Path   string `json:"path" yaml:"path"`
+	Group  string `json:"group" yaml:"group"`
 }
 
 func (s GitLabSource) aad() []byte {
@@ -179,117 +174,7 @@ func (s GitLabSource) client() (*http.Client, error) {
 		return nil
 	}}
 	transport := &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, TLSHandshakeTimeout: 5 * time.Second, MaxResponseHeaderBytes: 65536}
-	return &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
-}
-
-func (s GitLabSource) file(ctx context.Context, client *http.Client, token, path, ref string) ([]byte, string, string) {
-	if s.Directory != "" {
-		path = s.Directory + "/" + path
-	}
-	endpoint := s.URL + "/api/v4/projects/" + url.PathEscape(s.Project) + "/repository/files/" + url.PathEscape(path) + "?ref=" + url.QueryEscape(ref)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, "", "地址格式错误"
-	}
-	req.Header.Set("PRIVATE-TOKEN", token)
-	resp, err := client.Do(req)
-	if err != nil {
-		var certErr *tls.CertificateVerificationError
-		var netErr net.Error
-		switch {
-		case errors.Is(err, errGitLabAddress):
-			return nil, "", errGitLabAddress.Error()
-		case errors.As(err, &certErr):
-			return nil, "", "证书校验失败，请核对地址与证书名称，或配置签发该证书的公司 CA。"
-		case errors.As(err, &netErr) && netErr.Timeout():
-			return nil, "", "访问超时，请检查 CMDB 到 GitLab 的内网路由、安全组和端口。"
-		default:
-			return nil, "", "无法连接 GitLab，请核对 DNS、服务端口及内网连通性。"
-		}
-	}
-	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case 200:
-	case 401, 403:
-		return nil, "", "GitLab 拒绝访问，请检查令牌有效期及 read_repository 权限。"
-	case 404:
-		return nil, "", "找不到 " + path + "，请核对项目、分支、目录和令牌可见范围。"
-	case 429:
-		return nil, "", "GitLab 已限流，请稍后再试。"
-	default:
-		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			return nil, "", "GitLab 返回重定向，请直接填写最终服务地址。"
-		}
-		return nil, "", "GitLab 返回 HTTP " + strconv.Itoa(resp.StatusCode)
-	}
-	var file struct {
-		Commit   string `json:"commit_id"`
-		Encoding string `json:"encoding"`
-		Content  string `json:"content"`
-		Path     string `json:"file_path"`
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
-	if err != nil || len(data) > 1<<20 || json.Unmarshal(data, &file) != nil || file.Encoding != "base64" || file.Path != path || !gitCommit.MatchString(file.Commit) {
-		return nil, "", "无法识别 GitLab 文件响应，请检查 API v4 路径及文件大小。"
-	}
-	body, err := base64.StdEncoding.DecodeString(file.Content)
-	if err != nil || len(body) == 0 || len(body) > 512<<10 {
-		return nil, "", "文件为空、编码错误或超过 512 KiB。"
-	}
-	return body, file.Commit, ""
-}
-
-func (s GitLabSource) catalog(ctx context.Context, client *http.Client, token string) (GitLabCatalog, string) {
-	var out GitLabCatalog
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	raw, commit, msg := s.file(ctx, client, token, "catalog.yml", s.Branch)
-	if msg != "" {
-		return out, msg
-	}
-	var catalog struct {
-		Version   int              `yaml:"version"`
-		Playbooks []GitLabTemplate `yaml:"playbooks"`
-	}
-	decoder := yaml.NewDecoder(bytes.NewReader(raw))
-	if len(raw) > 64<<10 || decoder.Decode(&catalog) != nil || decoder.Decode(new(yaml.Node)) != io.EOF || catalog.Version != 1 || len(catalog.Playbooks) == 0 || len(catalog.Playbooks) > 50 {
-		return out, "catalog.yml 必须为版本 1，最多 64 KiB，包含 1 至 50 个 Playbook。"
-	}
-	seen := map[string]bool{}
-	for _, p := range catalog.Playbooks {
-		if !gitComponent.MatchString(p.ID) || len(p.ID) > 80 || seen[p.ID] || strings.TrimSpace(p.Title) == "" || len(p.Title) > 240 || p.Group != "cmdb_targets" || !gitPath(p.Path) || !strings.HasPrefix(p.Path, "playbooks/") || !(strings.HasSuffix(p.Path, ".yml") || strings.HasSuffix(p.Path, ".yaml")) {
-			return out, "请检查模板 ID、名称、playbooks/ 相对路径及 cmdb_targets 主机组，ID 不能重复。"
-		}
-		seen[p.ID] = true
-	}
-	// Resolve the branch exactly once. Only inspect file metadata and source;
-	// Ansible, shell and repository hooks are never run by this service.
-	for i, p := range catalog.Playbooks {
-		body, id, msg := s.file(ctx, client, token, p.Path, commit)
-		if msg != "" {
-			return out, msg
-		}
-		if id != commit {
-			return out, "GitLab 返回的提交版本不一致，请重新同步。"
-		}
-		if p.ID != "system-inspection" {
-			catalog.Playbooks[i].Program = parseCommandPlay(body, p.Parameters)
-		}
-		if p.ID == "system-inspection" && p.Path == inspectionPath && digest(string(body)) == inspectionHash {
-			module, rev, msg := s.file(ctx, client, token, modulePath, commit)
-			if msg != "" {
-				return out, msg
-			}
-			if rev != commit {
-				return out, "GitLab 返回的模块提交版本不一致，请重新同步。"
-			}
-			if digest(string(module)) == moduleHash {
-				catalog.Playbooks[i].Bundle = inspectionBundle
-			}
-		}
-	}
-	now := time.Now().UTC()
-	return GitLabCatalog{Commit: commit, SyncedAt: &now, Playbooks: catalog.Playbooks}, ""
+	return &http.Client{Transport: transport, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }
 
 func gitLabCurrent() (row GitLabSource) {
@@ -364,6 +249,7 @@ func gitLabUpdate(c *gin.Context) {
 	if strings.HasPrefix(strings.ToLower(source.URL), "http://") {
 		audit.Action += " (HTTP)"
 	}
+	var archive []byte
 	if action == "test" || action == "sync" {
 		client, err := source.client()
 		if err != nil {
@@ -371,7 +257,8 @@ func gitLabUpdate(c *gin.Context) {
 			return
 		}
 		defer client.CloseIdleConnections()
-		result, msg := source.catalog(c.Request.Context(), client, token)
+		result, data, msg := source.snapshot(c.Request.Context(), client, token)
+		archive = data
 		if msg != "" {
 			audit.Action += " failed"
 			must(db.Create(&audit).Error)
@@ -397,12 +284,26 @@ func gitLabUpdate(c *gin.Context) {
 		if current.Revision != in.Revision {
 			return gorm.ErrInvalidTransaction
 		}
+		if err := tx.Where("id=?", 1).Delete(&AutoProject{}).Error; err != nil {
+			return err
+		}
 		if action == "remove" {
 			if err := tx.Delete(&current).Error; err != nil {
 				return err
 			}
 		} else {
 			source.Revision = uuid.NewString()
+			if action == "sync" {
+				key, e := automationCipher()
+				if e != nil {
+					return errProjectKey
+				}
+				project := AutoProject{ID: 1, Revision: source.Revision, Commit: source.Commit}
+				project.Data = key.Seal(nil, nil, archive, project.aad())
+				if e := tx.Create(&project).Error; e != nil {
+					return e
+				}
+			}
 			source.Sealed = a.Seal(nil, nil, []byte(token), source.aad())
 			if err := tx.Save(&source).Error; err != nil {
 				return err
@@ -410,6 +311,10 @@ func gitLabUpdate(c *gin.Context) {
 		}
 		return tx.Create(&audit).Error
 	})
+	if errors.Is(err, errProjectKey) {
+		reject("请先升级公司版 API 并配置自动化密钥。")
+		return
+	}
 	if errors.Is(err, gorm.ErrInvalidTransaction) {
 		fail(c, 409)
 		return

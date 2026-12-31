@@ -1,13 +1,9 @@
 package main
 
 import (
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+
 	"os"
 	"strings"
 	"testing"
@@ -26,6 +22,7 @@ func TestApprovedFiles(t *testing.T) {
 }
 func testAutomation(t *testing.T, call func(string, string, string, any, int) M, admin string) {
 	t.Setenv("CMDB_DEMO", "0")
+	t.Setenv("CMDB_AUTOMATION_KEY", strings.Repeat("a", 64))
 	call("GET", "automation", admin, nil, 403)
 	var orig Policy
 	must(db.First(&orig).Error)
@@ -54,7 +51,7 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 	req := M{"Hosts": []AutoTarget{host}, "Request": uuid.NewString(), "Operation": "ping", "Disk": 85, "Memory": 90}
 	const route = "automation/jobs"
 	call("POST", route, admin, req, 409)
-	runner := AutoRunner{ID: 1, HostKeys: keys, Bundle: inspectionBundle}
+	runner := AutoRunner{ID: 1, Capability: runnerVersion, HostKeys: keys, Bundle: inspectionBundle}
 	must(db.Save(&runner).Error)
 	defer db.Delete(&runner)
 	if call("GET", "automation", admin, nil, 200)["online"] != true {
@@ -74,7 +71,7 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 	src := GitLabSource{ID: 1, Revision: uuid.NewString(), GitLabCatalog: GitLabCatalog{Commit: strings.Repeat("a", 40), Playbooks: []GitLabTemplate{{ID: "system-inspection", Path: inspectionPath, Bundle: inspectionBundle}}}}
 	must(db.Create(&src).Error)
 	defer db.Delete(&src)
-	t.Run("approval and daily jobs", func(t *testing.T) { testChanges(t, call, admin, hosts, runner, src) })
+	t.Run("direct jobs and daily inspections", func(t *testing.T) { testChanges(t, call, admin, hosts, runner, src) })
 	req["Revision"] = src.Revision
 	batch := call("POST", route, admin, req, 202)["batch"]
 	if batch == nil {
@@ -84,7 +81,7 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 	call("POST", route, admin, req, 409)
 	task, e := claimAutoTask()
 	must(e)
-	if !autoAllowed(task) {
+	if !allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("authorized host blocked", task)
 	}
 	if _, e = claimAutoTask(); e == nil {
@@ -98,19 +95,19 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 	}
 	runner.HostKeys[host.Alias] = "different-key"
 	must(db.Save(&runner).Error)
-	if autoAllowed(task) {
+	if allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("rotated host key accepted")
 	}
 	runner.HostKeys[host.Alias] = host.Fingerprint
 	must(db.Save(&runner).Error)
 	saved := task
 	task.Target.Generation++
-	if autoAllowed(task) {
+	if allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("stale generation")
 	}
 	task = saved
 	task.Revision = "other"
-	if autoAllowed(task) {
+	if allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("stale template")
 	}
 	task = saved
@@ -122,7 +119,7 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 		t.Fatal(data)
 	}
 	must(db.Save(&orig).Error)
-	if autoAllowed(task) {
+	if allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("revoked task")
 	}
 	call("GET", route, admin, nil, 403)
@@ -188,48 +185,5 @@ func TestAutomationHostKeys(t *testing.T) {
 	}
 	if parseHostKeys([]byte(line + line))["host_example_g1"].fingerprint != "" {
 		t.Fatal("duplicate key accepted")
-	}
-}
-
-func TestInspectionCatalog(t *testing.T) {
-	for _, variant := range []string{"approved", "modified playbook", "modified module", "revision mismatch"} {
-		t.Run(variant, func(t *testing.T) {
-			commit := strings.Repeat("b", 40)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				path := strings.TrimPrefix(r.URL.Path, "/api/v4/projects/1/repository/files/")
-				if path != "catalog.yml" && path != inspectionPath && path != modulePath {
-					t.Errorf("unexpected path %s", path)
-					http.NotFound(w, r)
-					return
-				}
-				if path != "catalog.yml" && r.URL.Query().Get("ref") != commit {
-					t.Error("unlocked dependency")
-				}
-				raw, err := os.ReadFile("../automation/ansible/" + path)
-				if err != nil {
-					t.Error(err)
-					http.NotFound(w, r)
-					return
-				}
-				if path == inspectionPath && variant == "modified playbook" || path == modulePath && variant == "modified module" {
-					raw = append(raw, ' ')
-				}
-				id := commit
-				if path == modulePath && variant == "revision mismatch" {
-					id = strings.Repeat("c", 40)
-				}
-				json.NewEncoder(w).Encode(M{"file_path": path, "commit_id": id, "encoding": "base64", "content": base64.StdEncoding.EncodeToString(raw)})
-			}))
-			defer server.Close()
-			s := GitLabSource{URL: server.URL, Project: "1", Branch: "main"}
-			catalog, msg := s.catalog(context.Background(), server.Client(), "test")
-			if (msg != "") != (variant == "revision mismatch") {
-				t.Fatal(msg)
-			}
-			s.GitLabCatalog = catalog
-			if approvedInspection(s) != (variant == "approved") {
-				t.Fatalf("incorrect approval %s", variant)
-			}
-		})
 	}
 }

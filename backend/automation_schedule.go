@@ -18,6 +18,7 @@ type AutoSchedule struct {
 	UID                           uint   `gorm:"uniqueIndex:daily_request"`
 	Request                       string `gorm:"uniqueIndex:daily_request"`
 	Daily, Commit, Revision, Note string
+	Forks                         int
 	Disk, Memory                  int
 	Targets                       []AutoTarget `gorm:"serializer:json;type:jsonb"`
 	Next                          time.Time    `gorm:"index"`
@@ -33,7 +34,7 @@ func nextDaily(now time.Time, daily string) time.Time {
 	return at
 }
 func saveSchedule(tx *gorm.DB, u principal, r AutoInput, s GitLabSource, tasks []AutoTask) error {
-	plan := AutoSchedule{UID: u.ID, Request: r.Request, Daily: r.Daily, Commit: s.Commit, Revision: s.Revision, Disk: r.Disk, Memory: r.Memory, Targets: targetsOf(tasks), Next: nextDaily(time.Now(), r.Daily)}
+	plan := AutoSchedule{UID: u.ID, Request: r.Request, Daily: r.Daily, Commit: s.Commit, Revision: s.Revision, Forks: r.Forks, Disk: r.Disk, Memory: r.Memory, Targets: targetsOf(tasks), Next: nextDaily(time.Now(), r.Daily)}
 	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&plan)
 	if res.Error != nil {
 		return res.Error
@@ -110,7 +111,10 @@ func dispatchSchedule(now time.Time) error {
 		batch, request := uuid.NewString(), uuid.NewString()
 		var rows []AutoTask
 		for _, h := range plan.Targets {
-			rows = append(rows, AutoTask{UID: plan.UID, ScheduleID: plan.ID, Batch: batch, Request: request, Target: h, Operation: "inspect", Commit: src.Commit, Revision: src.Revision, Disk: plan.Disk, Memory: plan.Memory, State: state, Message: msg})
+			rows = append(rows, AutoTask{UID: plan.UID, ScheduleID: plan.ID, Batch: batch, Request: request, Target: h, Operation: "inspect", Commit: src.Commit, Revision: src.Revision, Forks: max(plan.Forks, 1), Disk: plan.Disk, Memory: plan.Memory, State: state, Message: msg})
+		}
+		if e := tx.Create(&AutoBatch{Batch: batch, UID: plan.UID}).Error; e != nil {
+			return e
 		}
 		if e := tx.Create(&rows).Error; e != nil {
 			return e

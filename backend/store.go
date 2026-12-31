@@ -115,7 +115,7 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&AutoChange{}, &AutoSchedule{}, &AutoTask{}, &AutoRunner{}, &GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&AutoBatch{}, &AutoProject{}, &AutoSchedule{}, &AutoTask{}, &AutoRunner{}, &GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
 		return err
 	}
 	for _, table := range []string{"cost_lines", "cost_totals"} {
@@ -155,6 +155,34 @@ func bootstrap(db *gorm.DB) error {
 		}
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
+		// Old approvals never release commands after an upgrade.
+		if e := tx.Model(&AutoTask{}).Where("state IN ('pending','held','queued') AND NOT EXISTS (SELECT 1 FROM auto_batches b WHERE b.batch=auto_tasks.batch)").Updates(M{"state": "cancelled", "message": "执行器已升级，请重新提交"}).Error; e != nil {
+			return e
+		}
+		var policies []Policy
+		if e := tx.Find(&policies).Error; e != nil {
+			return e
+		}
+		for _, p := range policies {
+			changed := false
+			for name, acts := range p.Roles {
+				keep := make([]string, 0, len(acts))
+				for _, v := range acts {
+					if v == "automation.approve" {
+						changed = true
+						continue
+					}
+					keep = append(keep, v)
+				}
+				p.Roles[name] = keep
+			}
+			if changed {
+				p.Version++
+				if e := tx.Save(&p).Error; e != nil {
+					return e
+				}
+			}
+		}
 		if err := baseline(tx); err != nil {
 			return err
 		}

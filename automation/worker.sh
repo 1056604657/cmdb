@@ -46,7 +46,7 @@ case "${1:-}" in
     docker image inspect "cmdb-backend:git-$CMDB_REVISION" >/dev/null || {
       echo '请先在当前 Git 提交运行 bash company.sh build 并完成初始化或升级'; exit 1;
     }
-    git archive "$CMDB_REVISION:automation" Dockerfile ansible/requirements.txt ansible/playbooks |
+    git archive "$CMDB_REVISION:automation" Dockerfile play.py cmdb_results.py ansible/requirements.txt ansible/playbooks |
       DOCKER_BUILDKIT=1 docker build "${opts[@]}" --build-arg "BACKEND=cmdb-backend:git-$CMDB_REVISION" -t "cmdb-inspection:git-$CMDB_REVISION" -
     "${compose[@]}" up -d --wait --wait-timeout 45
     "${compose[@]}" ps ;;
