@@ -1,5 +1,7 @@
 # CMDB 中的 Ansible
 
+使用 [独立容器部署](../deploy/independent.md) 时，本页的 SSH 准备步骤仍适用。启动和停止请用 `bash deploy/run.sh automation` 和 `bash deploy/run.sh automation stop`，跳过 Compose 的 `worker.sh` 命令。
+
 在 **自动化 → 批量执行** 筛选服务器，选择 GitLab Playbook 或填写 Bash，设置并发并确认。确认后直接入队。任务页可以查看 Ansible 日志、每台机器的状态和输出。「我的执行记录」展示本人最近 200 条逐机记录。审批和强制首台试跑已移除。
 
 ## 授权

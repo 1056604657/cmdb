@@ -2,6 +2,8 @@
 
 从 GitHub 的 `main` 分支部署。运行前端、API 和采集 Worker，连接外部 PostgreSQL（百度云 RDS 或自建）。公司版关闭 DEMO，不启动 PostgreSQL 或 Redis。宿主机无需安装 Go、Node.js，也无需手动编译或传包。
 
+**推荐使用 [独立容器部署](deploy/independent.md)**。支持单机、CMDB 与 Ansible 分机、采集 Worker 单独部署。只需 Docker Engine，可沿用现有数据库和密钥。下文是保留的 Compose 方案，两种方式不要同时运行同一组件。
+
 ## 1. 准备服务器和数据库
 
 - Linux x86_64，安装 Git、Bash、OpenSSL、tar、Docker Engine（启用 BuildKit）和 Docker Compose v2.24+。部署用户须能运行 Docker。
