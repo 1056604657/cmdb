@@ -88,6 +88,8 @@ ssh -N -L 9361:127.0.0.1:9361 用户名@服务器地址
 3. 在 CMDB 仓库根目录执行 `bash automation/worker.sh up`。独立执行器复用外部 PostgreSQL 和同一提交的后端镜像。首次构建还需访问 Alpine 软件源和 PyPI。未启用时不影响资产采集和费用管理。
 4. 进入 **自动化 → 批量执行**，先选一台做 SSH 接入检查，再选「Linux 系统巡检」。执行记录按主机区分任务失败和指标告警。查看执行器状态和日志用 `bash automation/worker.sh ps` 和 `bash automation/worker.sh logs`。
 
+5. 要启用 **Bash 和自定义 GitLab 命令模板**，按[脚本执行与审批](automation/README.md#脚本执行与审批)分别授权给发起人和审批人。首台成功后需发起人再次确认。定时执行仅开放给只读 Linux 巡检，失败和告警见「提醒」。初始化或升级生成的自动化密钥和原凭据密钥同在项目环境文件中，请一并备份。
+
 ## 5. 排查启动问题
 
 在默认项目名下查看最近 100 行日志，按需替换服务名为 `frontend`、`api` 或 `managed-worker`。

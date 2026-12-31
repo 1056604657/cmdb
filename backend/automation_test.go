@@ -74,6 +74,7 @@ func testAutomation(t *testing.T, call func(string, string, string, any, int) M,
 	src := GitLabSource{ID: 1, Revision: uuid.NewString(), GitLabCatalog: GitLabCatalog{Commit: strings.Repeat("a", 40), Playbooks: []GitLabTemplate{{ID: "system-inspection", Path: inspectionPath, Bundle: inspectionBundle}}}}
 	must(db.Create(&src).Error)
 	defer db.Delete(&src)
+	t.Run("approval and daily jobs", func(t *testing.T) { testChanges(t, call, admin, hosts, runner, src) })
 	req["Revision"] = src.Revision
 	batch := call("POST", route, admin, req, 202)["batch"]
 	if batch == nil {

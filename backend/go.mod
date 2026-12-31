@@ -11,6 +11,7 @@ require (
 	github.com/volcengine/ve-tos-golang-sdk/v2 v2.9.12
 	github.com/volcengine/volc-sdk-golang v1.0.23
 	golang.org/x/crypto v0.40.0
+	mvdan.cc/sh/v3 v3.12.0
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gorm v1.25.10

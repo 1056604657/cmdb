@@ -26,6 +26,19 @@ esac
 compose=(docker compose --env-file /dev/null -p cmdb-inspection -f automation/compose.yaml)
 case "${1:-}" in
   up)
+    project=${COMPOSE_PROJECT_NAME:-cmdb-company}
+    [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 2
+    envfile=".local/env/$project.env"
+    if [[ -f $envfile ]]; then
+      unset CMDB_AUTOMATION_KEY
+      while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line =~ ^CMDB_AUTOMATION_KEY=([a-fA-F0-9]{64})$ ]]; then
+          export CMDB_AUTOMATION_KEY="${BASH_REMATCH[1]}"
+        fi
+      done < "$envfile"
+      unset line
+    fi
+    [[ ${CMDB_AUTOMATION_KEY:-} =~ ^[a-fA-F0-9]{64}$ ]] || { echo '请先运行公司版初始化或升级以生成自动化密钥'; exit 1; }
     opts=()
     if [[ -n ${CMDB_BUILD_CA:-} ]]; then
       opts+=(--secret "id=build_ca,src=$CMDB_BUILD_CA")

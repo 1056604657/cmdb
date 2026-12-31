@@ -1,7 +1,56 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from "vue";
 import { api, type Me } from "./api";
 import Icon from "./Icon.vue";
+import ChangeContent from "./ChangeContent.vue";
+const BashEditor = defineAsyncComponent(() => import("./BashEditor.vue"));
+type Template = {
+  id: string;
+  title: string;
+  parameters?: Record<string, string[]>;
+};
+type Content = {
+  Script?: string;
+  Commands?: string[][];
+  Params?: Record<string, string>;
+  FileHash?: string;
+  Path?: string;
+};
+type Preview = {
+  hash: string;
+  content: Content;
+  commit: string;
+  error?: string;
+};
+type Plan = {
+  Batch: string;
+  Operation: string;
+  Hash: string;
+  Author: string;
+  Title: string;
+  CreatedAt: string;
+  Commit: string;
+  ReviewedBy: string;
+};
+type Detail = { plan: Plan; content: Content; tasks: Task[]; owner: boolean };
+type Schedule = {
+  ID: number;
+  Daily: string;
+  Commit: string;
+  Targets: Host[];
+  Next: string;
+  Note: string;
+  Stopped: boolean;
+  Disk: number;
+  Memory: number;
+};
 const props = defineProps<{ me: Me }>();
 type Host = {
   ResourceID: string;
@@ -18,6 +67,8 @@ type Host = {
   Blocked: string;
 };
 type View = {
+  changes: boolean;
+  templates: Template[] | null;
   hosts: Host[];
   verified: boolean;
   commit: string;
@@ -25,6 +76,9 @@ type View = {
   online: boolean;
 };
 type Task = {
+  Title: string;
+  ScheduleID: number;
+  HasOutput: boolean;
   ID: number;
   Target: Host;
   Batch: string;
@@ -58,7 +112,23 @@ const view = ref<View>(),
   memory = ref(90),
   busy = ref(false),
   error = ref(""),
-  history = ref(false),
+  previewError = ref(""),
+  page = ref("new"),
+  history = computed(() => page.value === "history" || page.value === "alerts"),
+  previews = ref<Preview>(),
+  approval = ref<Detail>(),
+  reviews = ref<Plan[]>([]),
+  schedules = ref<Schedule[]>([]),
+  notices = ref<Task[]>([]),
+  reviewDialog = ref<HTMLDialogElement>(),
+  outputDialog = ref<HTMLDialogElement>(),
+  resultText = ref(""),
+  outputName = ref(""),
+  script = ref(""),
+  params = ref<Record<string, string>>({}),
+  daily = ref(false),
+  hour = ref("08:00"),
+  template = ref(""),
   batch = ref(""),
   dialog = ref<HTMLDialogElement>();
 const scopes = computed(() =>
@@ -66,6 +136,47 @@ const scopes = computed(() =>
     props.me.permissions[s.id]?.includes("automation.read"),
   ),
 );
+const can = (id: number, role: string) =>
+  props.me.permissions[id]?.includes("automation." + role);
+const anyRole = (...roles: string[]) =>
+  scopes.value.some((s) => roles.every((r) => can(s.id, r)));
+const change = computed(() => op.value === "shell" || op.value === "custom");
+const recurring = computed(() => op.value === "inspect" && daily.value);
+const selected = computed(() =>
+  view.value?.templates?.find((x) => x.id === template.value),
+);
+const bytes = computed(() => new TextEncoder().encode(script.value).length);
+const canContinue = computed(
+  () =>
+    approval.value?.owner &&
+    approval.value.tasks[0]?.State === "success" &&
+    approval.value.tasks[1]?.State === "held",
+);
+const remaining = computed(
+  () =>
+    approval.value?.tasks.filter((t) =>
+      ["held", "pending", "queued"].includes(t.State),
+    ).length || 0,
+);
+const nameOf = (type: string) =>
+  ({
+    shell: "Bash 脚本",
+    custom: "GitLab Playbook",
+    ping: "SSH 接入检查",
+    inspect: "Linux 系统巡检",
+  })[type] || type;
+watch(
+  [op, script, template, params, chosen],
+  () => {
+    previewError.value = "";
+  },
+  { deep: true },
+);
+watch(selected, (p) => {
+  params.value = Object.fromEntries(
+    Object.entries(p?.parameters || {}).map(([k, v]) => [k, v[0]]),
+  );
+});
 const account = (id: number) => {
   const s = scopes.value.find((x) => x.id === id);
   return s
@@ -80,9 +191,14 @@ const reason = (h: Host) =>
   (!view.value?.online && h.Blocked === "待登记主机公钥"
     ? "执行器离线"
     : h.Blocked) ||
-  (!props.me.permissions[h.Scope]?.includes("automation.playbook.run")
-    ? "无执行权限"
-    : "");
+  (change.value
+    ? !can(h.Scope, op.value + ".run") || !can(h.Scope, "output.read")
+      ? "缺少提交或输出权限"
+      : ""
+    : !can(h.Scope, "playbook.run") ||
+        (recurring.value && !can(h.Scope, "schedule"))
+      ? "无执行权限"
+      : "");
 const visible = computed(
   () =>
     view.value?.hosts.filter(
@@ -120,6 +236,10 @@ function selectAll() {
     chosen.value.push(...additional.value);
 }
 const states: Record<string, string> = {
+  pending: "待审批",
+  held: "等待继续",
+  rejected: "已拒绝",
+  cancelled: "已取消",
   queued: "排队中",
   running: "执行中",
   failed: "执行失败",
@@ -132,8 +252,16 @@ const valid = computed(
     view.value?.online &&
     chosen.value.length > 0 &&
     chosen.value.length <= 50 &&
+    chosen.value.every((h) => !reason(h)) &&
     (op.value === "ping" ||
-      (view.value.verified &&
+      (change.value &&
+        view.value.changes &&
+        (op.value === "shell"
+          ? script.value.trim().length > 0 && bytes.value <= 65536
+          : !!selected.value)) ||
+      (op.value === "inspect" &&
+        (!daily.value || !!hour.value) &&
+        view.value.verified &&
         [disk.value, memory.value].every(
           (n) => Number.isInteger(n) && n > 0 && n <= 100,
         ))),
@@ -147,14 +275,43 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    if (history.value) {
+    if (page.value === "reviews") {
+      const data = await api<{ items: Plan[] }>("automation/reviews");
+      if (key === seq) reviews.value = data.items || [];
+    } else if (page.value === "schedules") {
+      const data = await api<{ items: Schedule[] }>("automation/schedules");
+      if (key === seq) schedules.value = data.items || [];
+    } else if (page.value === "alerts") {
+      await loadNotices();
+      if (key === seq) tasks.value = notices.value;
+    } else if (history.value) {
       const data = await api<{ items: Task[] }>(
         "automation/jobs" +
           (batch.value ? "?batch=" + encodeURIComponent(batch.value) : ""),
       );
       if (key !== seq) return;
       tasks.value = data.items || [];
-      if (tasks.value.some((t) => ["queued", "running"].includes(t.State)))
+      if (
+        batch.value &&
+        approval.value?.owner &&
+        approval.value.plan.Batch === batch.value &&
+        tasks.value.length === approval.value.tasks.length
+      ) {
+        approval.value.tasks = [...tasks.value].sort((a, b) => a.ID - b.ID);
+      }
+      if (
+        tasks.value.some(
+          (t) =>
+            ["failed", "unknown", "rejected"].includes(t.State) ||
+            t.Summary?.health === "warning",
+        )
+      )
+        loadNotices();
+      if (
+        tasks.value.some((t) =>
+          ["pending", "held", "queued", "running"].includes(t.State),
+        )
+      )
         timer = window.setTimeout(load, 2500);
     } else {
       const data = await api<View>("automation");
@@ -162,7 +319,17 @@ async function load() {
       view.value = data;
       onlyChosen.value = false;
       chosen.value = [];
-      if (!data.verified) op.value = "ping";
+      if (
+        (!data.verified && op.value === "inspect") ||
+        (!data.changes && change.value)
+      )
+        op.value = "ping";
+      if (!anyRole("playbook.run") && op.value === "ping" && data.changes) {
+        if (anyRole("shell.run", "output.read")) op.value = "shell";
+        else if (data.templates?.length && anyRole("custom.run", "output.read"))
+          op.value = "custom";
+      }
+      if (!selected.value) template.value = data.templates?.[0]?.id || "";
     }
   } catch (e) {
     if (key === seq) {
@@ -174,19 +341,73 @@ async function load() {
     if (key === seq) loading.value = false;
   }
 }
-function tab(show: boolean, id = "") {
-  history.value = show;
+function tab(show: boolean | string, id = "") {
+  page.value = typeof show === "string" ? show : show ? "history" : "new";
   batch.value = id;
   statusFilter.value = "";
   tasks.value = [];
   load();
 }
-onMounted(load);
+let noticeTimer: number;
+async function loadNotices() {
+  try {
+    notices.value =
+      (await api<{ items: Task[] }>("automation/alerts")).items || [];
+    if (page.value === "alerts") tasks.value = notices.value;
+  } catch (e) {
+    if (page.value === "alerts") error.value = String(e);
+  }
+}
+onMounted(() => {
+  load();
+  loadNotices();
+  noticeTimer = window.setInterval(loadNotices, 30000);
+});
 onUnmounted(() => {
+  clearInterval(noticeTimer);
   seq++;
   clearTimeout(timer);
 });
-function preview() {
+function payload() {
+  return {
+    Request: request,
+    Operation: op.value,
+    Revision: view.value?.revision,
+    Hosts: chosen.value,
+    Disk: op.value === "inspect" ? disk.value : 85,
+    Memory: op.value === "inspect" ? memory.value : 90,
+    ...(op.value === "shell" ? { Script: script.value } : {}),
+    ...(op.value === "custom"
+      ? { Template: template.value, Params: params.value }
+      : {}),
+    ...(recurring.value ? { Daily: hour.value } : {}),
+  };
+}
+async function preview() {
+  if (busy.value || !valid.value) return;
+  previews.value = undefined;
+  error.value = "";
+  previewError.value = "";
+  if (change.value) {
+    busy.value = true;
+    const plan = payload();
+    const before = JSON.stringify(plan);
+    try {
+      const data = await api<Preview>("automation/preview", "POST", plan);
+      if (data.error) {
+        if (before === JSON.stringify(payload()))
+          previewError.value = data.error;
+        return;
+      }
+      if (before !== JSON.stringify(payload()) || page.value !== "new") return;
+      previews.value = data;
+    } catch (e) {
+      error.value = String(e);
+      return;
+    } finally {
+      busy.value = false;
+    }
+  }
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 15) | 64;
   bytes[8] = (bytes[8] & 63) | 128;
@@ -201,16 +422,19 @@ async function submit() {
   if (busy.value || !valid.value) return;
   busy.value = true;
   try {
-    const data = await api<{ batch: string }>("automation/jobs", "POST", {
-      Request: request,
-      Operation: op.value,
-      Revision: view.value?.revision,
-      Hosts: chosen.value,
-      Disk: op.value === "ping" ? 85 : disk.value,
-      Memory: op.value === "ping" ? 90 : memory.value,
-    });
+    const data = await api<{ batch: string; scheduled?: boolean }>(
+      "automation/jobs",
+      "POST",
+      {
+        ...payload(),
+        Hash: previews.value?.hash,
+      },
+    );
     chosen.value = [];
-    tab(true, data.batch);
+    if (op.value === "shell") script.value = "";
+    previews.value = undefined;
+    if (data.scheduled) tab("schedules");
+    else tab(true, data.batch);
   } catch (e) {
     error.value = String(e) + "。请查看执行记录，确认未提交后再刷新选机。";
   } finally {
@@ -218,32 +442,199 @@ async function submit() {
     busy.value = false;
   }
 }
+async function act(f: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await f();
+  } catch (e) {
+    error.value = String(e);
+    reviewDialog.value?.close();
+  } finally {
+    busy.value = false;
+  }
+}
+function openReview(id: string) {
+  act(async () => {
+    approval.value = await api<Detail>("automation/changes/" + id);
+    reviewDialog.value?.showModal();
+  });
+}
+function decide(action: string) {
+  const plan = approval.value?.plan;
+  if (!plan) return;
+  act(async () => {
+    await api("automation/changes/" + plan.Batch + "/" + action, "POST", {
+      Hash: plan.Hash,
+    });
+    reviewDialog.value?.close();
+    load();
+  });
+}
+function output(t: Task) {
+  act(async () => {
+    resultText.value = (
+      await api<{ output: string }>("automation/output/" + t.ID)
+    ).output;
+    outputName.value = t.Target.Name;
+    outputDialog.value?.showModal();
+  });
+}
+function stopSchedule(s: Schedule) {
+  if (
+    !s.Stopped &&
+    !window.confirm("停止此计划和尚未开始的巡检？正在执行的主机不会中断。")
+  )
+    return;
+  act(async () => {
+    await api("automation/schedules/" + s.ID + "/stop", "POST", {});
+    load();
+  });
+}
+function markRead() {
+  act(async () => {
+    await api("automation/alerts/read", "POST", {
+      IDs: tasks.value.map((t) => t.ID),
+    });
+    load();
+  });
+}
 </script>
 <template>
   <div class="auto">
     <div class="bar">
-      <div class="row">
-        <button :class="history ? 'btn' : 'primary'" @click="tab(false)">
+      <div class="row auto-tabs">
+        <button :class="page !== 'new' ? 'btn' : 'primary'" @click="tab(false)">
           新建任务</button
         ><button
-          :class="history && !batch ? 'primary' : 'btn'"
+          :class="page === 'history' && !batch ? 'primary' : 'btn'"
           @click="tab(true)"
         >
           我的执行记录
         </button>
+        <button
+          v-if="anyRole('approve')"
+          :class="page === 'reviews' ? 'primary' : 'btn'"
+          @click="tab('reviews')"
+        >
+          待我审批
+        </button>
+        <button
+          v-if="anyRole('schedule', 'playbook.run')"
+          :class="page === 'schedules' ? 'primary' : 'btn'"
+          @click="tab('schedules')"
+        >
+          定时巡检
+        </button>
+        <button
+          :class="page === 'alerts' ? 'primary' : 'btn'"
+          @click="tab('alerts')"
+        >
+          提醒
+          <b class="badge" v-if="notices.length">{{
+            notices.length === 100 ? "100+" : notices.length
+          }}</b>
+        </button>
       </div>
       <button class="btn" :disabled="loading" @click="load">
-        <Icon name="reload" />刷新{{ history ? "" : "并清空选择" }}
+        <Icon name="reload" />刷新{{ page !== "new" ? "" : "并清空选择" }}
       </button>
     </div>
     <p v-if="error" class="danger" role="alert">{{ error }}</p>
-    <section v-if="history" class="panel pad">
-      <h2>
-        {{
-          batch ? "本次执行 · " + batch.slice(0, 8) : "最近 200 条主机执行记录"
-        }}
-      </h2>
-      <div class="filters results">
+    <section v-if="page === 'reviews'" class="panel pad">
+      <h2>待我审批</h2>
+      <p class="sub">
+        核对提交人、完整执行内容和目标顺序。通过后只启动首台，审批及执行窗口为提交后
+        24 小时。
+      </p>
+      <p v-if="!reviews.length" class="empty">
+        {{ loading ? "正在加载…" : "暂无待审批申请" }}
+      </p>
+      <div v-for="a in reviews" :key="a.Batch" class="item bar">
+        <div>
+          <b>{{ a.Title }}</b> · {{ a.Author
+          }}<small
+            >{{ new Date(a.CreatedAt).toLocaleString() }} ·
+            {{ a.Batch.slice(0, 8) }} {{ a.Commit.slice(0, 12) }}</small
+          >
+        </div>
+        <button class="btn" :disabled="busy" @click="openReview(a.Batch)">
+          核对申请
+        </button>
+      </div>
+    </section>
+    <section v-else-if="page === 'schedules'" class="panel pad">
+      <h2>我的定时巡检</h2>
+      <p class="sub">
+        在新建任务中选择 Linux
+        系统巡检，勾选每天执行。计划固定服务器和版本，结果按主机保存在执行记录。
+      </p>
+      <p v-if="!schedules.length" class="empty">
+        {{ loading ? "正在加载…" : "暂无定时巡检" }}
+      </p>
+      <div v-for="s in schedules" :key="s.ID" class="item bar">
+        <div>
+          <b>每天 {{ s.Daily }} · 北京时间</b> · {{ s.Targets.length }} 台
+          <small
+            >根分区 ≥ {{ s.Disk }}% · 内存 ≥ {{ s.Memory }}% · Git
+            {{ s.Commit.slice(0, 12) }}</small
+          >
+          <p v-if="s.Stopped" class="danger">{{ s.Note }}</p>
+          <small v-else
+            >下次执行
+            {{
+              new Date(s.Next).toLocaleString("zh-CN", {
+                timeZone: "Asia/Shanghai",
+              })
+            }}</small
+          >
+          <details>
+            <summary>目标清单</summary>
+            <p v-for="t in s.Targets" :key="t.ResourceID">
+              {{ t.Name }} · {{ t.IP }} · {{ account(t.Scope) }}
+            </p>
+          </details>
+        </div>
+        <button class="btn" :disabled="busy" @click="stopSchedule(s)">
+          {{ s.Stopped ? "移除提示" : "停止计划" }}
+        </button>
+      </div>
+    </section>
+    <section v-else-if="history" class="panel pad">
+      <div class="bar" v-if="page === 'alerts'">
+        <h2>未读提醒 · 最近 100 条</h2>
+        <button class="btn" :disabled="!tasks.length || busy" @click="markRead">
+          当前页全部已读
+        </button>
+      </div>
+      <template v-else>
+        <h2>
+          {{
+            batch
+              ? "本次执行 · " + batch.slice(0, 8)
+              : "最近 200 条主机执行记录"
+          }}
+        </h2>
+        <div
+          v-if="batch && ['custom', 'shell'].includes(tasks[0]?.Operation)"
+          class="bar tip"
+        >
+          <div>
+            <b>{{ tasks[0].Title }}</b><small>{{
+              tasks.some((t) => t.State === "pending")
+                ? "等待其他授权人员审批。"
+                : tasks.some((t) => t.State === "held")
+                  ? "首台成功后，查看输出并确认是否执行余下主机。"
+                  : "查看审批信息和本次执行内容。"
+            }}</small>
+          </div>
+          <button class="btn" :disabled="busy" @click="openReview(batch)">
+            查看申请与进度
+          </button>
+        </div>
+      </template>
+      <div class="filters results" v-if="page !== 'alerts'">
         <button
           class="count"
           :class="{ active: !statusFilter }"
@@ -254,6 +645,11 @@ async function submit() {
         <button
           class="count"
           v-for="(label, k) in states"
+          v-show="
+            tasks.some((t) => t.State === k) ||
+            statusFilter === k ||
+            ['queued', 'running', 'success', 'failed', 'unknown'].includes(k)
+          "
           :key="k"
           :class="{ active: statusFilter === k }"
           @click="statusFilter = k"
@@ -287,7 +683,8 @@ async function submit() {
               <td>
                 <button class="link" @click="tab(true, t.Batch)">
                   {{
-                    t.Operation === "ping" ? "SSH 接入检查" : "Linux 系统巡检"
+                    (t.ScheduleID ? "定时 · " : "") +
+                    (t.Title || nameOf(t.Operation))
                   }}
                   · {{ t.Batch.slice(0, 8) }}</button
                 ><small
@@ -312,13 +709,24 @@ async function submit() {
                   {{ Math.floor(t.Summary.uptime_seconds / 3600) }} 小时 ·
                   告警阈值 {{ t.Disk }}% / {{ t.Memory }}%</small
                 >
+                <button
+                  v-if="
+                    t.HasOutput &&
+                    can(t.Target.Scope, 'output.read') &&
+                    can(t.Target.Scope, t.Operation + '.run')
+                  "
+                  class="link"
+                  @click="output(t)"
+                >
+                  查看输出
+                </button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
-    <div v-else-if="view" class="grid">
+    <div v-else-if="view" class="grid" :class="{ editing: change }">
       <section class="panel pad">
         <div class="bar">
           <h2>选择云服务器</h2>
@@ -391,7 +799,7 @@ async function submit() {
                       v-model="chosen"
                       :value="h"
                       :disabled="
-                        !!reason(h) ||
+                        (!!reason(h) && !chosen.includes(h)) ||
                         (chosen.length >= 50 && !chosen.includes(h))
                       "
                     />
@@ -431,8 +839,22 @@ async function submit() {
           <option value="inspect" :disabled="!view.verified">
             Linux 系统巡检
           </option>
+          <option
+            v-if="anyRole('shell.run', 'output.read')"
+            :disabled="!view.changes"
+            value="shell"
+          >
+            Bash 脚本
+          </option>
+          <option
+            v-if="anyRole('custom.run', 'output.read')"
+            :disabled="!view.changes || !view.templates?.length"
+            value="custom"
+          >
+            自定义 GitLab Playbook
+          </option>
         </select>
-        <p class="sub">
+        <p class="sub" v-if="!change">
           {{
             view.verified
               ? "GitLab 已核对 · " + view.commit.slice(0, 12)
@@ -451,15 +873,157 @@ async function submit() {
               type="number"
               min="1"
               max="100"
-              v-model.number="memory" /></label
-        ></template>
+              v-model.number="memory"
+          /></label>
+          <label class="daily" v-if="anyRole('schedule', 'playbook.run')"
+            ><input type="checkbox" v-model="daily" />每天执行</label
+          >
+          <label v-if="daily"
+            >执行时间（北京时间）<input type="time" v-model="hour"
+          /></label>
+        </template>
+        <template v-else-if="change">
+          <template v-if="op === 'shell'">
+            <BashEditor v-model="script" />
+            <small :class="{ danger: bytes > 65536 }"
+              >{{ bytes.toLocaleString() }} / 65,536 字节 ·
+              请勿填写密码、密钥或令牌。</small
+            >
+          </template>
+          <template v-else>
+            <label
+              >GitLab 模板<select v-model="template" aria-label="GitLab 模板">
+                <option v-for="p in view.templates" :key="p.id" :value="p.id">
+                  {{ p.title }}
+                </option>
+              </select></label
+            >
+            <small>提交 {{ view.commit.slice(0, 12) }}</small>
+            <label v-for="(opts, k) in selected?.parameters" :key="k"
+              >{{ k
+              }}<select v-model="params[k]">
+                <option v-for="v in opts" :key="v">{{ v }}</option>
+              </select></label
+            >
+          </template>
+          <div class="tip">
+            <b>审批后首台试跑</b>
+            <small v-if="chosen.length"
+              >首台 · {{ chosen[0].Name }} · {{ chosen[0].IP }}</small
+            >
+            <small
+              >请让另一位授权人员审批。首台成功后由你确认继续，后续逐台执行，失败即停止。</small
+            >
+          </div>
+        </template>
         <p v-else>使用 ansible 普通用户验证 SSH 登录和 Python 环境。</p>
         <small>私网 · TCP 22 · 严格校验主机公钥 · 不提权</small>
-        <button class="primary" :disabled="!valid" @click="preview">
+        <small
+          v-if="
+            anyRole('custom.run', 'output.read') &&
+            !view.templates?.length &&
+            !change
+          "
+          >自定义模板尚未就绪，请在 GitLab 接入中同步受支持的命令模板。</small
+        >
+        <small
+          v-if="
+            !view.changes &&
+            view.online &&
+            (anyRole('shell.run') || anyRole('custom.run'))
+          "
+          >请升级执行器并核对自动化密钥。</small
+        >
+        <small v-if="chosen.some((h) => reason(h))" class="danger"
+          >部分已选主机缺少权限，请移除后预览。</small
+        >
+        <p v-if="previewError" class="danger" role="alert">
+          {{ previewError }}
+        </p>
+        <button class="primary" :disabled="!valid || busy" @click="preview">
           预览执行计划 · {{ chosen.length }} 台
         </button>
       </section>
     </div>
+    <dialog ref="reviewDialog" @close="approval = undefined" class="wide">
+      <template v-if="approval">
+        <h2>{{ approval.plan.Title }} · {{ approval.tasks.length }} 台</h2>
+        <p>
+          发起人 {{ approval.plan.Author }} ·
+          {{ new Date(approval.plan.CreatedAt).toLocaleString()
+          }}<small>以普通用户 ansible 运行 · 提交后 24 小时内有效</small>
+          <small v-if="approval.plan.ReviewedBy"
+            >审批通过 · {{ approval.plan.ReviewedBy }}</small
+          >
+        </p>
+        <ChangeContent
+          :body="approval.content"
+          :hash="approval.plan.Hash"
+          :commit="approval.plan.Commit"
+        />
+        <div class="scroll">
+          <p v-for="(t, i) in approval.tasks" :key="t.ID">
+            <b
+              >{{ i === 0 ? "首台试跑" : i + 1 }} · {{ t.Target.Name }} ·
+              {{ t.Target.IP }}</b
+            >
+            · {{ states[t.State] }}
+            <small
+              >{{ account(t.Target.Scope) }} · {{ t.Target.Native }} ·
+              {{ t.Target.VPC }} · {{ t.Target.Tags }}</small
+            >
+            <small>{{ t.Target.Fingerprint }}</small>
+            <button
+              v-if="approval.owner && t.HasOutput"
+              class="link"
+              @click="output(t)"
+            >
+              查看输出
+            </button>
+          </p>
+        </div>
+        <div class="bar">
+          <button class="btn" @click="reviewDialog?.close()">关闭</button>
+          <template v-if="!approval.owner">
+            <button
+              :disabled="busy"
+              class="btn danger"
+              @click="decide('reject')"
+            >
+              拒绝申请
+            </button>
+            <button :disabled="busy" class="primary" @click="decide('approve')">
+              批准并试跑首台
+            </button>
+          </template>
+          <template v-else-if="remaining">
+            <button
+              :disabled="busy"
+              class="btn danger"
+              @click="decide('cancel')"
+            >
+              取消未执行目标
+            </button>
+            <button
+              v-if="canContinue"
+              :disabled="busy"
+              class="primary"
+              @click="decide('continue')"
+            >
+              继续执行余下 {{ remaining }} 台
+            </button>
+          </template>
+        </div>
+      </template>
+    </dialog>
+    <dialog ref="outputDialog" @close="resultText = ''">
+      <h2>{{ outputName }} · 命令输出</h2>
+      <p class="sub">
+        标准输出与错误输出合并，最多保留前 8 KiB。请留意可能包含的业务数据。
+      </p>
+      <pre class="output">{{ resultText || "无输出" }}</pre>
+      <button class="btn" @click="outputDialog?.close()">关闭</button>
+    </dialog>
     <dialog ref="keyDialog" aria-label="主机公钥">
       <template v-if="keyHost"
         ><h2>{{ keyHost.Name }} · 主机公钥</h2>
@@ -478,20 +1042,37 @@ async function submit() {
       >
       <button class="btn" @click="keyDialog?.close()">关闭</button>
     </dialog>
-    <dialog ref="dialog" @cancel="busy && $event.preventDefault()">
-      <h2>
-        确认{{ op === "ping" ? " SSH 接入检查" : " Linux 系统巡检" }} ·
-        {{ chosen.length }} 台
-      </h2>
-      <p>用户 ansible · 每个执行器最多同时处理 4 台</p>
+    <dialog
+      @close="previews = undefined"
+      ref="dialog"
+      @cancel="busy && $event.preventDefault()"
+    >
+      <h2>确认 {{ nameOf(op) }} · {{ chosen.length }} 台</h2>
+      <p>
+        用户 ansible ·
+        {{
+          change
+            ? "需他人审批，首台验证后逐台运行"
+            : "每个执行器最多同时处理 4 台"
+        }}
+      </p>
+      <p v-if="recurring" class="tip">
+        每天 {{ hour }}（北京时间）按当前清单巡检，创建后不会立即执行。
+      </p>
+      <ChangeContent
+        v-if="change && previews"
+        :body="previews.content"
+        :hash="previews.hash"
+        :commit="previews.commit"
+      />
       <p v-if="op === 'inspect'">
         根分区 ≥ {{ disk }}% · 内存 ≥ {{ memory }}%<small>{{
           view?.commit
         }}</small>
       </p>
       <div class="scroll">
-        <p v-for="h in chosen" :key="h.ResourceID">
-          {{ h.Name }} · {{ h.IP
+        <p v-for="(h, i) in chosen" :key="h.ResourceID">
+          <b v-if="change && !i">首台 · </b> {{ h.Name }} · {{ h.IP
           }}<small>{{ account(h.Scope) }} · {{ h.Native }} · {{ h.VPC }}</small
           ><small>{{ h.Fingerprint }}</small>
         </p>
@@ -500,13 +1081,66 @@ async function submit() {
         <button class="btn" :disabled="busy" @click="dialog?.close()">
           返回修改</button
         ><button class="primary" :disabled="busy" @click="submit">
-          确认执行
+          {{ change ? "提交审批" : recurring ? "创建定时巡检" : "确认执行" }}
         </button>
       </div>
     </dialog>
   </div>
 </template>
 <style scoped>
+.auto-tabs {
+  flex-wrap: wrap;
+}
+.badge {
+  color: #af371f;
+  background: #ffede7;
+  padding: 2px 6px;
+  border-radius: 12px;
+}
+.item {
+  border-top: 1px solid var(--line);
+  padding: 16px 0 0;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.tip {
+  padding: 14px;
+  background: #eff5ff;
+  line-height: 1.55;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.settings {
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings .daily {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings .daily input {
+  width: 16px;
+}
+.wide {
+  width: min(720px, 94vw);
+}
+.output {
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 58vh;
+  overflow: auto;
+  background: #18283d;
+  color: #eef6ff;
+  padding: 14px;
+  margin: 12px 0;
+  line-height: 1.6;
+}
+@media (min-width: 1101px) {
+  .grid.editing {
+    grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  }
+}
 .bar,
 .grid {
   display: flex;

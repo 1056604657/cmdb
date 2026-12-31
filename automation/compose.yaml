@@ -20,6 +20,7 @@ services:
       PGPASSWORD: ${PGPASSWORD:?configure PGPASSWORD}
       PGSSLMODE: ${PGSSLMODE:-verify-full}
       PGSSLROOTCERT: ${PGSSLROOTCERT:+/run/cmdb-ca.crt}
+      CMDB_AUTOMATION_KEY: ${CMDB_AUTOMATION_KEY:-}
       CMDB_DEMO: "0"
     volumes:
       - type: bind

@@ -50,11 +50,13 @@ type GitLabCatalog struct {
 	Playbooks []GitLabTemplate `json:"playbooks" gorm:"serializer:json;type:jsonb"`
 }
 type GitLabTemplate struct {
-	Bundle string `json:"bundle,omitempty" yaml:"-"`
-	ID     string `json:"id" yaml:"id"`
-	Title  string `json:"title" yaml:"title"`
-	Path   string `json:"path" yaml:"path"`
-	Group  string `json:"group" yaml:"group"`
+	Program    *CommandPlay        `json:"program,omitempty" yaml:"-"`
+	Parameters map[string][]string `json:"parameters,omitempty" yaml:"parameters"`
+	Bundle     string              `json:"bundle,omitempty" yaml:"-"`
+	ID         string              `json:"id" yaml:"id"`
+	Title      string              `json:"title" yaml:"title"`
+	Path       string              `json:"path" yaml:"path"`
+	Group      string              `json:"group" yaml:"group"`
 }
 
 func (s GitLabSource) aad() []byte {
@@ -269,6 +271,9 @@ func (s GitLabSource) catalog(ctx context.Context, client *http.Client, token st
 		}
 		if id != commit {
 			return out, "GitLab 返回的提交版本不一致，请重新同步。"
+		}
+		if p.ID != "system-inspection" {
+			catalog.Playbooks[i].Program = parseCommandPlay(body, p.Parameters)
 		}
 		if p.ID == "system-inspection" && p.Path == inspectionPath && digest(string(body)) == inspectionHash {
 			module, rev, msg := s.file(ctx, client, token, modulePath, commit)

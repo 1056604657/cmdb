@@ -14,7 +14,14 @@ type Catalog = {
   commit: string;
   synced_at: string | null;
   playbooks:
-    { id: string; title: string; path: string; bundle?: string }[] | null;
+    | {
+        id: string;
+        title: string;
+        path: string;
+        bundle?: string;
+        program?: unknown;
+      }[]
+    | null;
 };
 type Source = typeof defaults & Catalog & { revision: string };
 type State = { enabled: boolean; demo: boolean; source: Source | null };
@@ -319,7 +326,9 @@ async function submit(action: Action) {
           item.bundle
             ? "已核对巡检脚本和配套模块"
             : "尚未通过版本核对，请同步与当前 CMDB 一致的巡检文件。"
-        }}</small><small v-else>仅同步目录，暂不支持执行</small>
+        }}</small><small v-else-if="item.program"
+          >支持自定义命令 · 每次执行前需审批</small
+        ><small v-else>仅同步目录 · 暂不支持此模板格式</small>
       </div>
       <div class="guide">
         <h3>目录位置</h3>

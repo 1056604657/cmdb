@@ -6,7 +6,7 @@ project=${COMPOSE_PROJECT_NAME:-cmdb-company}
 mkdir -p .local
 envfile=".local/$project.env"
 [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 2
-unset CMDB_CREDENTIAL_KEY DB_PASSWORD CMDB_BACKEND_IMAGE CMDB_FRONTEND_IMAGE
+unset CMDB_AUTOMATION_KEY CMDB_CREDENTIAL_KEY DB_PASSWORD CMDB_BACKEND_IMAGE CMDB_FRONTEND_IMAGE
 dc() { docker compose -p "$project" --env-file "$envfile" -f compose.company.yaml "$@"; }
 check_images() {
   while read -r image id; do
@@ -74,6 +74,12 @@ case "$1" in
       unset key
     fi
     grep -Eq '^CMDB_CREDENTIAL_KEY=[a-fA-F0-9]{64}$' "$envfile" || { echo '凭据主密钥格式错误'; exit 1; }
+    if ! grep -q '^CMDB_AUTOMATION_KEY=' "$envfile"; then
+      key=$(openssl rand -hex 32)
+      printf 'CMDB_AUTOMATION_KEY=%s\n' "$key" >> "$envfile"
+      unset key
+    fi
+    grep -Eq '^CMDB_AUTOMATION_KEY=[a-fA-F0-9]{64}$' "$envfile" || { echo '自动化密钥格式错误'; exit 1; }
     dc run --rm --no-deps init
     unset CMDB_BOOTSTRAP
     dc up -d --no-deps --force-recreate api managed-worker frontend

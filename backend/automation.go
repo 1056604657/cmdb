@@ -23,10 +23,11 @@ const (
 
 // One execution zone per deployment. Publish only verified public-key fingerprints.
 type AutoRunner struct {
-	HostKeys  map[string]string `gorm:"serializer:json;type:jsonb"`
-	Bundle    string
-	ID        uint
-	UpdatedAt time.Time
+	Capability string
+	HostKeys   map[string]string `gorm:"serializer:json;type:jsonb"`
+	Bundle     string
+	ID         uint
+	UpdatedAt  time.Time
 }
 type AutoTarget struct {
 	ResourceID                     string `gorm:"index;uniqueIndex:submission"`
@@ -35,6 +36,11 @@ type AutoTarget struct {
 	Name, Native, IP, VPC, Blocked string
 }
 type AutoTask struct {
+	Output                               []byte `json:"-"`
+	Seen                                 bool   `gorm:"default:false"`
+	HasOutput                            bool
+	ScheduleID                           uint
+	Title                                string
 	ID                                   uint
 	Batch                                string     `gorm:"index"`
 	UID                                  uint       `gorm:"index;uniqueIndex:submission"`
@@ -147,7 +153,17 @@ func autoView(c *gin.Context) {
 	hosts, err := autoTargets(db, scopes, nil, runner.HostKeys)
 	must(err)
 	s := gitLabCurrent()
-	c.JSON(200, M{"hosts": hosts, "online": runner.ID != 0 && os.Getenv("CMDB_DEMO") == "0", "verified": approvedInspection(s), "commit": s.Commit, "revision": s.Revision})
+	var templates []GitLabTemplate
+	_, keyErr := automationCipher()
+	canChange := runner.Capability == runnerVersion && keyErr == nil
+	if len(allowedScopes(who(c), "automation.custom.run", "automation.output.read")) > 0 {
+		for _, p := range s.Playbooks {
+			if p.Program != nil {
+				templates = append(templates, p)
+			}
+		}
+	}
+	c.JSON(200, M{"templates": templates, "changes": canChange, "hosts": hosts, "online": runner.ID != 0 && os.Getenv("CMDB_DEMO") == "0", "verified": approvedInspection(s), "commit": s.Commit, "revision": s.Revision})
 }
 func autoHistory(c *gin.Context) {
 	u := who(c)
@@ -156,7 +172,7 @@ func autoHistory(c *gin.Context) {
 		fail(c, 403)
 		return
 	}
-	q := db.Where("uid=? AND scope IN ?", u.ID, scopes)
+	q := db.Omit("Output").Where("uid=? AND scope IN ?", u.ID, scopes)
 	if batch := c.Query("batch"); batch != "" {
 		q = q.Where("batch=?", batch)
 	}
@@ -167,17 +183,28 @@ func autoHistory(c *gin.Context) {
 func autoSubmit(c *gin.Context) {
 	conflict := errors.New("automation conflict")
 	u := who(c)
+	var req AutoInput
+	if c.ShouldBindJSON(&req) != nil {
+		fail(c, 400)
+		return
+	}
+	if isChange(req.Operation) {
+		handleChange(c, req, false)
+		return
+	}
 	scopes := autoScopes(u, true)
+	if req.Daily != "" {
+		scopes = allowedScopes(u, "automation.schedule", "automation.playbook.run")
+		if req.Operation != "inspect" || !dailyTime.MatchString(req.Daily) {
+			fail(c, 400)
+			return
+		}
+	}
 	if len(scopes) == 0 || os.Getenv("CMDB_DEMO") != "0" {
 		fail(c, 403)
 		return
 	}
-	var req struct {
-		Operation, Revision, Request string
-		Hosts                        []AutoTarget
-		Disk, Memory                 int
-	}
-	if c.ShouldBindJSON(&req) != nil || uuid.Validate(req.Request) != nil || len(req.Request) != 36 || strings.ToLower(req.Request) != req.Request || (req.Operation != "ping" && req.Operation != "inspect") || len(req.Hosts) == 0 || len(req.Hosts) > 50 || req.Disk < 1 || req.Disk > 100 || req.Memory < 1 || req.Memory > 100 {
+	if req.Script != "" || req.Template != "" || len(req.Params) > 0 || uuid.Validate(req.Request) != nil || len(req.Request) != 36 || strings.ToLower(req.Request) != req.Request || (req.Operation != "ping" && req.Operation != "inspect") || len(req.Hosts) == 0 || len(req.Hosts) > 50 || req.Disk < 1 || req.Disk > 100 || req.Memory < 1 || req.Memory > 100 {
 		fail(c, 400)
 		return
 	}
@@ -228,15 +255,22 @@ func autoSubmit(c *gin.Context) {
 			}
 			tasks = append(tasks, AutoTask{UID: u.ID, Batch: batch, Request: req.Request, Target: a, Operation: req.Operation, Disk: req.Disk, Memory: req.Memory, Revision: s.Revision, Commit: s.Commit, State: "queued"})
 		}
+		if req.Daily != "" {
+			return saveSchedule(tx, u, req, s, tasks)
+		}
 		if e := tx.Create(&tasks).Error; e != nil {
 			return e
 		}
 		return tx.Create(&Audit{Actor: u.Name, Action: fmt.Sprintf("automation.%s %s hosts=%d commit=%s", req.Operation, batch, len(tasks), s.Commit)}).Error
 	})
-	if errors.Is(err, conflict) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, conflict) || errors.Is(err, errScheduleConflict) || errors.Is(err, gorm.ErrRecordNotFound) {
 		fail(c, 409)
 		return
 	}
 	must(err)
+	if req.Daily != "" {
+		c.JSON(202, M{"scheduled": true})
+		return
+	}
 	c.JSON(202, M{"batch": batch})
 }

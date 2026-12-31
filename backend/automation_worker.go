@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -87,9 +88,15 @@ func runAutomation() {
 				fingerprints[alias] = key.fingerprint
 			}
 		}
-		must(db.Save(&AutoRunner{ID: 1, HostKeys: fingerprints, Bundle: inspectionBundle}).Error)
-		must(db.Model(&AutoTask{}).Where("state='running' AND updated_at < now()-interval '3 minutes'").Updates(M{"state": "unknown", "message": "执行中断，结果待核实，未自动重试"}).Error)
-		must(db.Model(&AutoTask{}).Where("state='queued' AND created_at < now()-interval '30 minutes'").Updates(M{"state": "failed", "message": "排队超时，请重新确认目标"}).Error)
+		capability := ""
+		if _, err := automationCipher(); err == nil {
+			capability = runnerVersion
+		}
+		must(db.Save(&AutoRunner{ID: 1, HostKeys: fingerprints, Bundle: inspectionBundle, Capability: capability}).Error)
+		must(recoverAutoTasks(db))
+		if capability != "" {
+			must(dispatchSchedule(time.Now()))
+		}
 		if first {
 			for i := 0; i < 4; i++ {
 				go autoLoop()
@@ -102,7 +109,9 @@ func runAutomation() {
 func claimAutoTask() (AutoTask, error) {
 	var task AutoTask
 	err := db.Transaction(func(tx *gorm.DB) error {
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`state='queued' AND created_at >= now()-interval '30 minutes'
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where(`state='queued' AND updated_at >= now()-interval '30 minutes'
+ AND (operation IN ('ping','inspect') OR (operation IN ('shell','custom')
+ AND NOT EXISTS (SELECT 1 FROM auto_tasks prior WHERE prior.batch=auto_tasks.batch AND prior.id<auto_tasks.id AND prior.state<>'success')))
  AND NOT EXISTS (SELECT 1 FROM auto_tasks older WHERE older.resource_id=auto_tasks.resource_id
  AND (older.state='running' OR (older.state='queued' AND older.id<auto_tasks.id)))`).Order("id").Take(&task).Error
 		if err != nil {
@@ -121,7 +130,7 @@ func autoLoop() {
 		}
 		must(e)
 		state, message, summary := executeAuto(task)
-		must(db.Model(&task).Where("state='running'").Select("State", "Message", "Summary").Updates(AutoTask{State: state, Message: message, Summary: summary}).Error)
+		must(finishAutoTask(task, state, message, summary))
 		log.Printf("automation task=%d batch=%s status=%s", task.ID, task.Batch, state)
 	}
 }
@@ -133,6 +142,12 @@ func autoAllowed(t AutoTask) bool {
 		return false
 	}
 	scopes := autoScopes(principal{User: user, Perm: effective(user.Name, p)}, true)
+	if t.ScheduleID != 0 {
+		var active int64
+		if !slices.Contains(allowedScopes(principal{User: user, Perm: effective(user.Name, p)}, "automation.schedule"), t.Target.Scope) || db.Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&active).Error != nil || active != 1 {
+			return false
+		}
+	}
 	runner, e := autoRunner(db)
 	if e != nil || runner.ID == 0 {
 		return false
@@ -148,7 +163,14 @@ func autoAllowed(t AutoTask) bool {
 	return t.Operation == "inspect" && approvedInspection(s) && t.Revision == s.Revision && t.Commit == s.Commit
 }
 func executeAuto(t AutoTask) (string, string, M) {
-	if !autoAllowed(t) {
+	var body ChangeContent
+	if isChange(t.Operation) {
+		var err error
+		body, err = verifiedRun(db, t)
+		if err != nil {
+			return "failed", "授权、审批、资产或版本已变化，请重新提交", nil
+		}
+	} else if !autoAllowed(t) {
 		return "failed", "授权、资产或模板发生变化，请重新选机", nil
 	}
 	dir, e := os.MkdirTemp("", "cmdb-task-")
@@ -174,6 +196,13 @@ func executeAuto(t AutoTask) (string, string, M) {
 	binary := "ansible"
 	if t.Operation == "ping" {
 		args = append(args, "cmdb_targets", "-m", "ansible.builtin.ping")
+	} else if isChange(t.Operation) {
+		binary = "ansible-playbook"
+		play, e := writeChangePlay(dir, body)
+		if e != nil {
+			return "failed", "无法创建执行文件", nil
+		}
+		args = append(args, play)
 	} else {
 		binary = "ansible-playbook"
 		args = append(args, "/opt/cmdb/"+inspectionPath, "-e", encoded(M{"memory_warn_pct": t.Memory, "disk_warn_pct": t.Disk}))
@@ -200,6 +229,10 @@ func executeAuto(t AutoTask) (string, string, M) {
 			msg = "ansible 登录失败，请检查密钥和权限"
 		case strings.Contains(string(out), "UNREACHABLE"):
 			msg = "SSH 不可达，请检查路由、端口及登录配置"
+		default:
+			if isChange(t.Operation) {
+				return "unknown", "未收到执行报告，请核实远程命令状态", nil
+			}
 		}
 		return "failed", msg, nil
 	}
@@ -208,6 +241,9 @@ func executeAuto(t AutoTask) (string, string, M) {
 			return "failed", "未收到主机响应", nil
 		}
 		return "success", "SSH 登录及 Python 检查通过", nil
+	}
+	if isChange(t.Operation) {
+		return readChangeResult(dir)
 	}
 	b, e := os.ReadFile(filepath.Join(dir, alias+".json"))
 	var report struct {
