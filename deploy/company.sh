@@ -13,12 +13,6 @@ check_images() {
     [[ $(docker image inspect -f '{{.Id}}' "$image") == "$id" ]] || { echo "镜像不匹配 $image"; exit 1; }
   done < images.lock
 }
-if [[ $1 == load ]]; then
-  sha256sum -c SHA256SUMS
-  docker image load -i images.tar.gz
-  check_images
-  exit
-fi
 # Read only libpq settings. Never source a file containing a database password.
 pgfile=${CMDB_PG_FILE:-"$PWD/.env.rds"}
 if [[ -f $pgfile ]]; then

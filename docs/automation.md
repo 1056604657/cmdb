@@ -1,6 +1,6 @@
 # CMDB 中的 Ansible
 
-使用 [独立容器部署](independent.md) 时，本页的 SSH 准备步骤仍适用。启动和停止请用 `bash deploy/run.sh automation` 和 `bash deploy/run.sh automation stop`，跳过 Compose 的 `worker.sh` 命令。
+[单机和多机部署](deployment.md)使用相同的执行器。下列命令在运行 Ansible 的服务器上执行。
 
 在 **自动化 → 批量执行** 筛选服务器，选择 GitLab Playbook 或填写 Bash，设置并发并确认。确认后直接入队。任务页可以查看 Ansible 日志、每台机器的状态和输出。「我的执行记录」展示本人最近 200 条逐机记录。审批和强制首台试跑已移除。
 
@@ -15,11 +15,11 @@
 | SSH 接入检查、内置 Linux 巡检 | `automation.playbook.run`，查看日志再加 `automation.output.read` |
 | 每天巡检 | `automation.playbook.run`、`automation.schedule` |
 
-**升级前**请复核已有 Bash 和自定义执行授权。它们现在能直接使用普通账户在目标机上执行代码。升级会从角色中移除旧审批权限，取消旧版未执行的申请，保留历史记录。升级前停止新提交，等待已运行任务结束，执行 `bash automation/worker.sh stop`，再按 [Compose 说明](compose.md) 备份并升级。恢复快照时先核对未完成任务和计划，再启用执行器。数据库和 `.local/env/<项目名>.env` 一并安全备份，丢失 `CMDB_AUTOMATION_KEY` 后无法解密项目和输出。
+**升级前**请复核已有 Bash 和自定义执行授权。它们现在能直接使用普通账户在目标机上执行代码。升级会从角色中移除旧审批权限，取消旧版未执行的申请，保留历史记录。升级前停止新提交，等待已运行任务结束，执行 `bash deploy/run.sh automation stop`，再按[迁移与升级](deployment.md#迁移与升级) 备份并升级。恢复快照时先核对未完成任务和计划，再启用执行器。数据库和 `.local/env/cmdb-company.env` 一并安全备份，丢失 `CMDB_AUTOMATION_KEY` 后无法解密项目和输出。
 
 ## 部署独立执行器
 
-在 Linux 部署机的 CMDB 仓库根目录操作。先按[Compose 部署说明](compose.md)完成同一提交的初始化或升级。新表由初始化命令创建。当前每套 CMDB 只启动一个执行器，服务一个可路由的私网区域，同一时间处理一个批次。若不同 VPC 有重叠网段，先只接入可唯一定位的主机。执行器通过目标私网 IP 的 TCP 22 直连，不切换到公网。
+在 Linux 部署机的 CMDB 仓库根目录操作。确认 API 机器已按[部署说明](deployment.md)完成同一提交的初始化或升级，执行器机器无需重复初始化。新表由初始化命令创建。当前每套 CMDB 只启动一个执行器，服务一个可路由的私网区域，同一时间处理一个批次。若不同 VPC 有重叠网段，先只接入可唯一定位的主机。执行器通过目标私网 IP 的 TCP 22 直连，不切换到公网。
 
 1. **授权**　按上表给使用者授予对应账号和地域的权限。
 2. **准备登录身份**　按[目标机初始化](ansible.md#一次性准备目标机)由管理员创建普通账户 `ansible` 并安装专用登录公钥。受管 Linux 需要 Python 3.9 或以上兼容版本。执行器使用一套专用、无交互口令的 SSH 密钥。不要使用 root 密钥、云 AK/SK 或 GitLab 令牌登录主机。
@@ -35,9 +35,11 @@ host_<资源UUID>_g<代次> ssh-ed25519 <目标机公钥正文>
 sudo install -d -o 65532 -g 65532 -m 0700 .local/automation
 sudo install -o 65532 -g 65532 -m 0600 /安全目录/巡检专用私钥 .local/automation/id
 sudo install -o 65532 -g 65532 -m 0600 /安全目录/known_hosts .local/automation/known_hosts
-bash automation/worker.sh up
-bash automation/worker.sh ps
-bash automation/worker.sh logs
+bash deploy/build.sh automation
+bash deploy/run.sh automation
+docker ps -a --filter name=cmdb-run-
+docker logs --tail 100 cmdb-run-automation-worker
+docker logs --tail 100 cmdb-run-play
 ```
 
 执行器沿用 `.env.rds` 或 `CMDB_PG_FILE`。构建代理的 CA 可用 `CMDB_BUILD_CA` 提供。升级后从同一 Git 提交运行启动脚本即可更新两个容器。修改主机公钥后等待约 5 秒再刷新。主机重建要重新核对代次和公钥。仅运行 Bash 或 SSH 检查时不需要 GitLab。

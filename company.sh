@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source checkout entry point. The offline installer is reused unchanged.
+# Compatibility entry point for existing Compose installations.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
