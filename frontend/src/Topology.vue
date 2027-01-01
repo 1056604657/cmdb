@@ -269,13 +269,15 @@ function navigate(id: string, center: boolean) {
       }}
     </p>
     <p v-if="asset.unresolved?.length" class="alert">
-      {{
-        asset.unresolved.length
-      }}
+      {{ asset.unresolved.length }}
       项仅有标识或存在冲突，详见图下方。没有单独的记录不代表资源不存在。
     </p>
     <Diagram v-if="active === '网络架构'" title="网络架构" fluid
-      ><NetworkMap :asset="asset" @jump="jump" @load="emit('load', $event)"
+      ><NetworkMap
+        :asset="asset"
+        :pending="relationsPending"
+        @jump="jump"
+        @load="emit('load', $event)"
     /></Diagram>
     <template v-if="active === '业务依赖'">
       <ServiceImpact

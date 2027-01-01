@@ -10,6 +10,7 @@ import Icon from "./Icon.vue";
 
 const props = defineProps<{
   asset: Asset;
+  pending?: boolean;
   model: ReturnType<typeof networkModel>;
 }>();
 const emit = defineEmits<{ jump: [string] }>();
@@ -75,15 +76,35 @@ function lane(key: "in" | "out", name: string, titles: string[]) {
   // as alternatives, never as sequential hops or additional servers.
   const branches = new Map<
     string,
-    { r: Route; rules: Step[]; fallback: boolean }
+    { r: Route; rules: Step[]; fallback: boolean; translations: Step[] }
   >();
+  const gateways = new Map<string, Step[] | null>();
   for (const r of all) {
     if (selected.value[key] && signature(r) !== selected.value[key]) continue;
+    // Only nest address translations under a unique matching route.
+    // Both the interface and gateway IDs must agree. The SNAT rule
+    // remains a candidate even when the route itself was confirmed.
+    const gateway = get(r, "net.nat");
+    const endpoint = get(r, "net.eni")?.id || props.asset.id;
+    const outlet = gateway ? endpoint + "/" + gateway.id : "";
+    const matches = gateways.get(outlet);
+    const snat = get(r, "net.snat");
+    if (snat && matches) {
+      matches.push(snat);
+      continue;
+    }
     const id = signature({
       ...r,
       steps: r.steps.filter((n) => n.kind !== "lb.rule"),
     });
-    const branch = branches.get(id) || { r, rules: [], fallback: false };
+    const branch = branches.get(id) || {
+      r,
+      rules: [],
+      fallback: false,
+      translations: [],
+    };
+    if (outlet && r.title.startsWith("路由") && !branches.has(id))
+      gateways.set(outlet, gateways.has(outlet) ? null : branch.translations);
     const rule = get(r, "lb.rule");
     if (rule) branch.rules.push(rule);
     if (r.steps.some((n) => n.via === "默认转发")) branch.fallback = true;
@@ -101,18 +122,29 @@ const lanes = computed(() => [
   lane("out", "本机如何访问外部", ["路由配置", "路由候选", "SNAT 候选"]),
 ]);
 function hops(r: Route) {
-  return r.steps.filter(
+  const steps = r.steps.filter(
     (n) =>
       n.id !== props.asset.id &&
       n.kind !== "lb.rule" &&
       (!["net.subnet", "net.eni", "net.vpc"].includes(n.kind) ||
         n.via === "下一跳"),
   );
+  return r.title === "SNAT 候选" ? steps.reverse() : steps;
 }
-function info(n: Step) {
+function info(n: Step, r?: Route) {
   const f = currentFields(props.asset, n.id);
-  if (n.kind === "lb.member" || n.kind === "lb.ip_member")
-    return n.note?.replace(/unhealthy/i, "异常").replace(/healthy/i, "健康");
+  if (n.kind === "lb.member" || n.kind === "lb.ip_member") {
+    const detail = n.note
+      ?.replace(/^\s*·\s*/, "")
+      .replace(/unhealthy/i, "异常")
+      .replace(/healthy/i, "健康");
+    const listener = r && get(r, "lb.listener");
+    const port =
+      listener && currentFields(props.asset, listener.id).backend_port;
+    return !f.port && port
+      ? ["端口 " + port, detail].filter(Boolean).join(" · ")
+      : detail;
+  }
   if (n.kind === "net.route" && f.destination)
     return (
       "发往 " +
@@ -151,7 +183,9 @@ const services = computed(() => {
     });
     return {
       name: i ? "出站" : "入站",
-      text: summary.join(" · ") || "未取得相关规则",
+      text: props.pending
+        ? "规则详情尚未加载"
+        : summary.join(" · ") || "未取得相关规则",
     };
   });
 });
@@ -252,7 +286,7 @@ watch(
   <div class="journey">
     <div class="lead">
       <b>这台服务器的网络路径</b
-      ><span>左右分支分别表示入站、出站 · 虚线待核实 · 点击资源查看配置</span>
+      ><span>按编号查看入口、服务器和出口 · 虚线待核实 · 点击资源查看配置</span>
     </div>
     <div class="journey-grid" ref="grid">
       <svg class="connections" aria-hidden="true">
@@ -272,8 +306,8 @@ watch(
       </svg>
       <section v-for="lane in lanes" :key="lane.key" :class="lane.key">
         <h3>
-          <i>{{ lane.key === "in" ? "01" : "03" }}</i
-          >{{ lane.name }} · {{ lane.all.length }} 条配置
+          <i>{{ lane.key === "in" ? "01" : "03" }}</i>{{ lane.name }} ·
+          {{ lane.all.length }} 条配置
         </h3>
         <select
           v-if="lane.all.length > 1"
@@ -291,7 +325,7 @@ watch(
         </select>
         <div class="chain" v-if="lane.items.length">
           <div
-            v-for="{ r, rules, fallback } in lane.items"
+            v-for="{ r, rules, fallback, translations } in lane.items"
             :key="signature(r)"
             class="branch"
             :class="{ candidate: r.title.endsWith('候选') }"
@@ -314,7 +348,7 @@ watch(
               >
                 <small>{{ roles[n.kind] || kinds[n.kind] }}</small>
                 <b>{{ n.name }}</b>
-                <span v-if="info(n)">{{ info(n) }}</span>
+                <span v-if="info(n, r)">{{ info(n, r) }}</span>
                 <span v-if="n.warning" class="uncertain">{{ n.warning }}</span>
                 <span
                   v-if="
@@ -325,6 +359,24 @@ watch(
                   >权重为零，不能认定正在接收请求</span
                 >
               </button>
+              <div
+                v-if="n.kind === 'net.nat' && translations.length"
+                class="options translation"
+              >
+                <small>网关上的 SNAT 规则 · 出口待核实</small>
+                <button
+                  v-for="rule in translations"
+                  :key="rule.id"
+                  :data-node="rule.id"
+                  :data-highlight="highlight(rule.id)"
+                  @click="emit('jump', rule.id)"
+                >
+                  <b>{{ rule.name }}</b><span>{{ info(rule) }}</span>
+                </button>
+                <small
+                  >本机地址在转换范围内，实际出口还取决于路由和规则优先级。</small
+                >
+              </div>
               <div
                 v-if="n.kind === 'lb.listener' && (rules.length || fallback)"
                 class="options"
@@ -349,9 +401,11 @@ watch(
           </div>
         </div>
         <p v-else>
-          当前未取得{{
-            lane.key === "in" ? "入口" : "出口"
-          }}路径，不能据此判断是否能访问。
+          {{
+            lane.key === "in"
+              ? "已加载的配置中未找到指向本机的公网地址、负载均衡转发或 DNAT 入口。内网访问仍需查看安全组和子网规则。"
+              : "已加载的配置中未找到本机的路由或出口地址转换，无法判断实际出口。"
+          }}
         </p>
       </section>
       <section class="center">
@@ -557,6 +611,15 @@ i {
   border-left: 2px solid #b6cbf0;
   margin-left: 9px;
   background: #f6f9fe;
+}
+.options.translation {
+  border: 1px dashed #bc8429;
+  background: #fffaf1;
+  margin: 4px 0;
+  border-radius: 6px;
+}
+.translation small {
+  color: #835311;
 }
 .options > small {
   display: block;

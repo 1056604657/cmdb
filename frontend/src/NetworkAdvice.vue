@@ -185,7 +185,19 @@ const limit = computed(() => (props.preview ? 2 : 4));
               v-if="item.id !== asset.id"
               @click="emit('jump', item.id)"
             >
-              查看配置
+              查看配置</button
+            ><button
+              class="origin"
+              v-if="item.target && item.target.id !== asset.id"
+              @click="emit('jump', item.target.id)"
+            >
+              {{
+                item.category === "路由"
+                  ? "查看下一跳"
+                  : item.state === "地址匹配"
+                    ? "查看候选主机"
+                    : "查看后端主机"
+              }}
             </button>
           </div>
         </div>

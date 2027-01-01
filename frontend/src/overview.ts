@@ -1,3 +1,4 @@
+import { policyDirection } from "./networkAdvice";
 import type { Asset, Scope } from "./api";
 import { clean, type details, raw, term, type Cell } from "./detail";
 import { kinds, labels } from "./labels";
@@ -313,7 +314,7 @@ export function overview(
         row(
           "谁发起访问",
           field("source_ip") ||
-            (field("direction").toLowerCase() === "ingress"
+            (policyDirection(field("direction")) === "in"
               ? field("cidr", "group_ref")
               : ""),
         ),
@@ -321,11 +322,11 @@ export function overview(
         row(
           "访问谁",
           field("destination_ip", "destination_group") ||
-            (field("direction").toLowerCase() === "egress"
+            (policyDirection(field("direction")) === "out"
               ? field("cidr")
               : ""),
         ),
-        ...(!["ingress", "egress"].includes(field("direction").toLowerCase())
+        ...(policyDirection(field("direction")) === "unknown"
           ? [row("网段", field("cidr"))]
           : []),
         row("前缀列表", field("prefix_list")),

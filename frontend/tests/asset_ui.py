@@ -141,7 +141,21 @@ with sync_playwright() as p:
         select_group('候选路径')
         assert '仅供核查' in block('NAT 候选路径').inner_text()
         assert not block('DNAT 规则').count()
-        openname('cn-api-gateway-01')
+        openname('border')
+        fw=page.locator('.overview .advice')
+        assert '允许' in fw.locator('.in').inner_text() and '443' in fw.locator('.in').inner_text()
+        assert '方向未明确' not in fw.inner_text()
+        fw.get_by_role('button', name='查看配置').click()
+        page.locator('.overview .metrics').get_by_text('入站', exact=True).wait_for()
+        openname('core-routes')
+        assert 'NAT 网关' in page.locator('.overview .advice .out').inner_text()
+        assert block('路由与下一跳').locator('tbody tr').count() <= 2
+        openname('data-public')
+        lb=page.locator('.overview .advice .in')
+        assert 'cn-api-gateway-01' in lb.inner_text() and '8443' in lb.inner_text()
+        lb.locator('.rule').filter(has_text='cn-api-gateway-01').first.get_by_role('button',name='查看后端主机').click()
+        page.get_by_role('heading', name='cn-api-gateway-01', exact=True).first.wait_for()
+        page.locator('.overview .advice .in').wait_for()
         notes=page.locator(".overview .advice")
         assert "10.20.0.0/16" in notes.locator(".in").inner_text()
         assert "拒绝" in notes.locator(".out").inner_text()
@@ -159,9 +173,11 @@ with sync_playwright() as p:
         journey.get_by_text('media.example.com', exact=True).wait_for()
         journey.get_by_text('enterprise', exact=True).wait_for()
         assert '8443' in journey.locator('.in .chain').inner_text()
-        assert journey.locator('.connections path').count() == journey.locator('.branch').count() >= 4
+        assert journey.locator('.connections path').count() == journey.locator('.branch').count() == 3
         assert journey.locator('.in .chain button').filter(has_text='data-public').count()==1
         assert journey.locator('.in .options').filter(has_text='默认转发').count()==1
+        assert journey.locator(".out .chain button").filter(has_text="data-egress").count() == 1
+        assert journey.locator(".out .translation").filter(has_text="出口待核实").is_visible()
         assert journey.locator(".out .chain button").filter(has_text="198.51.100.40").is_visible()
         journey.locator('.out .chain button').filter(has_text='data-egress').first.click()
         drawer = page.locator('dialog.resource-preview')

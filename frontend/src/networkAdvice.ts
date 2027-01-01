@@ -9,6 +9,7 @@ export type Explanation = {
   source: string;
   category: string;
   via?: Step;
+  target?: Step;
   priority?: string;
   service?: string;
   securityGroup?: boolean;
@@ -97,10 +98,14 @@ export function currentFields(a: Asset, id: string): Fields {
     Object.entries(a.fields).filter(([k]) => !a.field_meta?.[k]?.retained),
   );
 }
+export function policyDirection(value: unknown): Explanation["direction"] {
+  const raw = text(value).toLowerCase();
+  if (["in", "ingress", "inbound"].includes(raw)) return "in";
+  if (["out", "egress", "outbound"].includes(raw)) return "out";
+  return "unknown";
+}
 export function policyAdvice(f: Fields, kind: string, subject: string) {
-  const dir = text(f.direction).toLowerCase();
-  const direction: Explanation["direction"] =
-    dir === "ingress" ? "in" : dir === "egress" ? "out" : "unknown";
+  const direction = policyDirection(f.direction);
   const incoming = direction === "in";
   const action = text(f.action).toLowerCase();
   const state = ["accept", "allow", "permit"].includes(action)
@@ -135,11 +140,11 @@ export function policyAdvice(f: Fields, kind: string, subject: string) {
     address(incoming ? f.destination_ip : f.source_ip) || address(f.local_ip);
   const scope =
     kind === "policy.acl_rule"
-      ? "该子网内的地址"
+      ? "该子网内的资源"
       : kind === "policy.firewall_rule"
-        ? "防火墙本侧的地址"
+        ? "防火墙保护的资源"
         : subject;
-  const endpoint = local ? scope + "（本侧条件 " + local + "）" : scope;
+  const endpoint = local ? scope + "（地址需匹配 " + local + "）" : scope;
   const from = incoming ? peer : endpoint,
     to = incoming ? endpoint : peer;
   const srcPort = text(f.source_port);
@@ -190,6 +195,32 @@ export function natAdvice(f: Fields, inbound: boolean, host: boolean) {
 }
 const step = (p: Route, ...k: string[]) =>
   p.steps.find((n) => k.includes(n.kind));
+// Route pages contain both the table's own configuration and paths through
+// that configuration indexed for every machine in the subnet.
+export function routeViews(kind: string, paths: Route[]): Route[] {
+  if (!["net.route", "net.route_table", "net.subnet"].includes(kind))
+    return paths;
+  const unique = new Map<string, Route>();
+  for (const path of paths) {
+    const rule = step(path, "net.route");
+    if (!rule) continue;
+    const sub = step(path, "net.subnet");
+    const key = [
+      step(path, "net.route_table")?.id,
+      rule.id,
+      sub?.id,
+      path.steps.at(-1)?.id,
+    ].join("/");
+    const old = unique.get(key);
+    if (
+      !old ||
+      (old.title.endsWith("候选") && !path.title.endsWith("候选")) ||
+      (path.title === old.title && path.steps.length < old.steps.length)
+    )
+      unique.set(key, path);
+  }
+  return [...unique.values()];
+}
 export function networkAdvice(a: Asset, edges: Edge[] = []): Explanation[] {
   if (
     a.paused ||
@@ -291,11 +322,23 @@ export function networkAdvice(a: Asset, edges: Edge[] = []): Explanation[] {
       if (!lb || !listen || !member) continue;
       const l = fields(listen),
         m = fields(member);
+      const server = step(path, "compute.instance");
+      // The backend may target a secondary NIC. The instance's primary IP
+      // is not evidence of the address selected on that NIC.
+      const adapter = step(path, "net.eni");
+      const ipFields = adapter ? fields(adapter) : server ? fields(server) : {};
+      const ip = ipFields.primary_ip || ipFields.private_ip;
+      const addressOfServer =
+        text(m.address) ||
+        (Array.isArray(ip) && ip.length !== 1 ? "" : text(ip));
       const dest = host
         ? "这台服务器"
         : nic
           ? "这张网卡"
-          : text(m.address) || member.name;
+          : server
+            ? server.name +
+              (addressOfServer ? "（" + addressOfServer + "）" : "")
+            : text(m.address) || member.name;
       const route = step(path, "lb.rule");
       const match = route ? fields(route) : {};
       const condition =
@@ -315,6 +358,7 @@ export function networkAdvice(a: Asset, edges: Edge[] = []): Explanation[] {
         state: zero ? "权重为零" : candidate ? "地址匹配" : "转发配置",
         source: "负载均衡 · " + lb.name,
         via: lb,
+        target: server,
         text:
           (defaultRoute ? "未命中其他转发规则时，" : "") +
           "访问 " +
@@ -345,39 +389,55 @@ export function networkAdvice(a: Asset, edges: Edge[] = []): Explanation[] {
             "，绑定本身不会放行端口。",
         });
     }
+  }
+  const routes = (a.paths || []).filter(
+    (path) =>
+      path.title.startsWith("路由") && path.steps.some((n) => n.id === a.id),
+  );
+  for (const path of routeViews(a.kind, routes)) {
     if (
-      path.title.startsWith("路由") &&
-      (path.steps[0].id === a.id ||
-        (nic &&
-          path.steps[0].kind === "compute.instance" &&
-          path.steps[1]?.id === a.id))
-    ) {
-      const route = step(path, "net.route");
-      if (!route) continue;
-      const f = fields(route),
-        hop = path.steps.at(-1)!;
-      const dest = text(f.destination);
-      rows.set(path.steps.map((n) => n.id).join("/"), {
-        id: route.id,
-        category: "路由",
-        via: step(path, "net.route_table"),
-        direction: "out",
-        state: candidate ? "路由待核实" : "路由配置",
-        source: "路由表 · " + (step(path, "net.route_table")?.name || "路由表"),
-        text:
-          "访问 " +
-          (dest === "0.0.0.0/0"
-            ? "没有更具体路由的 IPv4 地址"
-            : address(dest) || "未指明的地址") +
-          " 时，" +
-          (candidate ? "可能" : "按这条路由") +
-          "先发往 " +
-          (hop.id === route.id
-            ? text(f.hop_id) || "未知的下一站"
-            : (hop.kind === "net.nat" ? "NAT 网关 " : "") + hop.name) +
-          "。",
-      });
-    }
+      !["net.route", "net.route_table", "net.subnet"].includes(a.kind) &&
+      !(host && path.steps[0].id === a.id) &&
+      !(
+        nic &&
+        (path.steps[0].id === a.id ||
+          (path.steps[0].kind === "compute.instance" &&
+            path.steps[1]?.id === a.id))
+      )
+    )
+      continue;
+    const route = step(path, "net.route");
+    if (!route) continue;
+    const f = fields(route),
+      hop = path.steps.at(-1)!,
+      table = step(path, "net.route_table");
+    const dest = text(f.destination);
+    const subnet = step(path, "net.subnet");
+    const candidate = path.title.endsWith("候选");
+    rows.set(path.steps.map((n) => n.id).join("/"), {
+      id: route.id,
+      category: "路由",
+      via: table,
+      target: hop.id !== route.id ? hop : undefined,
+      direction: "out",
+      state: candidate ? "路由待核实" : "路由配置",
+      source: ["路由表", table?.name, (!host && !nic && subnet?.name) || ""]
+        .filter(Boolean)
+        .join(" · "),
+      text:
+        (text(f.source) ? "来自 " + address(f.source) + " 的请求" : "") +
+        "访问 " +
+        (dest === "0.0.0.0/0" || dest === "::/0"
+          ? "没有更具体路由的 " + (dest === "::/0" ? "IPv6" : "IPv4") + " 地址"
+          : address(dest) || "未指明的地址") +
+        " 时，" +
+        (candidate ? "可能" : "按这条路由") +
+        "先发往 " +
+        (hop.id === route.id
+          ? text(f.hop_id) || "未知的下一站"
+          : (hop.kind === "net.nat" ? "NAT 网关 " : "") + hop.name) +
+        "。",
+    });
   }
   // A reference to another security group is not a rule owned by it.
   for (const e of edges) {

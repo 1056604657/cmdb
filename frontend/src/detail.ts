@@ -1,3 +1,4 @@
+import { policyDirection, routeViews } from "./networkAdvice";
 import { type Asset, type Edge, type Profile, type Route } from "./api";
 import { kinds, labels } from "./labels";
 
@@ -63,6 +64,10 @@ const terms: Record<string, string> = {
   redirect: "重定向",
   ingress: "入站",
   egress: "出站",
+  in: "入站",
+  out: "出站",
+  inbound: "入站",
+  outbound: "出站",
 };
 export const term = (v: string) =>
   Object.hasOwn(terms, v.toLowerCase()) ? terms[v.toLowerCase()] : v;
@@ -419,8 +424,10 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
       for (const dir of ["ingress", "egress"])
         metric(
           "已加载" + term(dir) + "规则",
-          rules.filter((r) => pick(r, "direction").toLowerCase() === dir)
-            .length + " 条",
+          rules.filter(
+            (r) =>
+              policyDirection(pick(r, "direction")) === policyDirection(dir),
+          ).length + " 条",
         );
       metric("已加载绑定对象", bound.length + " 个");
     }
@@ -918,7 +925,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   add(
     "路由与下一跳",
     ["适用范围", "路由表", "源地址", "目的网段", "下一跳", "依据"],
-    routes("路由配置", "路由候选").map((p) => {
+    routeViews(a.kind, routes("路由配置", "路由候选")).map((p) => {
       const r = get(p, "net.route");
       return [
         link(get(p, "compute.instance", "net.subnet", "net.vpc")),
@@ -953,8 +960,7 @@ export function details(a: Asset, edges: Edge[], read: boolean) {
   for (const d of ["ingress", "egress", "unknown"]) {
     const inb = d === "ingress";
     const rows = [...rules.values()].filter(([r]) => {
-      const dir = pick(r, "direction").toLowerCase();
-      return d === "unknown" ? !["ingress", "egress"].includes(dir) : dir === d;
+      return policyDirection(pick(r, "direction")) === policyDirection(d);
     });
     add(
       (inb ? "入站" : d === "egress" ? "出站" : "方向未知") + "规则",

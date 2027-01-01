@@ -211,3 +211,82 @@ test("host and primary NIC describe one policy, other NICs remain distinct", () 
     assert.ok(policies.some((r) => r.source.includes("eth1")));
   }
 });
+test("firewall in/out syntax preserves source, destination, action and port", () => {
+  const f = {
+    protocol: "TCP",
+    source_ip: "10.0.0.8",
+    destination_ip: "192.0.2.20",
+    port_expr: "443",
+  };
+  for (const [direction, expected] of [
+    ["in", "in"],
+    ["OUT", "out"],
+    ["Ingress", "in"],
+    ["Outbound", "out"],
+  ]) {
+    const x = policyAdvice(
+      { ...f, direction, action: "allow" },
+      "policy.firewall_rule",
+      "边界",
+    );
+    assert.equal(x.direction, expected);
+    assert.match(x.text, /允许.*10.0.0.8.*访问.*192.0.2.20.*443/);
+  }
+  assert.equal(
+    policyAdvice({ ...f, direction: "?" }, "policy.firewall_rule", "边界")
+      .direction,
+    "unknown",
+  );
+});
+test("route details count a shared route once per subnet and next hop", () => {
+  const table = { kind: "net.route_table", id: "table", name: "core" };
+  const sub = { kind: "net.subnet", id: "s", name: "s" };
+  const route = { kind: "net.route", id: "r" };
+  const hops = [sub, table, route, nat];
+  const a = {
+    ...table,
+    fields: {},
+    profiles: {
+      r: { fields: { source: "10.0.0.0/24", destination: "0.0.0.0/0" } },
+    },
+    paths: [
+      [vm, nic, ...hops],
+      hops,
+      [...hops.slice(0, -1), { ...nat, id: "other" }],
+      [{ ...sub, id: "s2" }, table, route, nat],
+    ].map((steps) => ({ title: "路由配置", steps })),
+  };
+  const rows = networkAdvice(a);
+  assert.equal(rows.length, 3);
+  assert.match(rows[0].text, /10.0.0.0.*IPv4.*NAT 网关 egress/);
+  assert.equal(rows[0].target.id, nat.id);
+});
+test("an ENI load balancer target must not show the host primary IP", () => {
+  const lb = { kind: "lb.instance", id: "lb", name: "lb" };
+  const a = {
+    ...lb,
+    fields: {},
+    profiles: {
+      vm: { fields: { private_ip: "10.1.1.10" } },
+      nic: { fields: { primary_ip: "10.1.2.20" } },
+      m: { fields: { port: 8443 } },
+      l: { fields: { port: 443 } },
+    },
+    paths: [
+      {
+        title: "负载转发",
+        steps: [
+          lb,
+          { kind: "lb.listener", id: "l" },
+          { kind: "lb.member", id: "m" },
+          nic,
+          vm,
+        ],
+      },
+    ],
+  };
+  const row = networkAdvice(a)[0];
+  assert.match(row.text, /443.*web.*10.1.2.20.*8443/);
+  assert.doesNotMatch(row.text, /10.1.1.10/);
+  assert.equal(row.target.id, "vm");
+});

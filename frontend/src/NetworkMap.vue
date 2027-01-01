@@ -11,7 +11,7 @@ import NetworkZone from "./NetworkZone.vue";
 import NetworkLinks from "./NetworkLinks.vue";
 import Icon from "./Icon.vue";
 import { kinds } from "./labels";
-const p = defineProps<{ asset: Asset }>();
+const p = defineProps<{ asset: Asset; pending?: boolean }>();
 const emit = defineEmits<{ jump: [string]; load: [string] }>();
 const model = computed(() => networkModel(p.asset.paths || [], p.asset));
 const more = computed(() =>
@@ -94,6 +94,7 @@ const groups = computed(() =>
       :key="asset.id"
       :asset="asset"
       :model="model"
+      :pending="pending"
       @jump="emit('jump', $event)"
     />
     <div v-if="technical" class="guide">
@@ -105,7 +106,7 @@ const groups = computed(() =>
       :paths="asset.paths || []"
       @jump="emit('jump', $event)"
     />
-    <details v-if="checks.length" class="checks">
+    <details v-if="!pending && checks.length" class="checks">
       <summary>
         端口核查 · {{ checks.length }} 项 ·
         {{ checks.find((x) => x.includes("未见同端口")) || checks[0] }}
