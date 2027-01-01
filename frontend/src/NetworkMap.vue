@@ -60,6 +60,35 @@ const groups = computed(() =>
         技术架构
       </button>
     </nav>
+    <div
+      v-if="
+        host &&
+        !asset.graph_pending &&
+        asset.path_counts?.['周边网络'] === undefined
+      "
+      class="checks"
+    >
+      当前批次没有记录周边网络检查结果。重新采集这个账号和地域后可查看入口防护和跨网连接。
+    </div>
+    <div v-if="more.length || asset.network_gaps?.length" class="checks">
+      <div v-if="asset.network_gaps?.length">
+        本批次采集失败 · {{ asset.network_gaps.join("、") }}，相关路径可能不全。
+      </div>
+      <div v-if="more.length">
+        还有路径未加载
+        <button
+          class="reveal"
+          v-for="title in more"
+          :key="title"
+          @click="emit('load', title)"
+        >
+          加载更多{{ title }}（{{
+            asset.paths?.filter((p) => p.title === title).length
+          }}
+          / {{ asset.path_counts?.[title] }}）
+        </button>
+      </div>
+    </div>
     <HostJourney
       v-if="!technical"
       :key="asset.id"
@@ -157,15 +186,13 @@ const groups = computed(() =>
         </button>
       </div>
     </div>
-    <div class="foot">
+    <div class="foot" v-if="technical">
       <span v-if="model.guards.length"
         >防护对象来自网关配置，候选表示当前主机与网关的关联尚未确认。</span
       >
       <span v-else
         >已加载的路径中没有关联的网关防火墙记录，无法判断是否启用。</span
-      ><button v-for="title in more" @click="emit('load', title)">
-        加载更多{{ title }}
-      </button>
+      >
     </div>
   </div>
 </template>

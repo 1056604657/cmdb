@@ -288,8 +288,8 @@ export function overview(
         metric("公网入口", endpoint("public"), !!field("public_ip"));
         metric("转换目标", endpoint("private"), !!field("private_ip"));
       } else {
-        metric("源网段", field("source"), true);
-        metric("公网地址池", field("pool"), true);
+        metric("哪些地址使用此规则", field("source"), true);
+        metric("可用的公网出口", field("pool"), true);
       }
       links("所属网关", "net.nat");
       break;
@@ -310,9 +310,24 @@ export function overview(
       group("匹配条件", "shield", [
         row("优先级", field("priority", "rule_number")),
         row("地址族", field("family")),
-        row("来源", field("source_ip", "group_ref")),
-        row("目的", field("destination_ip", "destination_group")),
-        row("网段", field("cidr")),
+        row(
+          "谁发起访问",
+          field("source_ip") ||
+            (field("direction").toLowerCase() === "ingress"
+              ? field("cidr", "group_ref")
+              : ""),
+        ),
+        row("发起方端口", field("source_port")),
+        row(
+          "访问谁",
+          field("destination_ip", "destination_group") ||
+            (field("direction").toLowerCase() === "egress"
+              ? field("cidr")
+              : ""),
+        ),
+        ...(!["ingress", "egress"].includes(field("direction").toLowerCase())
+          ? [row("网段", field("cidr"))]
+          : []),
         row("前缀列表", field("prefix_list")),
         row("备注", field("remark")),
       ]);

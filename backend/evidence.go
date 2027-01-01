@@ -55,6 +55,19 @@ func evidenceFor(a, b Resource, rel string) Evidence {
 		}
 		return Evidence{basis, txt(s["api"]), txt(s["path"])}
 	}
+	if b.Kind == "compute.instance" && (rel == "后端主机" || rel == "绑定对象") {
+		k := "attached_id"
+		if rel == "后端主机" {
+			k = "target_ref"
+		}
+		id := fresh(&b, "primary_eni")
+		if b.Product == "BCC" {
+			id = fresh(&b, "eni_refs")
+		}
+		if id != b.Native && matches(a, k, id) {
+			return source(a, k, "实例主网卡 ID")
+		}
+	}
 	if rel == "所属日志项目" && a.Product == "BLS" {
 		return source(a, "log_project", "项目名称匹配")
 	}

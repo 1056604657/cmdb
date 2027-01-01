@@ -1,6 +1,9 @@
 package main
 
-import "gorm.io/gorm"
+import (
+	"github.com/1056604657/cmdb/backend/collector"
+	"gorm.io/gorm"
+)
 
 // Resolve related objects in one scoped query. Never use another batch to
 // decorate a path. Source URLs and retained values stay on the detail endpoint.
@@ -42,6 +45,21 @@ func profiles(tx *gorm.DB, root Resource, paths []Path, ids []string) map[string
 			}
 		}
 		out[r.ID] = Profile{r.ID, r.Kind, r.Native, r.Product, r.Name, r.Fields, units}
+	}
+	return out
+}
+
+// Failed product collection is not evidence that a particular host uses it.
+func networkGaps(report collector.Report) []string {
+	out := []string{}
+	for _, k := range []string{"VPC", "net.subnet", "bcc_interfaces", "ENI", "EIP", "net.route_table", "NAT", "SG", "ESG", "ACL", "BLB", "Classic BLB", "CLB", "ALB", "NLB", "firewall", "waf", "interconnect", "vpn"} {
+		if v, ok := report[k]; ok && v.Status == "failed" {
+			name := v.Label
+			if name == "" {
+				name = k
+			}
+			out = append(out, name)
+		}
 	}
 	return out
 }

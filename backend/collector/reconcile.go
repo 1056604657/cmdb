@@ -5,10 +5,18 @@ import "slices"
 // Compare current API observations only, before retained fields enter the snapshot.
 // Keep contradictions as reviewable references, never as traversable edges.
 func reconcile(items map[string]*Asset) {
+	primary := map[string]*Asset{}
 	claims := map[string]map[string]bool{}
 	for _, a := range items {
 		if a.Kind != vm {
 			continue
+		}
+		id := str(a.Fields["primary_eni"])
+		if a.Product == "BCC" {
+			id = str(a.Fields["eni_refs"])
+		}
+		if id != "" {
+			primary[key("net.eni", "", id)] = a
 		}
 		for _, spec := range [][3]string{{"attached_nics", "net.eni", "挂载网卡"}, {"eni_refs", "net.eni", "挂载网卡"}, {"volume_refs", "storage.disk", "挂载云盘"}} {
 			for _, v := range many(a.Fields[spec[0]]) {
@@ -27,6 +35,22 @@ func reconcile(items map[string]*Asset) {
 						a.link(spec[2], spec[1], "", v)
 					}
 				}
+			}
+		}
+	}
+	// Some providers expose a primary NIC only on the VM. Resolve exact,
+	// unique IDs in this inventory, never an address or a secondary NIC.
+	for _, a := range items {
+		for i, l := range a.Links {
+			host := primary[l.Target]
+			if host == nil || items[l.Target] != nil || len(claims[l.Target]) != 1 || !claims[l.Target][host.ID()] || l.Reason != "" {
+				continue
+			}
+			switch l.Relation {
+			case "绑定对象":
+				a.Links[i].Target = host.Key()
+			case "后端网卡":
+				a.Links[i] = Link{Relation: "后端主机", Target: host.Key()}
 			}
 		}
 	}
@@ -60,6 +84,23 @@ func reconcile(items map[string]*Asset) {
 			}
 			reason := ""
 			switch l.Relation {
+			case "绑定公网 IP", "关联网卡公网地址":
+				if a.Kind != vm && a.Kind != "net.eni" {
+					break
+				}
+				for _, binding := range b.Links {
+					if binding.Relation != "绑定对象" || binding.Target == identity {
+						continue
+					}
+					// EIP may point at the VM while its reverse reference is
+					// reported by the NIC, or vice versa. Both are consistent.
+					target := items[binding.Target]
+					if target != nil && ((target.Kind == "net.eni" && a.Kind == vm && str(target.Fields["instance_ref"]) == a.ID()) ||
+						(target.Kind == vm && a.Kind == "net.eni" && str(a.Fields["instance_ref"]) == target.ID())) {
+						continue
+					}
+					reason = "公网地址的绑定对象与本端记录不一致"
+				}
 			case "挂载文件系统", "关联负载均衡", "所属子网", "使用路由表", "绑定网络 ACL", "防护负载均衡", "保护网关":
 				if different("vpc_ref") {
 					reason = "两端 VPC 不一致"

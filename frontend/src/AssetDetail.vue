@@ -13,6 +13,7 @@ import {
 import { details, ordered, raw } from "./detail";
 import { kinds, labels } from "./labels";
 import Icon from "./Icon.vue";
+import NetworkAdvice from "./NetworkAdvice.vue";
 import ResourceOverview from "./ResourceOverview.vue";
 import CopyButton from "./CopyButton.vue";
 import { visibleColumns, visiblePaths, detailGroups } from "./resourceLayout";
@@ -28,6 +29,7 @@ const emit = defineEmits<{
   jump: [string];
   load: [string];
   preview: [];
+  expand: [];
   graph: [];
   tag: [string];
 }>();
@@ -129,6 +131,16 @@ const fields = computed(() =>
       </div>
     </section>
     <slot />
+    <NetworkAdvice
+      v-if="!relationsPending && (relations || ['policy.rule','policy.acl_rule','policy.firewall_rule','net.dnat','net.snat'].includes(asset.kind))"
+      :asset="asset"
+      :edges="edges"
+      :more="more"
+      @jump="emit('jump', $event)"
+      @load="emit('load', $event)"
+      @graph="emit('graph')"
+      @expand="emit('expand')"
+    />
     <div
       v-if="relations && categories.length > 1"
       class="resource-groups"

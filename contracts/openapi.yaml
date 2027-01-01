@@ -576,6 +576,10 @@ paths:
                 type: object
                 properties:
                   batch: {type: integer, description: 必须与详情的 batch 相同，否则重新请求详情}
+                  network_gaps:
+                    type: array
+                    description: 仅云服务器请求 include_path_profiles=1 且有 coverage.read 权限并保留本批次报告时提供，列出采集失败的网络产品，不表示主机一定使用该产品
+                    items: {type: string}
                   profiles:
                     $ref: '#/components/schemas/Profiles'
                   items:

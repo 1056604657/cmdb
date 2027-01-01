@@ -86,7 +86,9 @@ with sync_playwright() as pw:
     vpc = page.locator('.journey .vpc > button').get_attribute('data-resource')
     lb = page.locator('.journey .in button').filter(has_text='负载均衡 LB').get_attribute('data-node')
     page.wait_for_timeout(400)
-    assert sorted(page.evaluate("calls")) == sorted([vpc, lb])
+    assert vpc and lb
+    # The host publication carries its peripheral resources.
+    assert page.evaluate("calls") == []
     assert set(page.evaluate("titles")) == {host, "egress"}
     page.locator(".tabs").get_by_text("变更记录").click()
     page.locator(".tabs").get_by_text("资源详情").click()

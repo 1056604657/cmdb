@@ -213,6 +213,7 @@ export const labels: Record<string, string> = {
   conditions: "规则条件",
   redirect_code: "重定向状态码",
   redirect_protocol: "重定向协议",
+  nic_public_ips: "网卡公网地址",
   eip_ref: "公网 IP ID",
   enabled: "是否启用",
   timeout: "超时",

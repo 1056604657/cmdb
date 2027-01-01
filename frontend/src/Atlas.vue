@@ -481,7 +481,7 @@ const stats = computed(() => [
           </summary>
           {{
             m.coverage.published_failures.join("、")
-          }}。相关资源和关系可能缺失。
+          }}。这些产品的关系可能未更新，不能据此判断资源已删除。
         </details>
         <details v-if="stale.length">
           <summary>未计入架构的历史记录 · {{ stale.length }} 项</summary>
@@ -537,7 +537,7 @@ const stats = computed(() => [
           </div>
           <details v-if="isolated.length || issues.length">
             <summary>
-              未关联 {{ isolated.length }} 项{{
+              暂无直接关联 {{ isolated.length }} 项{{
                 m.coverage ? " · 采集质量待核查 " + issues.length + " 项" : ""
               }}
             </summary>
@@ -764,10 +764,9 @@ const stats = computed(() => [
             </p>
           </details>
           <details open>
-            <summary>未关联资源 · {{ isolated.length }}</summary>
+            <summary>暂无直接关联的资源 · {{ isolated.length }}</summary>
             <p>
-              本批次没有已确认的直接关系。空闲云盘和未绑定的公网 IP
-              可能属于正常情况。
+              本批次无法按 ID 确认直接关系。部分产品只返回内嵌字段或地址，空闲云盘和未绑定的公网 IP 也可能没有关联。这不代表资源缺失。
             </p>
             <button
               class="finding"

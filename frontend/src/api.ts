@@ -37,6 +37,7 @@ export interface Profile extends Omit<Node, "scope"> {
   units?: Record<string, string>;
 }
 export interface Asset extends Node {
+  network_gaps?: string[];
   profiles?: Record<string, Profile>;
   paths?: Route[];
   paused?: boolean;

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, shallowReactive, watch, onUnmounted } from "vue";
-import { api, type Asset, type Step, type Route } from "./api";
+import { computed, ref, watch } from "vue";
+import type { Asset, Route, Step } from "./api";
 import { useHighlight } from "./highlight";
 import { networkModel } from "./network";
+import { currentFields, networkAdvice } from "./networkAdvice";
 import NetworkZone from "./NetworkZone.vue";
 import { kinds } from "./labels";
 import Icon from "./Icon.vue";
@@ -13,210 +14,188 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ jump: [string] }>();
 const highlight = useHighlight();
-const incoming = ref(0),
-  outgoing = ref(0);
 const paths = computed(() => props.asset.paths || []);
-const contains = (r: Route, id: string) => r.steps.some((n) => n.id === id);
-const find = (r: Route | undefined, kind: string) =>
-  r?.steps.find((n) => n.kind === kind);
-const collect = (titles: string[]) =>
-  titles.flatMap((t) =>
-    paths.value.filter((r) => r.title === t && contains(r, props.asset.id)),
-  );
-const entries = computed(() => collect(["负载转发", "公网绑定", "DNAT 候选"]));
-const exits = computed(() => collect(["路由配置", "路由候选", "SNAT 候选"]));
-const entry = computed(() => entries.value[incoming.value]);
-const exit = computed(() => exits.value[outgoing.value]);
 const roles: Record<string, string> = {
-  "net.eip": "公网地址 · 外部访问的入口",
-  "lb.instance": "负载均衡 LB · 分配请求",
-  "lb.listener": "监听器 · 接收指定端口的请求",
-  "lb.rule": "转发规则 · 按访问条件分流",
-  "lb.group": "服务器组 · 选择处理请求的机器",
-  "lb.ip_group": "IP 组 · 选择目标地址",
-  "lb.member": "后端目标 · 交给服务器处理",
-  "lb.ip_member": "后端目标 · 交给指定地址",
-  "net.route_table": "路由表 · 决定下一站",
-  "net.route": "路由规则 · 匹配目的地址",
-  "net.snat": "出站转换 SNAT · 替换来源地址",
-  "net.dnat": "入站转换 DNAT · 改写目标地址",
+  "net.eip": "公网地址",
+  "lb.instance": "负载均衡 LB",
+  "lb.listener": "接收请求",
+  "lb.rule": "匹配访问条件",
+  "lb.group": "选择服务器组",
+  "lb.ip_group": "选择 IP 组",
+  "lb.member": "后端目标",
+  "lb.ip_member": "后端地址",
+  "net.route_table": "查路由表",
+  "net.route": "按目标地址选路",
+  "net.snat": "转换来源 SNAT",
+  "net.dnat": "转换目标 DNAT",
   "net.nat": "地址转换网关 NAT",
-  "net.vpn": "加密隧道 VPN · 连接远端网络",
+  "net.vpn": "加密隧道 VPN",
 };
-function steps(r?: Route) {
-  return (
-    r?.steps.filter(
-      (n) =>
-        n.id !== props.asset.id &&
-        ((n === r.steps.at(-1) && r.title.startsWith("路由")) ||
-          !["net.subnet", "net.vpc", "net.eni"].includes(n.kind)),
-    ) || []
-  );
-}
+const selected = ref({ in: "", out: "" });
+const signature = (r: Route) => r.title + r.steps.map((s) => s.id).join("/");
+const get = (r: Route, k: string) => r.steps.find((n) => n.kind === k);
 function label(r: Route) {
-  const rule =
-    find(r, "lb.rule") ||
-    find(r, "net.route") ||
-    find(r, "net.snat") ||
-    find(r, "net.dnat");
-  const target =
-    find(r, "lb.member") ||
-    find(r, "lb.ip_member") ||
-    find(r, "net.nat") ||
-    steps(r).at(-1);
-  return (
-    (r.title === "负载转发"
-      ? find(r, "net.eip")
-        ? "公网转发"
-        : "负载转发"
-      : r.title) +
-    " · " +
-    [rule?.note?.replace(/^转发 · /, "") || rule?.name, target?.name]
-      .filter(Boolean)
-      .join(" · ")
+  const name =
+    get(r, "lb.instance")?.name ||
+    get(r, "net.nat")?.name ||
+    get(r, "net.eip")?.name ||
+    get(r, "net.route_table")?.name;
+  const n = get(r, "lb.listener") || get(r, "net.route");
+  return [
+    r.title,
+    name,
+    n?.note,
+    get(r, "lb.rule")?.name ||
+      get(r, "net.dnat")?.name ||
+      get(r, "net.snat")?.name ||
+      get(r, "lb.group")?.via,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const explanations: Record<string, string> = {
+  负载转发: "负载均衡按条件选择后端",
+  负载转发候选: "IP 组与本机地址匹配",
+  公网绑定: "公网地址直接关联",
+  "DNAT 候选": "公网请求转入内网",
+  "SNAT 候选": "可能使用的出口地址",
+  路由配置: "子网指定的下一站",
+  路由候选: "来源网段匹配，路由表待确认",
+};
+function lane(key: "in" | "out", name: string, titles: string[]) {
+  // A route whose next hop happens to be this server is not its own exit.
+  const all = titles.flatMap((t) =>
+    paths.value.filter(
+      (r) =>
+        r.title === t &&
+        (key === "in" ? r.steps.at(-1) : r.steps[0])?.id === props.asset.id,
+    ),
   );
+  // Collapse only identical forwarding chains. Present the matching rules
+  // as alternatives, never as sequential hops or additional servers.
+  const branches = new Map<
+    string,
+    { r: Route; rules: Step[]; fallback: boolean }
+  >();
+  for (const r of all) {
+    if (selected.value[key] && signature(r) !== selected.value[key]) continue;
+    const id = signature({
+      ...r,
+      steps: r.steps.filter((n) => n.kind !== "lb.rule"),
+    });
+    const branch = branches.get(id) || { r, rules: [], fallback: false };
+    const rule = get(r, "lb.rule");
+    if (rule) branch.rules.push(rule);
+    if (r.steps.some((n) => n.via === "默认转发")) branch.fallback = true;
+    branches.set(id, branch);
+  }
+  return { key, name, all, items: [...branches.values()] };
 }
 const lanes = computed(() => [
-  {
-    key: "in",
-    name: "请求从哪里来",
-    list: entries.value,
-    index: incoming.value,
-    route: entry.value,
-    explain:
-      entry.value?.title === "公网绑定"
-        ? "公网地址直接绑定，能否访问还要看安全规则。"
-        : entry.value?.title === "DNAT 候选"
-          ? "目标地址匹配这台机器，实际转发待核实。"
-          : find(entry.value, "net.eip")
-            ? "公网入口配置了到这台服务器的转发规则。"
-            : "已配置转发，入口是否对公网开放待核实。",
-  },
-  {
-    key: "out",
-    name: "服务器如何主动访问外部",
-    list: exits.value,
-    index: outgoing.value,
-    route: exit.value,
-    explain:
-      exit.value?.title === "SNAT 候选"
-        ? "源网段匹配，可能借用网关的公网地址对外访问。"
-        : exit.value?.title === "路由候选"
-          ? "来源地址匹配，还需确认这台机器是否使用这张路由表。"
-          : "按目的地址选择下一站，最终能否到达还需验证。",
-  },
+  lane("in", "请求从哪里来", [
+    "负载转发",
+    "公网绑定",
+    "DNAT 候选",
+    "负载转发候选",
+  ]),
+  lane("out", "本机如何访问外部", ["路由配置", "路由候选", "SNAT 候选"]),
 ]);
-function select(key: string, event: Event) {
-  (key === "in" ? incoming : outgoing).value = Number(
-    (event.target as HTMLSelectElement).value,
+function hops(r: Route) {
+  return r.steps.filter(
+    (n) =>
+      n.id !== props.asset.id &&
+      n.kind !== "lb.rule" &&
+      (!["net.subnet", "net.eni", "net.vpc"].includes(n.kind) ||
+        n.via === "下一跳"),
   );
 }
+function info(n: Step) {
+  const f = currentFields(props.asset, n.id);
+  if (n.kind === "lb.member" || n.kind === "lb.ip_member")
+    return n.note?.replace(/unhealthy/i, "异常").replace(/healthy/i, "健康");
+  if (n.kind === "net.route" && f.destination)
+    return (
+      "发往 " +
+      (f.destination === "0.0.0.0/0" ? "其他 IPv4 地址" : f.destination)
+    );
+  if (n.kind === "net.snat" && f.source)
+    return f.source + " → " + (f.pool || "出口地址待确认");
+  if (n.kind === "net.dnat" && f.public_ip && f.private_ip)
+    return [
+      f.protocol,
+      f.public_ip + ":" + (f.public_port || "?"),
+      "→",
+      f.private_ip + ":" + (f.private_port || "?"),
+    ].join(" ");
+  return n.note !== n.name ? n.note : "";
+}
 const controls = computed(() =>
-  props.model.protection.filter((x) =>
-    [
-      "policy.group",
-      "policy.enterprise",
-      "policy.acl",
-      "policy.acl_rule",
-    ].includes(x.node.kind),
+  props.model.protection.filter(
+    (x) =>
+      x.node.kind !== "policy.rule" &&
+      (x.node.kind !== "policy.acl_rule" ||
+        !props.model.protection.some((p) => p.node.kind === "policy.acl")),
   ),
 );
-const nat = computed(() => find(exit.value, "net.nat"));
-const conversions = computed(() => {
-  const gateway = nat.value;
-  const nic = find(exit.value, "net.eni");
-  if (!gateway || !nic || !exit.value.title.startsWith("路由")) return [];
-  return exits.value
-    .filter(
-      (r) =>
-        r.title === "SNAT 候选" &&
-        contains(r, gateway.id) &&
-        contains(r, nic.id),
-    )
-    .flatMap((r) => r.steps.filter((s) => s.kind === "net.snat"));
-});
-const guards = computed(() => {
-  const id = nat.value?.id;
-  if (!id) return [];
-  const matched = paths.value.filter(
-    (r) => r.title.startsWith("网关防护") && contains(r, id),
+const services = computed(() => {
+  const rules = networkAdvice(props.asset).filter(
+    (r) => r.service && r.securityGroup,
   );
-  return [
-    ...new Map(
-      matched.flatMap((r) =>
-        r.steps
-          .filter(
-            (n) => n.kind === "policy.firewall" || n.kind === "policy.boundary",
-          )
-          .map((n) => [n.id, n] as const),
-      ),
-    ).values(),
-  ];
+  return ["in", "out"].map((dir, i) => {
+    const list = rules.filter((r) => r.direction === dir);
+    const summary = ["允许", "拒绝", "动作未明确"].flatMap((state) => {
+      const ports = [
+        ...new Set(list.filter((r) => r.state === state).map((r) => r.service)),
+      ];
+      return ports.length ? [state + " " + ports.join("、")] : [];
+    });
+    return {
+      name: i ? "出站" : "入站",
+      text: summary.join(" · ") || "未取得相关规则",
+    };
+  });
 });
-// The host paths stop at the load balancer and VPC. Look up just these
-// parents, never assume an account-wide firewall or interconnect applies.
-const lb = computed(() => find(entry.value, "lb.instance"));
-const parents = computed(() =>
-  [lb.value, ...props.model.roots.map((x) => x.node)].filter(
-    (x): x is Step => !!x,
-  ),
-);
-const context = shallowReactive(new Map<string, Asset | null>());
-const unavailable = shallowReactive(new Set<string>());
-const abort = new AbortController();
-onUnmounted(() => abort.abort());
-watch(
-  parents,
-  (nodes) => {
-    for (const n of nodes) {
-      if (context.has(n.id)) continue;
-      context.set(n.id, null);
-      api<Asset>(
-        "resources/" + n.id + "?view=overview",
-        "GET",
-        undefined,
-        abort.signal,
-      )
-        .then((a) => {
-          if (
-            a?.id === n.id &&
-            a.batch === props.asset.batch &&
-            a.scope === props.asset.scope &&
-            !a.paused &&
-            !a.missing &&
-            !a.graph_pending
+const related = computed(() => {
+  const rows = new Map<
+    string,
+    { parent: Step; node: Step; description: string; possible: boolean }
+  >();
+  for (const r of paths.value) {
+    let parent: Step | undefined, node: Step | undefined;
+    let description = "";
+    if (r.title === "周边网络") {
+      parent = r.steps[1];
+      node = r.steps.at(-1);
+      if (parent?.kind === "lb.group") {
+        if (
+          paths.value.some(
+            (p) =>
+              p.title === "负载转发" && get(p, "lb.group")?.id === parent?.id,
           )
-            context.set(n.id, a);
-          else unavailable.add(n.id);
-        })
-        .catch(() => {
-          if (!abort.signal.aborted) unavailable.add(n.id);
-        });
+        )
+          continue;
+        description = "服务器组成员，尚未确认转发路径";
+      } else if (node?.kind === "edge.waf")
+        description = "网站防护 WAF，过滤恶意请求";
+      else if (node?.kind === "net.cen")
+        description = "云企业网 CEN，连接不同私有网络";
+      else if (node?.kind === "net.peer") description = "与另一个私有网络互联";
+      else if (node?.kind === "policy.firewall")
+        description = "公网地址关联的防火墙";
+      else description = "负载均衡入口的安全组";
+    } else if (r.title.startsWith("网关防护")) {
+      node = get(r, "policy.firewall");
+      parent = get(r, "net.nat");
+      description = "网关边界的防火墙";
     }
-  },
-  { immediate: true },
-);
-const adjacent = computed(() =>
-  parents.value.flatMap((parent) => {
-    const web = parent.kind === "lb.instance";
-    const type = web ? "边缘服务" : "专线互联";
-    const list = context.get(parent.id)?.paths || [];
-    return list
-      .filter((r) => r.title === type && contains(r, parent.id))
-      .flatMap((r) =>
-        r.steps
-          .filter((s) =>
-            web
-              ? s.kind === "edge.waf"
-              : ["net.cen", "net.peer"].includes(s.kind),
-          )
-          .map((node) => ({ node, parent, web })),
-      );
-  }),
-);
-
-// Link the final inbound step and the first outbound step to the host row.
-// Card heights vary with names, warnings, and the selected path.
+    if (!parent || !node) continue;
+    const id = parent.id + "/" + node.id,
+      possible = r.title.endsWith("候选");
+    if (!rows.has(id) || !possible)
+      rows.set(id, { node, parent, description, possible });
+  }
+  return [...rows.values()];
+});
 const grid = ref<HTMLElement>();
 const lines = ref<{ key: string; d: string; candidate: boolean }[]>([]);
 watch(
@@ -226,37 +205,43 @@ watch(
     const observer = new ResizeObserver(() => {
       const host = root.querySelector(".chosen")?.getBoundingClientRect();
       const box = root.getBoundingClientRect();
-      const middle = root.querySelector(".center")!.getBoundingClientRect();
-      if (!host) {
+      const middle = root.querySelector(".center")?.getBoundingClientRect();
+      if (!host || !middle || !box.width) {
         lines.value = [];
         return;
       }
-      const y = host.top + host.height / 2 - box.top;
-      lines.value = lanes.value.flatMap((lane) => {
-        const left = lane.key === "in";
-        const card = root
-          .querySelector(
-            left
-              ? ".in .chain button:last-child"
-              : ".out .chain button:first-child",
-          )
-          ?.getBoundingClientRect();
-        if (!card) return [];
-        const cy = card.top + card.height / 2 - box.top;
-        const start = (left ? card.right : middle.right) - box.left;
-        const end = (left ? middle.left : card.left) - box.left - 3;
-        const ty = left ? y : cy;
-        return [
-          {
-            key: lane.key,
-            candidate: lane.route.title.endsWith("候选"),
-            d: `M${start} ${left ? cy : y} H${start + 19} V${ty} H${end} m-6 -5 l6 5 -6 5`,
-          },
-        ];
+      const zoom = root.offsetWidth / box.width;
+      const y = (host.top + host.height / 2 - box.top) * zoom;
+      lines.value = lanes.value.flatMap(({ key }) => {
+        const left = key === "in";
+        return [...root.querySelectorAll("." + key + " .branch")].map((el) => {
+          const card = el.getBoundingClientRect(),
+            cy = (card.top + card.height / 2 - box.top) * zoom;
+          const start = ((left ? card.right : middle.right) - box.left) * zoom;
+          const end = ((left ? middle.left : card.left) - box.left) * zoom - 3;
+          const candidate = el.classList.contains("candidate");
+          const targetY = y + (candidate ? 13 : -6);
+          return {
+            key,
+            candidate,
+            d:
+              "M" +
+              start +
+              " " +
+              (left ? cy : targetY) +
+              " H" +
+              (start + (candidate ? 24 : 12)) +
+              " V" +
+              (left ? targetY : cy) +
+              " H" +
+              end +
+              " m-6 -5 l6 5 -6 5",
+          };
+        });
       });
     });
     root
-      .querySelectorAll("section,.place,.chain button")
+      .querySelectorAll("section,.place,.branch")
       .forEach((el) => observer.observe(el));
     cleanup(() => observer.disconnect());
   },
@@ -267,102 +252,111 @@ watch(
   <div class="journey">
     <div class="lead">
       <b>这台服务器的网络路径</b
-      ><span
-        >分别展示来访请求和服务器主动发起的访问。虚线表示待核实，点击资源可查看详情。</span
-      >
+      ><span>左右分支分别表示入站、出站 · 虚线待核实 · 点击资源查看配置</span>
     </div>
     <div class="journey-grid" ref="grid">
       <svg class="connections" aria-hidden="true">
         <path
-          v-for="line in lines"
-          :key="line.key"
+          v-for="(line, i) in lines"
+          :key="i"
           :d="line.d"
-          :stroke="line.key === 'in' ? '#2261c9' : '#047769'"
+          :stroke="
+            line.candidate
+              ? '#af7619'
+              : line.key === 'in'
+                ? '#2261c9'
+                : '#047769'
+          "
           :stroke-dasharray="line.candidate ? '5 3' : undefined"
         />
       </svg>
       <section v-for="lane in lanes" :key="lane.key" :class="lane.key">
         <h3>
-          <i>{{ lane.key === "in" ? "01" : "03" }}</i>{{ lane.name }}
+          <i>{{ lane.key === "in" ? "01" : "03" }}</i
+          >{{ lane.name }} · {{ lane.all.length }} 条配置
         </h3>
-        <template v-if="lane.route">
-          <select
-            v-if="lane.list.length > 1"
-            :aria-label="lane.key === 'in' ? '选择访问入口' : '选择访问出口'"
-            :value="lane.index"
-            @change="select(lane.key, $event)"
+        <select
+          v-if="lane.all.length > 1"
+          :aria-label="lane.key === 'in' ? '选择访问入口' : '选择访问出口'"
+          v-model="selected[lane.key]"
+        >
+          <option value="">显示所有已加载路径</option>
+          <option
+            v-for="(r, i) in lane.all"
+            :key="signature(r)"
+            :value="signature(r)"
           >
-            <option v-for="(r, i) in lane.list" :key="i" :value="i">
-              {{ i + 1 }} / {{ lane.list.length }}　{{ label(r) }}
-            </option>
-          </select>
-          <p :class="{ uncertain: lane.route.title.endsWith('候选') }">
-            {{ lane.explain }}
-          </p>
+            {{ i + 1 }} · {{ label(r) }}
+          </option>
+        </select>
+        <div class="chain" v-if="lane.items.length">
           <div
-            class="chain"
-            :class="{ candidate: lane.route.title.endsWith('候选') }"
+            v-for="{ r, rules, fallback } in lane.items"
+            :key="signature(r)"
+            class="branch"
+            :class="{ candidate: r.title.endsWith('候选') }"
           >
-            <button
-              v-for="n in steps(lane.route)"
-              :data-node="n.id"
-              :key="n.id"
-              :data-highlight="highlight(n.id)"
-              @click="emit('jump', n.id)"
+            <strong>{{ explanations[r.title] }}</strong><small
+              v-if="r.title.endsWith('候选')"
+              class="uncertain"
+              >待核实</small
             >
-              <small>{{ roles[n.kind] || kinds[n.kind] || n.kind }}</small>
-              <b>{{ n.name }}</b><span v-if="n.note && n.note !== n.name">{{
-                n.note
-              }}</span
-              ><span class="uncertain" v-if="n.warning">{{ n.warning }}</span>
-              <span
-                v-if="
-                  asset.profiles?.[n.id]?.fields.weight === 0 ||
-                  asset.profiles?.[n.id]?.fields.weight === '0'
-                "
-                class="uncertain"
-                >权重为零，不能据此认定正在接收请求</span
+            <p v-if="get(r, 'net.eni') || get(r, 'net.subnet')" class="linkage">
+              {{ lane.key === "in" ? "送往" : "从" }}
+              {{ get(r, "net.eni")?.name || get(r, "net.subnet")?.name
+              }}{{ lane.key === "out" ? " 发出" : "" }}
+            </p>
+            <template v-for="n in hops(r)" :key="n.id"
+              ><button
+                :data-node="n.id"
+                :data-highlight="highlight(n.id)"
+                @click="emit('jump', n.id)"
               >
-            </button>
+                <small>{{ roles[n.kind] || kinds[n.kind] }}</small>
+                <b>{{ n.name }}</b>
+                <span v-if="info(n)">{{ info(n) }}</span>
+                <span v-if="n.warning" class="uncertain">{{ n.warning }}</span>
+                <span
+                  v-if="
+                    String(asset.profiles?.[n.id]?.fields.weight) === '0' ||
+                    n.via?.endsWith('权重 0')
+                  "
+                  class="uncertain"
+                  >权重为零，不能认定正在接收请求</span
+                >
+              </button>
+              <div
+                v-if="n.kind === 'lb.listener' && (rules.length || fallback)"
+                class="options"
+              >
+                <button
+                  v-for="rule in rules"
+                  :key="rule.id"
+                  :data-node="rule.id"
+                  :data-highlight="highlight(rule.id)"
+                  @click="emit('jump', rule.id)"
+                >
+                  <small>匹配条件</small><b>{{ rule.name }}</b
+                  ><span>{{ info(rule) }}</span>
+                </button>
+                <small v-if="fallback"
+                  >{{
+                    rules.length ? "或 " : ""
+                  }}未匹配其他规则时默认转发</small
+                >
+              </div>
+            </template>
           </div>
-          <div
-            class="protection"
-            v-if="lane.key === 'out' && conversions.length"
-          >
-            <strong>对外可能使用哪个地址</strong>
-            网卡与网关的地址转换规则匹配，实际出口待核实。
-            <button
-              v-for="n in conversions"
-              :key="n.id"
-              :data-highlight="highlight(n.id)"
-              @click="emit('jump', n.id)"
-            >
-              {{ n.note || n.name }}
-            </button>
-          </div>
-          <div class="protection" v-if="lane.key === 'out' && guards.length">
-            <strong>网关防火墙</strong>控制网关边界的访问，是否经过待核实
-            <button
-              v-for="n in guards"
-              :key="n.id"
-              :data-highlight="highlight(n.id)"
-              @click="emit('jump', n.id)"
-            >
-              {{ n.name }}
-            </button>
-          </div>
-        </template>
+        </div>
         <p v-else>
-          已加载的配置中未找到{{
-            lane.key === "in"
-              ? "访问入口，仍可能存在其他访问方式。"
-              : "出站路径，无法判断能否访问外网。"
-          }}
+          当前未取得{{
+            lane.key === "in" ? "入口" : "出口"
+          }}路径，不能据此判断是否能访问。
         </p>
       </section>
       <section class="center">
-        <h3><i>02</i>哪台机器处理请求</h3>
-        <p>外框是私有网络，子网是其中划分的地址范围。</p>
+        <h3><i>02</i>服务器在哪里</h3>
+        <p>私有网络包含子网，服务器通过网卡接入。</p>
         <NetworkZone
           v-for="item in [...model.roots, ...model.unplaced]"
           :key="item.node.id"
@@ -370,64 +364,52 @@ watch(
           :focus="asset.id"
           @jump="emit('jump', $event)"
         />
-        <div class="protection" v-if="controls.length">
-          <strong><Icon name="shield" />谁能进出</strong>
-          <p>
-            安全组限制服务器或网卡的访问，网络 ACL
-            管理子网边界。两层规则都要核对。
-          </p>
+        <div class="protection">
+          <strong><Icon name="shield" />访问限制</strong>
+          <span>安全组约束机器或网卡，子网规则约束整个子网。</span>
           <button
-            v-for="{ node: n } in controls"
-            :key="n.id"
-            :data-highlight="highlight(n.id)"
-            @click="emit('jump', n.id)"
+            v-for="{ node, labels } in controls"
+            :key="node.id"
+            :data-highlight="highlight(node.id)"
+            @click="emit('jump', node.id)"
           >
-            {{ kinds[n.kind] }} · {{ n.name }}
+            {{ kinds[node.kind] }} · {{ node.name
+            }}<small>{{ [...labels].join("、") }}</small>
           </button>
+          <span v-for="s in services" :key="s.name"
+            >{{ s.name }} · {{ s.text }}</span
+          >
         </div>
-        <p v-else>未取得访问规则，不能确认哪些请求会被允许。</p>
       </section>
     </div>
-    <div class="extras" v-if="adjacent.length">
-      <div v-for="{ node, parent, web } in adjacent" :key="parent.id + node.id">
-        <strong>{{
-          web
-            ? "网站防护 WAF"
-            : node.kind === "net.cen"
-              ? "跨网络连接 CEN"
-              : "网络对等连接"
-        }}</strong>
+    <div v-if="related.length" class="extras">
+      <strong>关联防护与网络连接</strong>
+      <span
+        >这些配置与图中的资源有关，是否经过它们还取决于域名、路由和策略。</span
+      >
+      <div
+        v-for="{ parent, node, description, possible } in related"
+        :key="parent.id + node.id"
+      >
         <button
-          :data-highlight="highlight(node.id)"
+          @click="emit('jump', parent.id)"
+          :data-highlight="highlight(parent.id)"
+        >
+          {{ parent.name }}
+        </button>
+        <span>{{ description }}{{ possible ? "（网关路径待核实）" : "" }}</span>
+        <button
+          v-if="parent.id !== node.id"
           @click="emit('jump', node.id)"
+          :data-highlight="highlight(node.id)"
         >
           {{ node.name }}
         </button>
-        {{
-          web
-            ? "关联负载均衡 " +
-              parent.name +
-              "，用于过滤网站攻击。需核实访问域名是否经过它。"
-            : "连接私有网络 " +
-              parent.name +
-              "，可用于内网互联。访问其他网络还需要路由和授权。"
-        }}
       </div>
     </div>
-    <p v-if="parents.some((n) => unavailable.has(n.id))" class="uncertain">
-      部分关联配置未能加载，网站防护或跨网络连接可能显示不全。
+    <p class="scope-note">
+      仅展示当前账号、地域和批次的配置，无法从中判断服务是否正在运行。缺少独立接口时，主网卡和公网地址等信息可能只出现在服务器字段中。
     </p>
-    <details class="terms">
-      <summary>看懂图中的网络产品与限制</summary>
-      <p>
-        LB 把请求分给后端机器。NAT 在内外地址之间做转换。CEN
-        让不同私有网络互联。WAF
-        检查网站请求，防火墙管理网络边界，安全组规定哪些访问可以进出机器。
-      </p>
-      <p>
-        图中只展示当前账号、地域和采集批次中已加载的关联。未显示的防护或互联可能尚未采集或无权查看。配置不能证明实际访问成功。
-      </p>
-    </details>
   </div>
 </template>
 <style scoped>
@@ -501,9 +483,10 @@ i {
 }
 .chain {
   display: grid;
-  gap: 19px;
+  gap: 12px;
+  margin-top: 10px;
 }
-.chain button,
+.branch,
 .protection,
 .extras {
   border: 1px solid #d8e2ef;
@@ -517,29 +500,102 @@ i {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.chain button {
+
+.branch {
   border-left: 3px solid var(--tone);
-  font-size: 14px;
-  position: relative;
+  display: block;
+  font-size: 13px;
+  color: var(--tone);
 }
-.chain button:hover {
-  background: #eef5ff;
+.branch.candidate {
+  border: 1.5px dashed #bb8328;
+}
+.branch > small {
+  float: right;
+}
+.journey .linkage {
+  font-size: 12px;
+  margin: 4px 0;
+}
+.chain button {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  text-align: left;
+  white-space: normal;
+  padding: 6px 4px;
+  color: #233b5d;
+  background: transparent;
+  line-height: 1.45;
+  min-width: 0;
+  height: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.chain button:hover,
+.extras button:hover,
+.protection button:hover {
+  background: #eaf2ff;
 }
 .chain small,
 .chain span {
   color: var(--tone);
   font-size: 12px;
 }
-.chain button + button:before {
-  content: "↓";
-  position: absolute;
-  top: -21px;
-  left: 49%;
-  color: var(--tone);
-  font-size: 16px;
+.chain button + button {
+  border-top: 1px solid #edf1f7;
 }
-.candidate button {
-  border: 1.5px dashed #bb8328;
+.chain button + button:before,
+.options + button:before {
+  content: "↓";
+  color: var(--tone);
+}
+.options {
+  padding: 3px 7px;
+  border-left: 2px solid #b6cbf0;
+  margin-left: 9px;
+  background: #f6f9fe;
+}
+.options > small {
+  display: block;
+  padding: 4px;
+}
+.options button + button:before {
+  content: "或";
+}
+.chain span {
+  flex-basis: 100%;
+}
+.protection button {
+  display: grid;
+  gap: 1px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.protection small {
+  color: #516682;
+}
+.extras > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  border-top: 1px solid #dbe5f2;
+  padding: 5px 0;
+}
+.extras button {
+  min-width: 0;
+}
+.journey .scope-note {
+  font-size: 12px;
+}
+@container (max-width:600px) {
+  .extras > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
 .journey .uncertain {
   color: #945600;

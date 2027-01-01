@@ -6,6 +6,8 @@ export const networkTitles = [
   "网关防护候选",
   "公网绑定",
   "负载转发",
+  "负载转发候选",
+  "周边网络",
   "安全策略",
   "子网策略",
   "路由配置",
@@ -70,6 +72,23 @@ export function networkModel(paths: Route[], focus?: Asset) {
     } else if (primaryId || fresh("primary_mac")) {
       host.links.add("主网卡 · " + (fresh("primary_mac") || primaryId));
     }
+    for (const k of ["public_ip", "nic_public_ips"]) {
+      const value = fresh(k).split(",").filter(Boolean).join("、");
+      if (
+        value &&
+        !paths.some(
+          (r) =>
+            r.title === "公网绑定" &&
+            r.steps.some((n) => n.id === focus.id) &&
+            r.steps.some(
+              (n) =>
+                n.kind === "net.eip" &&
+                focus.profiles?.[n.id]?.fields.address === value,
+            ),
+        )
+      )
+        host.links.add("实例报告的公网地址 · " + value);
+    }
     if (!parents.has(focus.id) && fresh("subnet_ref"))
       host.links.add("实例子网 ID · " + fresh("subnet_ref"));
     if (!parents.has(focus.id) && fresh("vpc_ref"))
@@ -91,7 +110,7 @@ export function networkModel(paths: Route[], focus?: Asset) {
     }
   }
   for (const { title, steps } of paths) {
-    if (!networkTitles.includes(title)) continue;
+    if (!networkTitles.includes(title) || title === "周边网络") continue;
     const candidate = title.endsWith("候选");
     function add(group: Map<string, Related>, node: Step, label: string) {
       if (nodes.has(node.id)) return;

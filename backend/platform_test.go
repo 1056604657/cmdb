@@ -296,6 +296,9 @@ func TestPlatform(t *testing.T) {
 	}
 	overview := call("GET", own+"?view=overview", token, nil, 200)
 	deferred := call("GET", own+"/relations?include_path_profiles=1", token, nil, 200)
+	if _, ok := deferred["network_gaps"]; ok {
+		t.Fatal("network product coverage requires coverage.read")
+	}
 	if overview["profiles"] != nil || encoded(overview["paths"]) != encoded(full["paths"]) || deferred["batch"] != overview["batch"] {
 		t.Fatal("deferred profiles changed the overview or batch")
 	}

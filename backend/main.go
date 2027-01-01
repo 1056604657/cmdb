@@ -232,7 +232,7 @@ func detail(c *gin.Context) {
 	if fieldsOnly {
 		query = query.Omit("Unresolved", "Summary", "Paths", "PathCounts")
 	} else if includePaths {
-		query = query.Select("id,scope,batch,paths,path_counts,missing")
+		query = query.Select("id,kind,scope,batch,paths,path_counts,missing")
 	} else if action == "relation.read" || action == "asset.history.read" {
 		query = query.Select("id,scope,batch")
 	}
@@ -271,13 +271,15 @@ func detail(c *gin.Context) {
 		if includePaths && (a.PathCounts != nil || a.Missing != 0) {
 			paths = a.Paths
 		}
-		if len(rows) == 0 {
-			result := M{"items": []M{}, "more": false, "batch": a.Batch}
-			if len(paths) > 0 {
-				result["profiles"] = profiles(tx, a, paths, nil)
+		result := M{"batch": a.Batch, "more": len(rows) > 100}
+		if includePaths && a.Kind == "compute.instance" && slices.Contains(grants, "coverage.read") {
+			// Only disclose product coverage for this authorized scope and batch.
+			// No collector errors, account details or fields from other runs.
+			var run Run
+			must(tx.Select("results").Where("scope=? AND id=?", a.Scope, a.Batch).Find(&run).Error)
+			if len(run.Results) > 0 {
+				result["network_gaps"] = networkGaps(run.Results)
 			}
-			c.JSON(200, result)
-			return
 		}
 		page := rows[:min(len(rows), 100)]
 		ids := []string{}
@@ -287,7 +289,14 @@ func detail(c *gin.Context) {
 			}
 			ids = append(ids, page[i].ID)
 		}
-		c.JSON(200, M{"items": page, "more": len(rows) > 100, "batch": a.Batch, "profiles": profiles(tx, a, paths, ids)})
+		result["items"] = page
+		if len(rows) == 0 {
+			result["items"] = []M{}
+		}
+		if len(paths)+len(ids) > 0 {
+			result["profiles"] = profiles(tx, a, paths, ids)
+		}
+		c.JSON(200, result)
 	default:
 		markFields(&a)
 		if !slices.Contains(grants, "asset.evidence.read") {

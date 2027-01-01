@@ -221,6 +221,7 @@ async function list(signal?: AbortSignal) {
   );
 }
 type RelationPage = {
+  network_gaps?: string[];
   items: Edge[];
   more: boolean;
   profiles?: Record<string, Profile>;
@@ -239,6 +240,7 @@ function relations(id: string, offset = 0, signal?: AbortSignal) {
 function mergeProfiles(target: Asset, res: RelationPage) {
   if (res.batch !== target.batch) throw Error("采集批次已变化，请刷新详情");
   target.profiles = { ...target.profiles, ...res.profiles };
+  if (res.network_gaps) target.network_gaps = res.network_gaps;
 }
 async function links(id: string, offset: number) {
   const target = asset.value;
@@ -793,9 +795,10 @@ if (mock) go("list");
             :relations="!!has(asset.scope, 'relation.read')"
             @jump="go('list', $event)"
             @load="nextPage"
+            @expand="moreEdges"
             @preview="explorer?.preview(asset.id, 'links')"
             @tag="byTag"
-            @graph="go('graph', asset.id)"
+            @graph="category = '网络架构'; go('graph', asset.id)"
           >
             <div v-if="detailLoading" class="pad" role="status">
               {{ relationState }}
@@ -804,10 +807,14 @@ if (mock) go("list");
           <div class="pad" v-if="more && view === 'list'">
             <button class="btn" @click="moreEdges">加载更多关联</button>
           </div>
-          <div class="pad" v-for="u in asset.unresolved">
-            待核实 · {{ u.relation }} · {{ targetLabel(u.target) }} ·
-            {{ u.reason || "本批次未找到目标" }}
-          </div>
+          <details class="pad" v-if="asset.unresolved?.length" :key="asset.id">
+            <summary>关联待核实（{{ asset.unresolved.length }} 条）</summary>
+            <p>云接口可能只返回资源标识，或本批次没有取得独立记录。以下引用不能证明资源不存在。</p>
+            <div v-for="u in asset.unresolved">
+              {{ u.relation }} · {{ targetLabel(u.target) }} ·
+              {{ u.reason || "仅有引用，暂无独立记录" }}
+            </div>
+          </details>
         </section></template
       >
       <Automation v-else-if="view === 'automation'" :me="me" />

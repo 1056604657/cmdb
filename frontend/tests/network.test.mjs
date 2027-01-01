@@ -68,8 +68,13 @@ test("firewall protection remains separate from routes and deduplicates evidence
 
 test("embedded primary NIC remains on the host, separately attached ENI keeps its own subnet", () => {
   const host = {
-    ...vm, product: "BCC",
-    fields: { private_ip: "10.20.1.11", eni_refs: "primary", image_ref: "unlisted" },
+    ...vm,
+    product: "BCC",
+    fields: {
+      private_ip: "10.20.1.11",
+      eni_refs: "primary",
+      image_ref: "unlisted",
+    },
     profiles: { nic: { native_id: "secondary" } },
   };
   const vpc = { kind: "net.vpc", id: "v" };
@@ -87,4 +92,122 @@ test("embedded primary NIC remains on the host, separately attached ENI keeps it
   const tree = networkModel(paths, host).roots[0];
   assert.ok(tree.children[1].children[0].primary);
   assert.equal(tree.children[0].children[0].node.note, undefined);
+});
+
+import {
+  networkAdvice,
+  policyAdvice,
+  natAdvice,
+} from "../src/networkAdvice.ts";
+const explain = (f) => policyAdvice(f, "policy.rule", "这台服务器");
+test("inbound target ports and outbound peers are never inverted", () => {
+  const inbound = explain({
+    direction: "Ingress",
+    protocol: "tcp",
+    action: "accept",
+    source_ip: "10.1.1.1/32",
+    source_port: "1024-65535",
+    start: 80,
+    end: 90,
+  });
+  assert.match(
+    inbound.text,
+    /允许 10.1.1.1 从 1024–65535 源端口 访问这台服务器的 TCP 80–90 端口/,
+  );
+  const out = explain({
+    direction: "egress",
+    protocol: "TCP",
+    action: "DROP",
+    destination_ip: "0.0.0.0/0",
+    port_expr: "80,443",
+  });
+  assert.match(out.text, /拒绝 这台服务器 访问 任意 IPv4 地址.*TCP 80、443/);
+  assert.doesNotMatch(out.text, /允许/);
+  assert.match(
+    explain({
+      direction: "ingress",
+      action: "allow",
+      group_ref: "sg-1",
+      protocol: "icmp",
+    }).text,
+    /安全组 sg-1.*不使用端口/,
+  );
+  assert.equal(
+    explain({ action: "accept", direction: "?" }).direction,
+    "unknown",
+  );
+  assert.equal(explain({ direction: "egress" }).state, "动作未明确");
+});
+test("host translation candidates are separate from security decisions", () => {
+  const asset = sample({
+    port_expr: "8443",
+    protocol: "tcp",
+    source_ip: "10.20.1.1",
+  });
+  asset.profiles.mapping.fields.private_ip = "10.20.1.11";
+  asset.profiles.mapping.fields.public_ip = "192.0.2.1";
+  const rows = networkAdvice(asset);
+  assert.equal(rows.length, 2);
+  assert.match(
+    rows[1].text,
+    /192.0.2.1的 443 端口.*10.20.1.11的 8443 端口.*待核实/,
+  );
+  assert.equal(rows[0].state, "动作未明确");
+  assert.match(
+    natAdvice(
+      { source: "10.1.1.0/24", pool: ["203.0.113.1", "203.0.113.2"] },
+      false,
+      true,
+    ),
+    /10.1.1.0.*203.0.113.1、203.0.113.2.*路由/,
+  );
+  assert.deepEqual(networkAdvice({ ...asset, paused: true }), []);
+  assert.deepEqual(networkAdvice({ ...asset, missing: 1 }), []);
+});
+test("retained actions, peer group references and next hops do not confer access", () => {
+  const a = {
+    ...rule,
+    fields: { direction: "ingress", action: "allow", source_ip: "::/0" },
+    field_meta: { action: { retained: true } },
+  };
+  assert.equal(networkAdvice(a)[0].state, "动作未明确");
+  const group = { id: "other", kind: "policy.group", profiles: { rule: a } };
+  assert.deepEqual(
+    networkAdvice(group, [{ ...rule, relation: "引用安全组", out: false }]),
+    [],
+  );
+  assert.deepEqual(
+    networkAdvice({
+      ...vm,
+      paths: [
+        {
+          title: "路由配置",
+          steps: [nic, { id: "rt", kind: "net.route" }, vm],
+        },
+      ],
+    }),
+    [],
+  );
+});
+test("host and primary NIC describe one policy, other NICs remain distinct", () => {
+  for (const product of ["BCC", "ECS"]) {
+    const a = sample({ action: "allow", port_expr: "443" });
+    a.product = product;
+    a.fields =
+      product === "BCC"
+        ? { eni_refs: "eni-main" }
+        : { primary_eni: "eni-main", eni_refs: ["eni-main", "eni-alt"] };
+    a.profiles.nic = { native_id: "eni-main" };
+    a.profiles.alt = { native_id: "eni-alt" };
+    a.paths.push(
+      { title: "安全策略", steps: [vm, rule] },
+      {
+        title: "安全策略",
+        steps: [vm, { ...nic, id: "alt", name: "eth1" }, rule],
+      },
+    );
+    const policies = networkAdvice(a).filter((r) => r.securityGroup);
+    assert.equal(policies.length, 2);
+    assert.ok(policies.some((r) => r.source.includes("eth1")));
+  }
 });

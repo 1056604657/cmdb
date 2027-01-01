@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { details } from "./detail";
 import { kinds } from "./labels";
+import NetworkAdvice from "./NetworkAdvice.vue";
 import Icon from "./Icon.vue";
 const p = defineProps<{ id: string; root: Asset }>();
 const emit = defineEmits<{
@@ -103,6 +104,12 @@ onBeforeUnmount(() => modal.value?.close());
               {{ asset.name }}，可能涉及其他主机。图中高亮仅表示与
               {{ root.name }} 关联的已加载路径，候选路径不代表实际流量。
             </p>
+            <NetworkAdvice
+              preview
+              :asset="asset"
+              :edges="edges"
+              @jump="emit('detail', $event)"
+            />
             <div class="metrics">
               <div v-for="item in data.metrics">
                 <small>{{ item.sub }}</small><b>{{ item.text }}</b>

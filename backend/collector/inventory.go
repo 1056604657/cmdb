@@ -21,7 +21,7 @@ func (r *reader) inventory() {
 		if b {
 			for _, x := range r.rows("blist") {
 				d := r.detail("bdetail", "instanceId", x["id"], "id")
-				a := item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion", "primary_mac=nicInfo.macAddress", "groups=nicInfo.securityGroups[]")
+				a := item(vm, "BCC", "").read("blist", x).read("bdetail", d, "private_ip=internalIp", "subnet_ref=subnetId", "public_ip=publicIp", "os_version=osVersion", "primary_mac=nicInfo.macAddress", "groups=nicInfo.securityGroups[]", "enterpriseSecurityGroupIds=nicInfo.enterpriseSecurityGroups[]", "eip_ref=nicInfo.ips[].eipId", "nic_public_ips=nicInfo.ips[].eip")
 				// nicInfo describes the built-in interface, even when no ENI is listed.
 				for k, path := range map[string]string{"subnet_ref": "nicInfo.subnetId", "vpc_ref": "nicInfo.vpcId"} {
 					if str(a.Fields[k]) == "" {
@@ -43,7 +43,7 @@ func (r *reader) inventory() {
 			}
 		} else {
 			for _, x := range r.rows("vlist") {
-				a := item(vm, "ECS", "").read("vlist", x, "public_ip=EipAddress.IpAddress")
+				a := item(vm, "ECS", "").read("vlist", x, "public_ip=EipAddress.IpAddress", "eip_ref=EipAddress.AllocationId")
 				// PrimaryIpAddress is per interface. Never use a secondary ENI's subnet as the host's.
 				nics := children(x, "NetworkInterfaces")
 				for _, v := range nics {
@@ -60,6 +60,7 @@ func (r *reader) inventory() {
 							a.set("vlist", k, "Result.Instances[].NetworkInterfaces[]."+path, []any{n[path]})
 						}
 					}
+					a.set("vlist", "groups", "Result.Instances[].NetworkInterfaces[].SecurityGroupIds[]", field(n, "SecurityGroupIds[]"))
 					a.set("vlist", "primary_eni", "Result.Instances[].NetworkInterfaces[].NetworkInterfaceId", n["NetworkInterfaceId"])
 					break
 				}
@@ -68,6 +69,8 @@ func (r *reader) inventory() {
 		}
 		for _, a := range r.ofKind("compute.instance") {
 			a.link("使用镜像", "image.machine", "", a.Fields["image_ref"])
+			a.link("绑定企业安全组", "policy.enterprise", "", a.Fields["enterpriseSecurityGroupIds"])
+			a.link("绑定公网 IP", "net.eip", "", a.Fields["eip_ref"])
 			if !b {
 				a.link("使用规格", "spec.instance", "", a.Fields["sku"])
 			}
@@ -130,7 +133,7 @@ func (r *reader) inventory() {
 				for _, nic := range r.rows("benil", p) {
 					d := r.detail("benid", "eniId", nic["eniId"], "eniId")
 					check(d["vpcId"] == v.ID())
-					r.attach(item("net.eni", "ENI", "").read("benid", d))
+					r.attach(item("net.eni", "ENI", "").read("benid", d, "enterpriseSecurityGroupIds=enterpriseSecurityGroupIds[]", "nic_public_ips=privateIpSet[].publicIpAddress"))
 				}
 			}
 		} else {
@@ -139,7 +142,9 @@ func (r *reader) inventory() {
 			}
 		}
 		for _, a := range r.ofKind("net.eni") {
-			if !b {
+			if b {
+				a.link("绑定企业安全组", "policy.enterprise", "", a.Fields["enterpriseSecurityGroupIds"])
+			} else {
 				d := r.detail("veni", "NetworkInterfaceId", a.ID(), "NetworkInterfaceId")
 				a.read("veni", d, "port_security=PortSecurityEnabled", "primary_ip=PrimaryIpAddress", "ipv6=IPv6Sets[]", "delete_on_release=Attachment.DeleteOnTermination", "eip_ref=AssociatedElasticIp.AllocationId", "created_at=CreatedAt")
 				a.link("关联网卡公网地址", "net.eip", "", a.Fields["eip_ref"])
