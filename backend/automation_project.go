@@ -155,13 +155,27 @@ func parseProject(raw []byte, dir string) (GitLabCatalog, []byte, string) {
 	if !gitCommit.MatchString(commit) {
 		return fail("无法从 GitLab 归档确定提交号")
 	}
-	// An optional catalog supplies friendly titles only. Inventory and CLI
+	// The optional catalog scopes entry discovery and supplies titles. Inventory and CLI
 	// arguments are never taken from the repository manifest.
 	var manifest struct {
+		EntryDir  string           `yaml:"entry_dir"`
 		Playbooks []GitLabTemplate `yaml:"playbooks"`
 	}
 	titles := map[string]string{}
-	if data := files["catalog.yml"]; len(data) > 0 && len(data) <= 65536 && yaml.Unmarshal(data, &manifest) == nil {
+	entryDir := ""
+	if data := files["catalog.yml"]; len(data) > 0 {
+		if len(data) > 65536 || yaml.Unmarshal(data, &manifest) != nil {
+			// Never widen a scoped catalog to the entire project on a parse error.
+			if bytes.Contains(data, []byte("entry_dir")) {
+				return fail("请检查 catalog.yml 格式，文件不能超过 64 KiB")
+			}
+			manifest.Playbooks = nil
+		} else {
+			entryDir = manifest.EntryDir
+		}
+		if entryDir != "" && !safeProjectPath(entryDir) {
+			return fail("catalog.yml 的 entry_dir 必须是项目内的相对目录")
+		}
 		for _, item := range manifest.Playbooks {
 			if len(item.Title) <= 240 {
 				titles[item.Path] = item.Title
@@ -171,6 +185,9 @@ func parseProject(raw []byte, dir string) (GitLabCatalog, []byte, string) {
 	now := time.Now().UTC()
 	cat := GitLabCatalog{Commit: commit, SyncedAt: &now}
 	for name, data := range files {
+		if entryDir != "" && path.Dir(name) != entryDir {
+			continue
+		}
 		if !(strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml")) || len(data) > 2<<20 {
 			continue
 		}

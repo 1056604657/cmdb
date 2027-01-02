@@ -66,7 +66,7 @@ git -C "$dest" push -u origin main
 也可以直接接入已有的 Ansible 项目。进入 **系统管理 → GitLab 接入**，填写服务地址、项目、分支和相对目录，测试连接、保存并同步。请给私有项目专用的 Reporter 令牌授予 `read_api`。只允许在可信内网测试时勾选 HTTP，令牌与代码都会明文传输。生产请使用 HTTPS 和受保护分支，限制项目写入和合并权限。
 
 - 同步会通过 GitLab v4 Repository Archive API 获取分支完整归档，根据提交号锁定版本。项目有更新时重新点击「同步目录」。同步失败保留旧版本，保存新配置后需重新同步。旧令牌若无归档读取权限，请更换为上述只读项目令牌。
-- 选定目录是执行时的项目根目录。自动识别含 `hosts` 或 `import_playbook` 的 YAML 列表。可选的 `catalog.yml` 可以给文件设置中文名。入口最大 2 MiB，压缩归档最大 16 MiB，展开项目最大 64 MiB。普通文件及执行位会保留，不支持符号链接、子模块或特殊文件。
+- 选定目录是执行时的项目根目录。自动识别含 `hosts` 或 `import_playbook` 的 YAML 列表。可选的 `catalog.yml` 可以给文件设置中文名。独立仓库模板配置了 `entry_dir: playbooks`，仅列出该目录直属入口，角色和测试文件仍会随项目同步。入口最大 2 MiB，压缩归档最大 16 MiB，展开项目最大 64 MiB。普通文件及执行位会保留，不支持符号链接、子模块或特殊文件。
 - 建议入口使用 `hosts: all` 或 `hosts: cmdb_targets`。CMDB 只提供已选择的机器，不导入仓库 Inventory。需要读取项目相对路径时，将角色、任务、变量、模板、自定义模块等一起提交。默认使用 ansible-core 和内置模块，第三方 Collection 可放在项目的 `collections/ansible_collections/` 下。Python 等额外运行依赖需随执行镜像安装。
 - 在页面的「额外变量」中填写可选 JSON 对象，例如 `{"env":"test","services":["api","web"],"port":8080}`。Ansible 通过 `--extra-vars @文件` 读取。无需声明参数清单。不要在仓库、脚本或变量中放置密码、私钥或令牌。对涉及敏感信息的任务使用 `no_log: true`，不要依赖日志自动隐藏所有秘密。
 

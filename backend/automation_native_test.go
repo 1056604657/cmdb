@@ -173,3 +173,26 @@ func testChanges(t *testing.T, call func(string, string, string, any, int) M, ad
 	}
 	must(recoverAutoTasks(db))
 }
+
+func TestEntryDirectory(t *testing.T) {
+	files := map[string]string{
+		"catalog.yml":              "entry_dir: playbooks\nplaybooks:\n  - path: playbooks/check.yml\n    title: 巡检\n",
+		"playbooks/check.yml":      "- hosts: cmdb_targets\n",
+		"playbooks/new.yaml":       "- hosts: all\n",
+		"playbooks/tasks/test.yml": "- hosts: all\n",
+		"roles/web/tests/test.yml": "- hosts: localhost\n",
+		"collections/ansible_collections/org/demo/tests/run.yml": "- hosts: localhost\n",
+	}
+	cat, _, msg := parseProject(projectFixture(files), "ansible")
+	if msg != "" || len(cat.Playbooks) != 2 || cat.Playbooks[0].Title != "巡检" || cat.Playbooks[1].Path != "playbooks/new.yaml" {
+		t.Fatal(cat, msg)
+	}
+	files["catalog.yml"] = "entry_dir: playbooks\nplaybooks: ["
+	if _, _, msg := parseProject(projectFixture(files), "ansible"); msg == "" {
+		t.Fatal("malformed scoped catalog widened discovery")
+	}
+	files["catalog.yml"] = "entry_dir: ../other"
+	if _, _, msg = parseProject(projectFixture(files), "ansible"); msg == "" {
+		t.Fatal("invalid entry directory accepted")
+	}
+}

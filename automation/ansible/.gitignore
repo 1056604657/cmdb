@@ -13,3 +13,9 @@ artifacts/
 .env.*
 *.pub
 known_hosts*
+*.py[cod]
+.vault_pass*
+*.vault-password
+*.p12
+*.pfx
+.local/

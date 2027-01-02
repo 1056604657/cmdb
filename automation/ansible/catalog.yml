@@ -1,4 +1,6 @@
 version: 1
+# Only discover executable entries directly in this directory.
+entry_dir: playbooks
 playbooks:
   - id: system-inspection
     title: Linux 系统巡检
