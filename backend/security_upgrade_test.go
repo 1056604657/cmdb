@@ -52,9 +52,9 @@ func TestSecurityUpgrade(t *testing.T) {
 	var original Policy
 	must(tx.First(&original).Error)
 	task := AutoTask{Batch: uuid.NewString(), Operation: "inspect", Request: uuid.NewString(), UID: 1, State: "running", Target: AutoTarget{ResourceID: uuid.NewString()}}
-	must(tx.Omit("SecurityRunID").Create(&task).Error)
+	must(tx.Omit("SecurityRunID", "Baseline").Create(&task).Error)
 	schedule := AutoSchedule{UID: 1, Request: uuid.NewString(), Daily: "03:00", Next: time.Now().Add(time.Hour)}
-	must(tx.Omit("Packages").Create(&schedule).Error)
+	must(tx.Omit("Packages", "Baseline").Create(&schedule).Error)
 	for i := 0; i < 2; i++ {
 		must(bootstrap(tx))
 		var p Policy

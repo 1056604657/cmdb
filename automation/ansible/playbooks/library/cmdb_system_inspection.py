@@ -114,12 +114,85 @@ def package_inventory():
     return manager, sorted(packages, key=lambda p: (p["name"], p["arch"], p["version"]))
 
 
+def baseline(os_id):
+    """Return only allowlisted states. Never include command output or identities."""
+    result = {}
+    def record(rule, predicate):
+        result[rule] = ("unknown" if predicate is None else
+                        "pass" if predicate else "fail")
+
+    def query(argv):
+        try:
+            return subprocess.run(argv, capture_output=True, check=True, timeout=4,
+                                  encoding="utf-8", env={"LC_ALL": "C", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}).stdout.strip()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return ""
+
+    for rule in ("SSH-01", "SSH-02", "ACC-01", "ACC-02", "FILE-01", "FILE-02",
+                 "MAC-01", "MAC-02", "FW-01", "TIME-01", "AUDIT-01"):
+        record(rule, None)
+    # Only the global effective sshd configuration, not per-user Match contexts.
+    config = query(["/usr/sbin/sshd", "-T"])
+    for key, rule in (("permitrootlogin", "SSH-01"), ("passwordauthentication", "SSH-02")):
+        values = [line.split()[1] for line in config.splitlines()
+                  if line.startswith(key + " ") and len(line.split()) == 2]
+        if len(values) == 1:
+            record(rule, values[0] == "no")
+    try:
+        with open("/etc/passwd", encoding="utf-8") as f:
+            users = [line.strip().split(":") for line in f]
+        owners = [r[0] for r in users if int(r[2]) == 0]
+        record("ACC-01", owners == ["root"])
+    except (OSError, ValueError, IndexError):
+        pass
+    # Never read password hashes. Ordinary users may not verify empty passwords.
+    try:
+        files = [os.stat(p, follow_symlinks=False) for p in ("/etc/passwd", "/etc/group")]
+        record("FILE-01", all(s.st_uid == 0 and not (s.st_mode & 0o022) for s in files))
+        shadow = os.stat("/etc/shadow", follow_symlinks=False)
+        ok = shadow.st_uid == 0 and not (shadow.st_mode & 0o137)
+        if shadow.st_mode & 0o040:
+            import grp
+            ok = ok and os_id == "ubuntu" and grp.getgrgid(shadow.st_gid).gr_name == "shadow"
+        record("FILE-02", ok)
+    except (OSError, KeyError):
+        pass
+    if os_id == "rocky":
+        result["MAC-02"] = "na"
+        mode = query(["/usr/sbin/getenforce"])
+        if mode in ("Enforcing", "Permissive", "Disabled"):
+            record("MAC-01", mode == "Enforcing")
+    if os_id == "ubuntu":
+        result["MAC-01"] = "na"
+        try:
+            with open("/sys/module/apparmor/parameters/enabled", encoding="ascii") as f:
+                enabled = f.read().strip()
+            if enabled == "N":
+                record("MAC-02", False)
+            elif enabled == "Y":
+                with open("/sys/kernel/security/apparmor/profiles", encoding="utf-8") as f:
+                    record("MAC-02", bool(f.readline()))
+        except (OSError, ValueError):
+            pass
+    sync = query(["/usr/bin/timedatectl", "show", "-p", "NTPSynchronized", "--value"])
+    if sync in ("yes", "no"):
+        record("TIME-01", sync == "yes")
+    if (query(["/usr/bin/firewall-cmd", "--state"]) == "running" or
+            query(["/usr/sbin/ufw", "status"]).startswith("Status: active")):
+        record("FW-01", True)
+    if (query(["/usr/bin/systemctl", "is-active", "auditd"]) == "active" and
+            re.search(r"(?m)^enabled\s+[12]$", query(["/usr/sbin/auditctl", "-s"]))):
+        record("AUDIT-01", True)
+    return result
+
+
 def main():
     module = AnsibleModule(
         argument_spec={
             "memory_warn_pct": {"type": "int", "required": True},
             "disk_warn_pct": {"type": "int", "required": True},
             "collect_packages": {"type": "bool", "required": True},
+            "collect_baseline": {"type": "bool", "default": False},
         },
         supports_check_mode=True,
     )
@@ -161,6 +234,8 @@ def main():
         report["schema"] = "cmdb.linux-inspection.v2"
         report["packages"] = packages
         report["kernel_owner"] = kernel_owner(manager, data["kernel"], packages)
+    if args["collect_baseline"]:
+        report["baseline"] = baseline(data["os_id"])
     module.exit_json(changed=False, report=report)
 
 

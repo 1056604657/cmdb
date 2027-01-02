@@ -11,10 +11,10 @@ require (
 	github.com/volcengine/ve-tos-golang-sdk/v2 v2.9.12
 	github.com/volcengine/volc-sdk-golang v1.0.23
 	golang.org/x/crypto v0.40.0
-	mvdan.cc/sh/v3 v3.12.0
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gorm v1.25.10
+	mvdan.cc/sh/v3 v3.12.0
 )
 
 require (
@@ -39,6 +39,8 @@ require (
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/knqyf263/go-deb-version v0.0.0-20241115132648-6f4aee6ccd23
+	github.com/knqyf263/go-rpm-version v0.0.0-20260811110310-1815e1f1b790
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180228061459-e0a39a4cb421 // indirect

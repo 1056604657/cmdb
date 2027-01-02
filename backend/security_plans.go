@@ -16,6 +16,7 @@ import (
 
 // Dynamic plans are always read-only and resolve exactly one account/region.
 type SecurityFilter struct {
+	Baseline                bool
 	Scope                   uint
 	TagKey, TagValue, Daily string
 }
@@ -89,7 +90,7 @@ func planSecurity(c *gin.Context, preview bool) {
 		return
 	}
 	u := who(c)
-	if !slices.Contains(securityScopes(u, req.Daily != ""), req.Scope) {
+	if !slices.Contains(scanScopes(u, req.Daily != "", req.Baseline), req.Scope) {
 		fail(c, 403)
 		return
 	}
@@ -175,7 +176,7 @@ func queueSecurity(tx *gorm.DB, p SecurityPlan, slot time.Time, hosts []AutoTarg
 				if h.Blocked != "" {
 					state, msg = "skipped", h.Blocked
 				}
-				tasks = append(tasks, AutoTask{SecurityRunID: run.ID, UID: p.UID, Batch: batch, Request: batch, Target: h, Operation: securityInspect, Commit: p.Commit, Revision: p.Revision, Forks: 5, Disk: 85, Memory: 90, State: state, Message: msg})
+				tasks = append(tasks, AutoTask{Baseline: p.Baseline, SecurityRunID: run.ID, UID: p.UID, Batch: batch, Request: batch, Target: h, Operation: securityInspect, Commit: p.Commit, Revision: p.Revision, Forks: 5, Disk: 85, Memory: 90, State: state, Message: msg})
 			}
 			if e := tx.Create(&tasks).Error; e != nil {
 				return e
@@ -202,7 +203,7 @@ func dispatchSecurity(now time.Time) error {
 		var hosts []AutoTarget
 		p.Note = ""
 		switch {
-		case !slices.Contains(securityScopes(reloadUser(tx, p.UID), true), p.Scope) || src.Commit != p.Commit || src.Revision != p.Revision || !approvedInspection(src):
+		case !slices.Contains(scanScopes(reloadUser(tx, p.UID), true, p.Baseline), p.Scope) || src.Commit != p.Commit || src.Revision != p.Revision || !approvedInspection(src):
 			p.Stopped = true
 			p.Note = "权限或巡检版本变化，已停止"
 		case now.Sub(p.Next) > 30*time.Minute:

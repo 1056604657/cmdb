@@ -76,6 +76,7 @@ configure() {
       case "$service" in
         api)
           key CMDB_AUTOMATION_KEY
+          if grep -q "^CMDB_PATCH_SEED=." .local/env/cmdb-company.env; then key CMDB_PATCH_SEED; fi
           flags+=(--network-alias api -e CMDB_ADDR=0.0.0.0:9361)
           if [[ -n ${API_BIND:-} ]]; then check_bind "$API_BIND"; flags+=(-p "$API_BIND:9361"); fi ;;
         managed-worker)

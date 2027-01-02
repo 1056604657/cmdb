@@ -22,6 +22,7 @@ func hasDirectionOverride(s string) bool {
 const runnerVersion = "native-v2"
 
 type AutoInput struct {
+	Baseline                                              bool
 	Operation, Revision, Request, Script, Template, Daily string
 	Params                                                M
 	Hosts                                                 []AutoTarget

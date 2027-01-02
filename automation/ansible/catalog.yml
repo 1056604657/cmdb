@@ -24,3 +24,7 @@ playbooks:
         title: 采集已安装软件包及版本
         type: boolean
         default: false
+      collect_baseline:
+        title: 同步采集只读安全基线
+        type: boolean
+        default: false

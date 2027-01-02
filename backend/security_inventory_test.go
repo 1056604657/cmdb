@@ -215,5 +215,8 @@ func TestLocalInspectionEvents(t *testing.T) {
 	if r == nil {
 		t.Fatal("invalid report")
 	}
+	if len(r.Baseline) != 11 {
+		t.Fatalf("baseline missing: %d", len(r.Baseline))
+	}
 	t.Log("verified installed packages", len(r.Packages))
 }

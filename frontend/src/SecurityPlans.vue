@@ -42,6 +42,7 @@ const permitted = computed(() =>
       ].every((a) => props.me.permissions[s.id]?.includes(a)),
   ),
 );
+const baseline = ref(false);
 const scope = ref(permitted.value[0]?.id),
   key = ref(""),
   value = ref(""),
@@ -53,6 +54,7 @@ const maySchedule = computed(() =>
 );
 const filter = computed(() => ({
   Scope: scope.value,
+  Baseline: baseline.value,
   TagKey: key.value.trim(),
   TagValue: value.value,
   Daily: daily.value ? hour.value : "",
@@ -86,6 +88,7 @@ const date = (v: string) =>
 const tag = (p: Filter) =>
   p.TagKey ? p.TagKey + " = " + p.TagValue : "全部标签";
 watch(scope, () => {
+  baseline.value = false;
   if (!maySchedule.value) daily.value = false;
 });
 watch(filter, () => {
@@ -219,6 +222,12 @@ async function stop(p: Plan) {
         <label v-if="daily"
           >时间<input v-model="hour" type="time" required
         /></label>
+        <label v-if="me.permissions[scope]?.includes('security.baseline.read')"
+          ><span
+            ><input v-model="baseline" type="checkbox" /> 同时检查 Linux
+            安全基线</span
+          ></label
+        >
       </fieldset>
       <template v-if="preview">
         <p>

@@ -17,8 +17,8 @@ import (
 const (
 	inspectionPath = "playbooks/system-inspection.yml"
 	modulePath     = "playbooks/library/cmdb_system_inspection.py"
-	inspectionHash = "191bdcf005ba2d045ed76c2583bfac2aab21de1660d24a24fcfd5250ad315a6d"
-	moduleHash     = "9a8dfb80800727c415a63004d5f983573f65de173dc068465c9773b4364d9e7e"
+	inspectionHash = "7c40b7b84b666d0b006dc82069f10a29fb41cd4c8d7405a49644d4829fcd3fee"
+	moduleHash     = "14d2aa0832cd6d6defae5d46e92e6a85014fb8147f2be1f63235822e9073a834"
 )
 
 // One execution zone per deployment. Publish only verified public-key fingerprints.
@@ -36,6 +36,7 @@ type AutoTarget struct {
 	Name, Native, IP, VPC, Blocked string
 }
 type AutoTask struct {
+	Baseline                             bool
 	SecurityRunID                        uint `gorm:"index"`
 	Forks                                int
 	Output                               []byte `json:"-"`
@@ -256,7 +257,7 @@ func submitAutomation(c *gin.Context, security, scheduled bool) {
 			return
 		}
 		operation = securityInspect
-		scopes = securityScopes(u, scheduled)
+		scopes = scanScopes(u, scheduled, r.Baseline)
 	}
 	var content batchInput
 	if r.Operation != "playbook" && (len(r.Params) > 0 || r.Template != "") || r.Operation != "shell" && r.Script != "" {
@@ -334,7 +335,7 @@ func submitAutomation(c *gin.Context, security, scheduled bool) {
 		}
 		tasks := make([]AutoTask, 0, len(r.Hosts))
 		for _, h := range r.Hosts {
-			tasks = append(tasks, AutoTask{UID: u.ID, Batch: batch, Request: r.Request, Target: h, Operation: operation, Title: title, Disk: r.Disk, Memory: r.Memory, Forks: r.Forks, Revision: s.Revision, Commit: s.Commit, State: "queued"})
+			tasks = append(tasks, AutoTask{UID: u.ID, Batch: batch, Request: r.Request, Target: h, Baseline: security && r.Baseline, Operation: operation, Title: title, Disk: r.Disk, Memory: r.Memory, Forks: r.Forks, Revision: s.Revision, Commit: s.Commit, State: "queued"})
 		}
 		if r.Daily != "" {
 			return saveSchedule(tx, u, r, s, tasks)

@@ -45,6 +45,7 @@ def materialize(work, job):
     if job["Operation"] in ("inspect", "security_inspect"):
         return project, Path("/opt/cmdb/playbooks/system-inspection.yml"), {
             "collect_packages": job["Operation"] == "security_inspect",
+            "collect_baseline": job["Operation"] == "security_inspect" and job.get("Baseline", False),
             "memory_warn_pct": job["Memory"], "disk_warn_pct": job["Disk"]
         }
     if job["Operation"] == "shell":

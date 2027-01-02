@@ -42,7 +42,7 @@ def local_only(args, **kwargs):
     return popen(args, **kwargs)
 
 
-job = dict(Operation="security_inspect", Hosts=["host_test_a"], Input={}, Memory=90, Disk=85, Forks=1)
+job = dict(Operation="security_inspect", Baseline=True, Hosts=["host_test_a"], Input={}, Memory=90, Disk=85, Forks=1)
 results = []
 with (work / "events").open("w") as stream:
     def emit(**event):

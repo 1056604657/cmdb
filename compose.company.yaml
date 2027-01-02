@@ -39,6 +39,7 @@ services:
       <<: *database
       CMDB_CREDENTIAL_KEY: ${CMDB_CREDENTIAL_KEY:-}
       CMDB_AUTOMATION_KEY: ${CMDB_AUTOMATION_KEY:-}
+      CMDB_PATCH_SEED: ${CMDB_PATCH_SEED:-}
       CMDB_ADDR: "0.0.0.0:9361"
   frontend:
     image: "${CMDB_FRONTEND_IMAGE:-cmdb-frontend:v0.27.0}"

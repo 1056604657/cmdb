@@ -118,7 +118,8 @@ const anyRole = (...roles: string[]) =>
   scopes.value.some((s) => roles.every((r) => can(s.id, r)));
 
 const change = computed(() => ["playbook", "shell"].includes(op.value));
-const collectPackages = ref(false);
+const collectPackages = ref(false),
+  baseline = ref(false);
 const authorized = (scope: number) =>
   ["security.read", "security.inspect.run"].every((a) =>
     props.me.permissions[scope]?.includes(a),
@@ -174,7 +175,10 @@ const account = (id: number) => {
     : "—";
 };
 const reason = (h: Host) =>
-  inventory.value && !authorized(h.Scope)
+  inventory.value &&
+  (!authorized(h.Scope) ||
+    (baseline.value &&
+      !props.me.permissions[h.Scope]?.includes("security.baseline.read")))
     ? "缺少安全巡检权限"
     : (!view.value?.online && h.Blocked === "待登记主机公钥"
         ? "执行器离线"
@@ -401,6 +405,7 @@ async function submit() {
               Revision: view.value?.revision,
               Disk: disk.value,
               Memory: memory.value,
+              Baseline: inventory.value && baseline.value,
               Daily: recurring.value ? hour.value : "",
             }
           : {}),
@@ -830,6 +835,16 @@ function markRead() {
             ><input type="checkbox" v-model="collectPackages" />
             采集已安装软件包到安全中心</label
           >
+          <label
+            v-if="
+              collectPackages &&
+              scopes.some((s) =>
+                props.me.permissions[s.id]?.includes('security.baseline.read'),
+              )
+            "
+            ><input type="checkbox" v-model="baseline" /> 同时检查 Linux
+            安全基线</label
+          >
           <small>GitLab 已核对 · {{ view.commit.slice(0, 12) }}</small>
           <label
             >根分区告警阈值 %<input
@@ -906,7 +921,9 @@ function markRead() {
         {{ recurring ? "每天 " + hour + "（北京时间）" : "确认后立即排队" }}
       </p>
       <p v-if="inventory">
-        读取这些主机的已安装软件包和版本，保存到安全中心。不会升级软件或重启。
+        读取这些主机的已安装软件包和版本{{
+          baseline ? "，同时检查 Linux 安全基线" : ""
+        }}，保存到安全中心。不会升级软件或重启。
       </p>
       <p v-if="op === 'inspect'">根分区 ≥ {{ disk }}% · 内存 ≥ {{ memory }}%</p>
       <p v-if="op === 'playbook'">

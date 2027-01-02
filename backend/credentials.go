@@ -211,6 +211,7 @@ func managedPoll() {
 	go recoverRuns()
 	go costWorker(a, false)
 	go monitorWorker(a, false)
+	go securityLoop()
 	for {
 		managedPass(a, collector.Worker.WithRetryLog)
 		time.Sleep(5 * time.Second)

@@ -37,6 +37,30 @@ with sync_playwright() as pw:
     def click(name):
         page.get_by_role("button", name=name, exact=True).click()
 
+    if os.environ.get("TEST_REVIEW"):
+        click("CVE 安全更新")
+        expect(page.get_by_text("USN-111-1", exact=True)).to_be_visible()
+        expect(page.locator("summary").filter(has_text="CVE-2099-1234")).to_be_visible()
+        page.get_by_role("checkbox").check()
+        expect(page.get_by_role("button", name="检查可用更新 · 1 台")).to_be_enabled()
+        click("Linux 安全基线")
+        page.locator(".review details summary").first.click()
+        expect(page.get_by_text("系统时钟已同步")).to_be_visible()
+        click("发行版公告")
+        expect(page.get_by_text("ubuntu/jammy", exact=True)).to_be_visible()
+        click("修复记录")
+        click("核对并确认")
+        dialog = page.locator("dialog[open]")
+        expect(dialog).to_contain_text("1.2")
+        expect(dialog).to_contain_text("CVE-2099-1234")
+        expect(dialog.get_by_role("button", name="确认在 1 台服务器上执行 1 项变更")).to_be_disabled()
+        dialog.get_by_role("checkbox").check()
+        expect(dialog.get_by_role("button", name="确认在 1 台服务器上执行 1 项变更")).to_be_disabled()
+        click("取消")
+        assert not errors, errors
+        browser.close()
+        raise SystemExit(0)
+
     page.get_by_placeholder("搜索主机名、实例 ID 或 IP").fill(os.environ["TEST_SECURITY_NATIVE"])
     click("查询")
     click("3500 个 · 查看")

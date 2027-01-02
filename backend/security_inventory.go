@@ -18,6 +18,13 @@ import (
 
 const securityInspect = "security_inspect"
 
+func scanScopes(u principal, daily, baseline bool) []uint {
+	ids := securityScopes(u, daily)
+	if baseline {
+		ids = slices.DeleteFunc(ids, func(id uint) bool { return !slices.Contains(u.Perm[id], "security.baseline.read") })
+	}
+	return ids
+}
 func securityScopes(u principal, daily bool) []uint {
 	required := []string{"asset.read", "security.read", "security.inspect.run", "automation.playbook.run"}
 	if daily {
@@ -27,6 +34,8 @@ func securityScopes(u principal, daily bool) []uint {
 }
 
 type SecurityInventory struct {
+	Feed, Assessed                                       string
+	EvaluatedAt                                          *time.Time
 	KernelPackage, KernelVersion, KernelArch             string
 	ResourceID                                           string `gorm:"primaryKey"`
 	Generation, Scope, TaskID, SnapshotID                uint
@@ -47,6 +56,7 @@ type InstalledPackage struct {
 	SourceRPM     string `json:"source_rpm,omitempty"`
 }
 type inventoryReport struct {
+	Baseline    map[string]string
 	KernelOwner *InstalledPackage `json:"kernel_owner"`
 	Schema      string
 	Observed    time.Time `json:"observed_at"`
@@ -185,6 +195,12 @@ func publishInventory(tx *gorm.DB, t AutoTask, r *inventoryReport) error {
 			if e := tx.Where("snapshot_id=?", prev.SnapshotID).Delete(&InstalledPackage{}).Error; e != nil {
 				return e
 			}
+		}
+	}
+	inv.Feed = feedKey(inv)
+	if t.Baseline && len(r.Baseline) > 0 {
+		if err := saveBaseline(tx, inv, r.Baseline); err != nil {
+			return err
 		}
 	}
 	return tx.Save(&inv).Error

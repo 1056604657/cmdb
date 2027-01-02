@@ -45,6 +45,15 @@ func routes() *gin.Engine {
 	v.GET("/security/runs/:id", securityRunItems)
 	v.POST("/security/scans", func(c *gin.Context) { submitAutomation(c, true, false) })
 	v.POST("/security/schedules", func(c *gin.Context) { submitAutomation(c, true, true) })
+	v.GET("/security/fixes", listFix)
+	v.POST("/security/fixes", createFix)
+	v.POST("/security/fixes/:id/confirm", confirmFix)
+	v.POST("/security/fixes/:id/stop", stopFix)
+	v.GET("/security/baselines", baselineList)
+	v.GET("/security/summary", securitySummary)
+	v.GET("/security/findings", securityFindings)
+	v.GET("/security/sources", securitySources)
+	v.POST("/security/sources", securitySources)
 	v.GET("/security/hosts", securityHosts)
 	v.GET("/security/hosts/:id/packages", securityPackages)
 	v.GET("/automation/jobs", autoHistory)
@@ -386,6 +395,7 @@ func main() {
 		return
 	}
 	configure()
+	go patchSigner()
 	if os.Getenv("CMDB_DEMO") == "1" {
 		var scopes []Scope
 		must(db.Where("demo").Find(&scopes).Error)

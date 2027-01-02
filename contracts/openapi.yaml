@@ -7,6 +7,196 @@ servers:
 security:
 - Bearer: []
 paths:
+  /security/summary:
+    get:
+      summary: 安全巡检与公告比对覆盖情况
+      responses:
+        '200':
+          description: 查询成功
+        '403':
+          description: 权限不足
+      parameters:
+      - name: scope
+        schema:
+          type: integer
+          minimum: 1
+        in: query
+  /security/findings:
+    get:
+      summary: 每页 25 条主机软件包与发行版公告匹配记录
+      responses:
+        '200':
+          description: 查询成功
+        '403':
+          description: 权限不足
+      parameters:
+      - name: scope
+        schema:
+          type: integer
+          minimum: 1
+        in: query
+      - name: host
+        schema:
+          type: string
+        in: query
+      - name: q
+        schema:
+          type: string
+        in: query
+      - name: severity
+        schema:
+          type: string
+        in: query
+      - name: page
+        schema:
+          type: integer
+          minimum: 1
+        in: query
+  /security/baselines:
+    get:
+      summary: 每页 25 台主机的最近基线检查
+      responses:
+        '200':
+          description: 查询成功
+        '403':
+          description: 权限不足
+      parameters:
+      - name: scope
+        schema:
+          type: integer
+          minimum: 1
+        in: query
+      - name: host
+        schema:
+          type: string
+        in: query
+      - name: q
+        schema:
+          type: string
+        in: query
+      - name: page
+        schema:
+          type: integer
+          minimum: 1
+        in: query
+  /security/sources:
+    get:
+      summary: 查看已授权范围内的发行版公告同步情况
+      responses:
+        '200':
+          description: 查询成功
+        '403':
+          description: 权限不足
+    post:
+      summary: 管理员请求刷新已有公告源
+      responses:
+        '202':
+          description: 已受理
+        '403':
+          description: 权限不足
+        '409':
+          description: 状态或授权条件不符
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Key
+              properties:
+                Key:
+                  type: string
+  /security/fixes:
+    get:
+      summary: 查看本人修复计划及安装开关
+      responses:
+        '200':
+          description: 查询成功
+        '403':
+          description: 权限不足
+    post:
+      summary: 提交只读预检，不执行安装
+      responses:
+        '202':
+          description: 已受理
+        '403':
+          description: 权限不足
+        '409':
+          description: 状态或授权条件不符
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Findings
+              properties:
+                Findings:
+                  type: array
+                  minItems: 1
+                  maxItems: 250
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    minimum: 1
+  /security/fixes/{id}/confirm:
+    post:
+      summary: 创建人核对不可变清单并再次验证密码
+      responses:
+        '202':
+          description: 已受理
+        '403':
+          description: 权限不足
+        '409':
+          description: 状态或授权条件不符
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - Hash
+              - Checked
+              - Password
+              properties:
+                Hash:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                Checked:
+                  type: boolean
+                  enum:
+                  - true
+                Password:
+                  type: string
+                  format: password
+                  writeOnly: true
+  /security/fixes/{id}/stop:
+    post:
+      summary: 停止后续主机，不强行中断安装
+      responses:
+        '204':
+          description: 已记录停止请求
+        '403':
+          description: 权限不足
+        '409':
+          description: 状态或授权条件不符
+      parameters:
+      - name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+        in: path
   /security/plans/preview:
     post:
       summary: 预览一个账号地域内按标签匹配的主机和跳过原因
@@ -229,6 +419,7 @@ paths:
               type: object
               required: [Request, Operation, Hosts, Revision, Disk, Memory]
               properties:
+                Baseline: {type: boolean, default: false}
                 Request: {type: string, format: uuid}
                 Operation: {type: string, enum: [inspect]}
                 Revision: {type: string}
@@ -263,6 +454,7 @@ paths:
               type: object
               required: [Request, Operation, Hosts, Revision, Disk, Memory, Daily]
               properties:
+                Baseline: {type: boolean, default: false}
                 Request: {type: string, format: uuid}
                 Operation: {type: string, enum: [inspect]}
                 Revision: {type: string}
@@ -1692,6 +1884,7 @@ components:
       type: object
       required: [Scope]
       properties:
+        Baseline: {type: boolean, default: false}
         Scope: {type: integer, minimum: 1, description: 账号地域 ID}
         Daily: {type: string, description: 北京时间 HH:mm，留空表示立即执行}
         TagKey: {type: string, maxLength: 256, description: 标签键和值均为空时选择该范围内所有云服务器}

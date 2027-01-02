@@ -1,9 +1,28 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
 import { api, type Me } from "./api";
+import SecurityReview from "./SecurityReview.vue";
 import SecurityPlans from "./SecurityPlans.vue";
 const planning = ref(false);
-const props = defineProps<{ me: Me }>();
+const props = defineProps<{ me: Me; host?: string; hostScope?: number }>();
+const tab = ref(props.host ? "findings" : "hosts");
+const listTabs = computed(() => [
+  ...(!props.host ? [["hosts", "主机巡检"]] : []),
+  ["findings", "CVE 安全更新"],
+  ...(scopes.value.some(
+    (s) =>
+      (!props.hostScope || props.hostScope === s.id) &&
+      props.me.permissions[s.id]?.includes("security.baseline.read"),
+  )
+    ? [["baselines", "Linux 安全基线"]]
+    : []),
+  ...(!props.host ? [["sources", "发行版公告"]] : []),
+  ...(scopes.value.some((s) =>
+    props.me.permissions[s.id]?.includes("security.fix.plan"),
+  )
+    ? [["fixes", "修复记录"]]
+    : []),
+]);
 defineEmits(["start"]);
 type Host = {
   ID: string;
@@ -119,11 +138,34 @@ function open(h?: Host) {
   pkg.value = "";
   load(h ? 1 : hostPage.value);
 }
-onMounted(() => load());
+onMounted(() => {
+  if (!props.host) load();
+});
 </script>
 <template>
+  <div v-if="!planning" class="tabs row">
+    <button
+      type="button"
+      v-for="item in listTabs"
+      :key="item[0]"
+      :class="{ active: tab === item[0] }"
+      :aria-pressed="tab === item[0]"
+      @click="tab = item[0]"
+    >
+      {{ item[1] }}
+    </button>
+  </div>
+  <SecurityReview
+    v-if="tab !== 'hosts'"
+    :key="tab"
+    :host="host"
+    :me="me"
+    :account="account"
+    :mode="tab"
+    @plans="tab = 'fixes'"
+  />
   <SecurityPlans
-    v-if="planning"
+    v-else-if="planning"
     :me="me"
     :account="account"
     @close="

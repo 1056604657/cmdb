@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -171,6 +172,9 @@ func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
 		}
 	}
 	for _, row := range tasks {
+		if row.Baseline != t.Baseline || row.Baseline && (row.Operation != securityInspect || !slices.Contains(user.Perm[row.Target.Scope], "security.baseline.read")) {
+			return false
+		}
 		if row.UID != t.UID || row.Batch != t.Batch || row.Operation != t.Operation || row.Commit != t.Commit || row.Revision != t.Revision {
 			return false
 		}
@@ -231,6 +235,15 @@ func serveBatch(conn net.Conn) {
 		runner, err := autoRunner(db)
 		must(err)
 		if runner.Capability == runnerVersion {
+			worked, err := fixStep(remotePatch)
+			if err != nil {
+				log.Print("security fix queue unavailable")
+				time.Sleep(time.Second)
+				continue
+			}
+			if worked {
+				continue
+			}
 			head, e = claimAutoTask()
 		} else {
 			e = gorm.ErrRecordNotFound
@@ -263,6 +276,7 @@ func serveBatch(conn net.Conn) {
 }
 
 type playRequest struct {
+	Baseline     bool
 	Operation    string
 	Forks        int
 	Hosts        []string
@@ -273,7 +287,7 @@ type playRequest struct {
 
 func prepareBatch(rows []AutoTask) (playRequest, error) {
 	t := rows[0]
-	r := playRequest{Operation: t.Operation, Forks: t.Forks, Disk: t.Disk, Memory: t.Memory}
+	r := playRequest{Baseline: t.Baseline, Operation: t.Operation, Forks: t.Forks, Disk: t.Disk, Memory: t.Memory}
 	if r.Forks < 1 || r.Forks > 20 || !allowedBatch(db, rows) {
 		return r, errors.New("stale batch")
 	}

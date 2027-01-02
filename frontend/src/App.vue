@@ -738,6 +738,19 @@ if (mock) go("list");
             >
               变更记录
             </button>
+            <button
+              v-if="
+                !mock &&
+                asset.kind === 'compute.instance' &&
+                has(asset.scope, 'security.read')
+              "
+              type="button"
+              :class="{ active: view === 'security' }"
+              :aria-pressed="view === 'security'"
+              @click="go('security', asset.id)"
+            >
+              安全
+            </button>
           </div>
           <p v-if="asset.graph_pending" class="pad">
             本批次使用旧版关联规则，已隐藏旧路径。请在采集管理重新采集本账号和地域，核对更新后的关系。
@@ -760,8 +773,15 @@ if (mock) go("list");
               重试加载关联
             </button>
           </div>
+          <Security
+            v-if="view === 'security'"
+            :key="asset.id"
+            :me="me"
+            :host="asset.id"
+            :host-scope="asset.scope"
+          />
           <Topology
-            v-if="view === 'graph'"
+            v-else-if="view === 'graph'"
             v-model="category"
             :asset="asset"
             :edges="edges"

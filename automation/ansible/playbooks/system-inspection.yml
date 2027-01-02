@@ -29,6 +29,7 @@
         memory_warn_pct: "{{ memory_warn_pct | default(90) }}"
         disk_warn_pct: "{{ disk_warn_pct | default(85) }}"
         collect_packages: "{{ collect_packages | default(false) }}"
+        collect_baseline: "{{ collect_baseline | default(false) }}"
       register: inspection
       no_log: "{{ collect_packages | default(false) | bool }}"
 
