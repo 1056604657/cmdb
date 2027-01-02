@@ -19,7 +19,7 @@ func hasDirectionOverride(s string) bool {
 	return strings.IndexFunc(s, func(r rune) bool { return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 }) >= 0
 }
 
-const runnerVersion = "native-v1"
+const runnerVersion = "native-v2"
 
 type AutoInput struct {
 	Operation, Revision, Request, Script, Template, Daily string

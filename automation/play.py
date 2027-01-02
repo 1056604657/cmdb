@@ -142,9 +142,19 @@ def watch_worker(sock):
         os._exit(0)
 
 
+def greeting(root):
+    files = ("system-inspection.yml", "library/cmdb_system_inspection.py")
+    bundle = ".".join(hashlib.sha256((root / f).read_bytes()).hexdigest() for f in files)
+    return ("native-v2 " + bundle + "\n").encode("ascii")
+
+
 def main():
     os.umask(0o077)
     with connect() as sock, sock.makefile("rb") as stream:
+        if stream.readline(32) != b"CMDB-HELLO\n":
+            return
+        sock.sendall(greeting(Path("/opt/cmdb/playbooks")))
+
         def emit(**event):
             sock.sendall(json.dumps(event, ensure_ascii=False).encode() + b"\n")
 

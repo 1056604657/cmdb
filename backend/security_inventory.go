@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -26,6 +27,7 @@ func securityScopes(u principal, daily bool) []uint {
 }
 
 type SecurityInventory struct {
+	KernelPackage, KernelVersion, KernelArch             string
 	ResourceID                                           string `gorm:"primaryKey"`
 	Generation, Scope, TaskID, SnapshotID                uint
 	ReceivedAt, ObservedAt                               time.Time
@@ -33,6 +35,7 @@ type SecurityInventory struct {
 	Total                                                int
 }
 type InstalledPackage struct {
+	Module        string `json:"module,omitempty"`
 	SnapshotID    uint   `json:"-" gorm:"index:pkg_lookup,priority:1"`
 	Name          string `json:"name" gorm:"index:pkg_lookup,priority:2"`
 	Version       string `json:"version"`
@@ -44,9 +47,10 @@ type InstalledPackage struct {
 	SourceRPM     string `json:"source_rpm,omitempty"`
 }
 type inventoryReport struct {
-	Schema   string
-	Observed time.Time `json:"observed_at"`
-	Summary  struct {
+	KernelOwner *InstalledPackage `json:"kernel_owner"`
+	Schema      string
+	Observed    time.Time `json:"observed_at"`
+	Summary     struct {
 		OS                             string `json:"os_id"`
 		Version                        string `json:"os_version"`
 		Codename, Kernel, Architecture string
@@ -109,7 +113,7 @@ func (s inventoryStream) report(host string) *inventoryReport {
 			return nil
 		}
 		seen[key] = true
-		for _, v := range []string{p.Name, p.Version, p.Arch, p.SourceName, p.SourceVersion, p.SourceRPM, p.Release, p.Epoch} {
+		for _, v := range []string{p.Name, p.Version, p.Arch, p.SourceName, p.SourceVersion, p.SourceRPM, p.Release, p.Epoch, p.Module} {
 			if v != "" && !packageField.MatchString(v) {
 				return nil
 			}
@@ -130,6 +134,9 @@ func (s inventoryStream) report(host string) *inventoryReport {
 				}
 			}
 		}
+	}
+	if k := r.KernelOwner; k != nil && !seen[[3]string{k.Name, k.Arch, k.Version}] {
+		return nil
 	}
 	return &r
 }
@@ -152,12 +159,20 @@ func publishInventory(tx *gorm.DB, t AutoTask, r *inventoryReport) error {
 	if prev.TaskID >= t.ID {
 		return errors.New("late report")
 	}
+	slices.SortFunc(r.Packages, func(a, b InstalledPackage) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Arch, b.Arch), strings.Compare(a.Version, b.Version))
+	})
 	data, e := json.Marshal(r.Packages)
 	if e != nil {
 		return e
 	}
 	m := r.Summary
 	inv := SecurityInventory{ResourceID: asset.ID, Scope: h.Scope, Generation: h.Generation, TaskID: t.ID, SnapshotID: prev.SnapshotID, ReceivedAt: time.Now(), ObservedAt: r.Observed, Digest: digest(string(data)), OS: m.OS, Version: m.Version, Codename: m.Codename, Kernel: m.Kernel, Arch: m.Architecture, Manager: m.Manager, Total: m.Count}
+	if k := r.KernelOwner; k != nil {
+		inv.KernelPackage = k.Name
+		inv.KernelVersion = k.Version
+		inv.KernelArch = k.Arch
+	}
 	if inv.Digest != prev.Digest || prev.Generation != h.Generation || prev.Scope != h.Scope {
 		inv.SnapshotID = t.ID
 		for i := range r.Packages {
@@ -212,15 +227,23 @@ func securityHosts(c *gin.Context) {
 		q = q.Where("r.scope=?", id)
 	}
 	if term := strings.TrimSpace(c.Query("q")); term != "" {
-		q = q.Where("concat_ws(' ',r.name,r.native) ILIKE ?", "%"+term+"%")
+		q = q.Where("concat_ws(' ',r.name,r.native,r.fields->>'private_ip') ILIKE ?", "%"+term+"%")
 	}
 	var rows []struct {
-		ID, Name, Native, OS, Version, Kernel, Arch, Manager, State string
-		Scope, Generation                                           uint
-		Total                                                       int
-		ReceivedAt, UpdatedAt                                       *time.Time
+		ID, Name, Native, OS, Version, Kernel, Arch, Manager, State, IP, Reason string
+		Scope, Generation                                                       uint
+		Total                                                                   int
+		ReceivedAt, UpdatedAt                                                   *time.Time
 	}
-	q = q.Joins("LEFT JOIN LATERAL (SELECT state,updated_at FROM auto_tasks WHERE resource_id=r.id AND scope=r.scope AND generation=r.generation AND operation='security_inspect' ORDER BY id DESC LIMIT 1) a ON true").Select("r.id,r.name,r.native,r.scope,r.generation,i.os,i.version,i.kernel,i.arch,i.manager,i.total,i.received_at,a.state,a.updated_at")
+	q = q.Joins("LEFT JOIN LATERAL (SELECT state,updated_at,message FROM auto_tasks WHERE resource_id=r.id AND scope=r.scope AND generation=r.generation AND operation='security_inspect' ORDER BY id DESC LIMIT 1) a ON true").Select(`r.id,r.name,r.native,r.scope,r.generation,i.os,i.version,i.kernel,i.arch,i.manager,i.total,i.received_at,a.state,a.updated_at,
+ CASE WHEN r.sources->'private_ip'->>'retained'='true' THEN ''
+ WHEN jsonb_typeof(r.fields->'private_ip')='string' THEN r.fields->>'private_ip'
+ WHEN jsonb_typeof(r.fields->'private_ip')='array' AND (r.fields->'private_ip'->>1) IS NULL THEN r.fields->'private_ip'->>0 END AS ip,
+ CASE WHEN a.state='skipped' THEN a.message
+ WHEN r.paused OR r.missing<>0 OR r.hold<>'' THEN '资产待核实'
+ WHEN lower(r.fields->>'state') IS DISTINCT FROM 'running' THEN '未确认运行中'
+ WHEN r.fields->>'os_name' ILIKE '%windows%' THEN '仅支持 Linux'
+ ELSE '' END AS reason`)
 	securityPage(c, q, "r.name,r.id", &rows)
 }
 func securityPackages(c *gin.Context) {
@@ -228,10 +251,28 @@ func securityPackages(c *gin.Context) {
 	if q == nil {
 		return
 	}
-	q = q.Where("r.id=?", c.Param("id")).Joins("JOIN installed_packages p ON p.snapshot_id=i.snapshot_id")
+	q = q.Where("r.id=?", c.Param("id"))
+	if raw := c.Query("generation"); raw != "" {
+		generation, e := strconv.ParseUint(raw, 10, 63)
+		if e != nil {
+			fail(c, 400)
+			return
+		}
+		q = q.Where("r.generation=?", generation)
+		var n int64
+		must(q.Session(&gorm.Session{}).Count(&n).Error)
+		if n == 0 {
+			fail(c, 404)
+			return
+		}
+	}
+	q = q.Joins("JOIN installed_packages p ON p.snapshot_id=i.snapshot_id")
 	if term := strings.TrimSpace(c.Query("q")); term != "" {
 		q = q.Where("p.name ILIKE ?", "%"+term+"%")
 	}
-	var rows []InstalledPackage
-	securityPage(c, q.Select("p.*"), "p.name,p.arch,p.version", &rows)
+	var rows []struct {
+		InstalledPackage `gorm:"embedded"`
+		KernelImage      bool `json:"kernel_image"`
+	}
+	securityPage(c, q.Select("p.*, (p.name=i.kernel_package AND p.version=i.kernel_version AND p.arch=i.kernel_arch) AS kernel_image"), "p.name,p.arch,p.version", &rows)
 }

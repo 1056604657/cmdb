@@ -1,6 +1,6 @@
 # 安全中心开发计划
 
-**v0.28 开发中。** 已交付固定目标的软件包巡检和清单查询。部署要求、验证结果及未完项见[开发交接](07-delivery.md)。其余章节描述目标设计，实际已开放接口以 [OpenAPI](../../contracts/openapi.yaml) 为准。
+**v0.28 只读巡检待公司验收。** 已交付固定选机、按账号与标签动态选机、每日调度、分批执行及清单查询。部署要求、验证结果及未完项见[开发交接](07-delivery.md)。其余章节描述目标设计，实际已开放接口以 [OpenAPI](../../contracts/openapi.yaml) 为准。
 
 ## 需求边界
 
@@ -35,10 +35,10 @@
 
 | 位置 | 当前行为及复用限制 |
 | --- | --- |
-| [资产和数据库初始化](../../backend/store.go)、[登录与权限](../../backend/auth.go) | Go、Gin、GORM、PostgreSQL，范围是账号和地域对应的 Scope。资源可能以新 Generation 回归。现有权限清单不含安全动作 |
+| [资产和数据库初始化](../../backend/store.go)、[登录与权限](../../backend/auth.go) | Go、Gin、GORM、PostgreSQL，范围是账号和地域对应的 Scope。资源可能以新 Generation 回归。已登记 security.read、security.inspect.run 和 security.packages.read，不自动授予旧角色 |
 | [巡检入口](../../automation/ansible/playbooks/system-inspection.yml)、[巡检模块](../../automation/ansible/playbooks/library/cmdb_system_inspection.py) | 普通 ansible 用户，默认不采包。现有 RPM、dpkg 查询保留名称、版本、架构，可生成每台机器的 JSON |
-| [执行桥](../../automation/play.py)、[事件接收](../../backend/automation_execute.go) | 内置 inspect 只传内存和磁盘阈值。只读取小于 32768 字节的单机报告并回传 summary。Go 事件扫描单行上限 256 KiB。仅打开包开关会丢报告 |
-| [自动化入口](../../backend/automation.go)、[调度](../../backend/automation_schedule.go)、[执行器](../../backend/automation_worker.go) | 已有 SSH 公钥、目标快照、固定巡检摘要、批次队列和日程。现有日程固定目标，现有执行器串行领取批次，不直接支持漏洞修复 |
+| [执行桥](../../automation/play.py)、[事件接收](../../backend/automation_execute.go) | 普通 inspect 只传小于 32 KiB 的摘要。security_inspect 单独通过带摘要的分块事件传输软件包，单机上限 16 MiB，Go 事件扫描单行上限 256 KiB |
+| [自动化入口](../../backend/automation.go)、[调度](../../backend/automation_schedule.go)、[执行器](../../backend/automation_worker.go) | 已有 SSH 公钥、目标快照、固定巡检摘要、批次队列和日程。[安全巡检计划](../../backend/security_plans.go) 单独解析账号和标签，执行器串行领取批次，不支持漏洞修复 |
 | [自动化接入](../automation.md)、[Ansible 仓库](../ansible.md) | 独立 GitLab 项目。automation-worker 管 SSH 和数据库，play 使用共享套接字，不能直连数据库或外网。普通巡检无提权 |
 | [部署](../deployment.md)、[调度进程](../../backend/credentials.go) | 保留两种部署方式和外部 PostgreSQL。建议由 managed-worker 在独立限流循环中同步公告并计算，不占用云采集主循环。无 Redis 依赖 |
 | [Web 壳](../../frontend/src/App.vue)、[权限文案](../../frontend/src/labels.ts)、[API 合同](../../contracts/openapi.yaml) | 前端 Vue 与 API 独立，接口前缀 /api/v1。公司替换前端时须能只凭 API 合同实现同等操作 |
@@ -59,4 +59,4 @@
 | R4 基线 | D09 | 无权限被判通过、通过基线检查泄露敏感内容 |
 | R5 集成与交付 | D01、D14，覆盖全部任务 | 跨账号查看、旧 Worker 误领、回退重放 |
 
-文档是本次唯一交付物。首个开发任务从 [D01](07-delivery.md) 开始。先交付权限与接口合同、固定样例及未授权拒绝用例，再做报告传输和匹配。不要从升级按钮或真实包安装开始。
+后续开发先阅读[当前交接和未验证边界](07-delivery.md)。下一阶段为 D05、D06 官方公告数据适配，不开放软件升级。

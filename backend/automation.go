@@ -18,7 +18,7 @@ const (
 	inspectionPath = "playbooks/system-inspection.yml"
 	modulePath     = "playbooks/library/cmdb_system_inspection.py"
 	inspectionHash = "191bdcf005ba2d045ed76c2583bfac2aab21de1660d24a24fcfd5250ad315a6d"
-	moduleHash     = "6b45d5cd212055d1948484326e0280a8d34c7d05851caf6a0507b1f6c9c1d0cc"
+	moduleHash     = "9a8dfb80800727c415a63004d5f983573f65de173dc068465c9773b4364d9e7e"
 )
 
 // One execution zone per deployment. Publish only verified public-key fingerprints.
@@ -36,6 +36,7 @@ type AutoTarget struct {
 	Name, Native, IP, VPC, Blocked string
 }
 type AutoTask struct {
+	SecurityRunID                        uint `gorm:"index"`
 	Forks                                int
 	Output                               []byte `json:"-"`
 	Seen                                 bool   `gorm:"default:false"`
@@ -112,6 +113,17 @@ func targetFromResource(r Resource, keys map[string]string) AutoTarget {
 }
 
 func autoTargets(tx *gorm.DB, scopes []uint, ids []string, keys map[string]string) ([]AutoTarget, error) {
+	rows, err := automationResources(tx, scopes, ids)
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]AutoTarget, 0, len(rows))
+	for _, r := range rows {
+		targets = append(targets, targetFromResource(r, keys))
+	}
+	return targets, nil
+}
+func automationResources(tx *gorm.DB, scopes []uint, ids []string) ([]Resource, error) {
 	q := tx.Select("id,scope,generation,name,native,missing,paused,hold,fields,sources").Where("scope IN ? AND kind = ? AND scope IN (SELECT id FROM scopes WHERE NOT demo)", scopes, "compute.instance")
 	if ids != nil {
 		q = q.Where("id IN ?", ids)
@@ -120,11 +132,7 @@ func autoTargets(tx *gorm.DB, scopes []uint, ids []string, keys map[string]strin
 	if err := q.Order("name,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	targets := make([]AutoTarget, 0, len(rows))
-	for _, r := range rows {
-		targets = append(targets, targetFromResource(r, keys))
-	}
-	return targets, nil
+	return rows, nil
 }
 
 const inspectionBundle = inspectionHash + "." + moduleHash
@@ -166,6 +174,9 @@ func autoView(c *gin.Context) {
 	}
 	c.JSON(200, M{"templates": templates, "hosts": hosts, "online": online, "verified": approvedInspection(s), "commit": s.Commit, "revision": s.Revision})
 }
+func visibleAutoTasks(u principal) *gorm.DB {
+	return db.Model(&AutoTask{}).Where("uid=? AND scope IN ? AND (operation<>? OR scope IN ?)", u.ID, autoScopes(u, false), securityInspect, u.scopes("security.read"))
+}
 func autoHistory(c *gin.Context) {
 	u := who(c)
 	scopes := autoScopes(u, false)
@@ -173,7 +184,7 @@ func autoHistory(c *gin.Context) {
 		fail(c, 403)
 		return
 	}
-	q := db.Omit("Output").Where("uid=? AND scope IN ?", u.ID, scopes)
+	q := visibleAutoTasks(u).Omit("Output")
 	if batch := c.Query("batch"); batch != "" {
 		q = q.Where("batch=?", batch)
 	}

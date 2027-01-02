@@ -86,7 +86,9 @@ printf '%s\n' "$CMDB_REPORT_DIR"
 ## 如何读结果
 
 - 每台完成巡检的机器生成 `$CMDB_REPORT_DIR/<主机别名>.json`，文件权限 0600。写文件由执行端 localhost 完成，Ansible 的 changed 计数可能包含这次本地写入。没有文件或格式错误时，不能认定巡检成功。
-- 顶层字段为 `schema=cmdb.linux-inspection.v1`、`observed_at`（UTC）、`summary`，可选 `packages`。摘要含系统发行版、内核、架构、逻辑 CPU、运行秒数、1/5/15 分钟负载、内存与根分区的字节数及百分比。负载不是 CPU 使用率。
+- 普通巡检顶层字段为 `schema=cmdb.linux-inspection.v1`、`observed_at`（UTC）、`summary`。成功采包时改为 `cmdb.linux-inspection.v2`，增加 packages 和可为空的 kernel_owner。摘要含系统发行版、内核、架构、逻辑 CPU、运行秒数、1/5/15 分钟负载、内存与根分区的字节数及百分比。负载不是 CPU 使用率。
 - 内存使用率按 `1 - MemAvailable / MemTotal` 计算。根分区使用率按 `used / (used + available)` 计算，扣除普通用户不可用的预留块。任一指标达到阈值则 `health=warning`，`alerts` 包含 `root_usage` 或 `memory_usage`。执行本身仍可成功。健康状态只评价这两项。
 - `package_status` 为 `skipped`、`ok` 或 `unknown`。仅在成功时返回 `packages`，每项含 `name`、`version`、`arch`。使用 dpkg-query 或 rpm 读取本地已安装包，不更新索引、不联网、不安装软件。查询超时、不支持或结果为空均为 unknown，不能据此清空上次清单或断言无漏洞。
 - 执行结束后将报告送入授权存储并按保留策略清除工作目录。平台接入时由 Worker 负责这一步，独立运行时由操作者负责。
+
+[安全中心接入和版本要求](security-center/07-delivery.md)包含动态巡检、权限和维护说明。变更巡检模块时须同步更新 CMDB、GitLab 项目及配套执行器。

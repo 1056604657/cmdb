@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -31,13 +32,20 @@ func testInventory(t *testing.T, call func(string, string, string, any, int) M, 
 	for i := range packages {
 		packages[i] = InstalledPackage{Name: fmt.Sprintf("libtest-%04d", i), Arch: "amd64", Version: "1:1.2~a-1", SourceName: "libtest", SourceVersion: "1:1.2~a-1"}
 	}
-	data, e := json.Marshal(M{"schema": "cmdb.linux-inspection.v2", "observed_at": "2026-01-01T00:00:00Z", "summary": M{"os_id": "ubuntu", "os_version": "24.04", "architecture": "x86_64", "kernel": "test", "package_status": "ok", "package_manager": "dpkg", "package_count": n}, "packages": packages})
+	data, e := json.Marshal(M{"schema": "cmdb.linux-inspection.v2", "observed_at": "2026-01-01T00:00:00Z", "summary": M{"os_id": "ubuntu", "os_version": "24.04", "architecture": "x86_64", "kernel": "test", "package_status": "ok", "package_manager": "dpkg", "package_count": n}, "packages": packages, "kernel_owner": packages[1234]})
 	must(e)
 	if len(data) < 256<<10 {
 		t.Fatal("fixture too small")
 	}
 	var snapshot uint
-	for _, corrupt := range []bool{false, false, true} {
+	for index, corrupt := range []bool{false, false, true} {
+		if index == 1 {
+			var shuffled inventoryReport
+			must(json.Unmarshal(data, &shuffled))
+			slices.Reverse(shuffled.Packages)
+			data, e = json.Marshal(shuffled)
+			must(e)
+		}
 		req["Request"] = uuid.NewString()
 		batch := call("POST", scans, token, req, 202)["batch"]
 		defer db.Where("batch=?", batch).Delete(&AutoTask{})
@@ -78,6 +86,22 @@ func testInventory(t *testing.T, call func(string, string, string, any, int) M, 
 			t.Fatal(inv)
 		}
 	}
+	t.Run("late report and reused address", func(t *testing.T) {
+		tx := db.Begin()
+		must(tx.Error)
+		defer tx.Rollback()
+		var report inventoryReport
+		must(json.Unmarshal(data, &report))
+		stale := AutoTask{ID: snapshot, Target: h}
+		if publishInventory(tx, stale, &report) == nil {
+			t.Fatal("accepted late report")
+		}
+		must(tx.Model(&Resource{}).Where("id=?", h.ResourceID).UpdateColumn("generation", h.Generation+1).Error)
+		stale.ID += 1000
+		if publishInventory(tx, stale, &report) == nil {
+			t.Fatal("accepted previous generation")
+		}
+	})
 	p.Roles["automation"] = append(p.Roles["automation"], "security.packages.read")
 	must(db.Save(&p).Error)
 	res := call("GET", hosts+"?q="+h.Native, token, nil, 200)
@@ -88,11 +112,13 @@ func testInventory(t *testing.T, call func(string, string, string, any, int) M, 
 	if row["State"] != "failed" || row["Total"] != float64(n) {
 		t.Fatal(row)
 	}
-	res = call("GET", path+"?page=2", token, nil, 200)
+	call("GET", fmt.Sprintf("%s?generation=%d", path, h.Generation+1), token, nil, 404)
+	res = call("GET", fmt.Sprintf("%s?page=2&generation=%d", path, h.Generation), token, nil, 200)
 	if res["total"] != float64(n) || len(res["items"].([]any)) != 25 {
 		t.Fatal("pagination", res["total"])
 	}
-	if call("GET", path+"?q=libtest-1234", token, nil, 200)["total"] != float64(1) {
+	matched := call("GET", path+"?q=libtest-1234", token, nil, 200)
+	if matched["total"] != float64(1) || matched["items"].([]any)[0].(M)["kernel_image"] != true {
 		t.Fatal("search")
 	}
 
@@ -101,9 +127,14 @@ func testInventory(t *testing.T, call func(string, string, string, any, int) M, 
 	call("POST", "security/schedules", token, req, 403)
 	p.Roles["automation"] = append(p.Roles["automation"], "automation.schedule")
 	must(db.Save(&p).Error)
+	t.Run("retention", func(t *testing.T) { testSecurityRetention(t, h.Scope) })
+	t.Run("dynamic", func(t *testing.T) { testDynamic(t, call, token, h.Scope) })
 	call("POST", "security/schedules", token, req, 202)
 	var plan AutoSchedule
 	must(db.Where("request=?", req["Request"]).Take(&plan).Error)
+	if list := call("GET", "automation/schedules", token, nil, 200)["items"]; list == nil || len(list.([]any)) == 0 {
+		t.Fatal("authorized schedule missing")
+	}
 	defer db.Delete(&plan)
 	defer db.Where("schedule_id=?", plan.ID).Delete(&AutoTask{})
 	must(dispatchSchedule(plan.Next))
@@ -114,6 +145,13 @@ func testInventory(t *testing.T, call func(string, string, string, any, int) M, 
 	}
 	p.Roles["automation"] = append(roles, "automation.schedule")
 	must(db.Save(&p).Error)
+	if list := call("GET", "automation/schedules", token, nil, 200)["items"]; list != nil && len(list.([]any)) != 0 {
+		t.Fatal("schedule visible after revocation")
+	}
+	call("POST", fmt.Sprintf("automation/schedules/%d/stop", plan.ID), token, nil, 404)
+	if list := call("GET", "automation/jobs?batch="+task.Batch, token, nil, 200)["items"]; list != nil && len(list.([]any)) != 0 {
+		t.Fatal("history visible after revocation")
+	}
 	if allowedBatch(db, []AutoTask{task}) {
 		t.Fatal("revoked access accepted")
 	}

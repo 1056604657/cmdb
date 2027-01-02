@@ -73,6 +73,7 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 	scanner := bufio.NewScanner(conn)
 	scanner.Buffer(make([]byte, 4096), 256*1024)
 	var stream inventoryStream
+	invalid := map[string]bool{}
 	for scanner.Scan() {
 		var ev struct {
 			Line, Host string
@@ -85,8 +86,16 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 			break
 		}
 		if ev.Inventory != nil {
-			if ready[ev.Host].Operation != securityInspect || !stream.add(ev.Host, *ev.Inventory) {
-				return "failed", "软件包分块校验失败"
+			if ready[ev.Host].Operation != securityInspect || invalid[ev.Host] {
+				continue
+			}
+			if stream.host != "" && stream.host != ev.Host {
+				invalid[stream.host] = true
+				stream = inventoryStream{}
+			}
+			if !stream.add(ev.Host, *ev.Inventory) {
+				invalid[ev.Host] = true
+				stream = inventoryStream{}
 			}
 			continue
 		}
@@ -118,7 +127,9 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 			var report *inventoryReport
 			if t.Operation == securityInspect {
 				if r.State == "success" {
-					report = stream.report(ev.Host)
+					if !invalid[ev.Host] {
+						report = stream.report(ev.Host)
+					}
 					if report == nil {
 						r.State = "failed"
 						r.Message = "软件包报告无效或不完整"
@@ -126,7 +137,9 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 						r.Message = fmt.Sprintf("已采集 %d 个软件包", len(report.Packages))
 					}
 				}
-				stream = inventoryStream{}
+				if stream.host == ev.Host {
+					stream = inventoryStream{}
+				}
 			}
 			finishTask(t, r.State, redactOutput(r.Message), r.Output, r.Summary, report)
 			delete(ready, ev.Host)

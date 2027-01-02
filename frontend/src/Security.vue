@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
 import { api, type Me } from "./api";
+import SecurityPlans from "./SecurityPlans.vue";
+const planning = ref(false);
 const props = defineProps<{ me: Me }>();
 defineEmits(["start"]);
 type Host = {
   ID: string;
   Scope: number;
+  Generation: number;
+  IP: string;
+  Reason: string;
   Name: string;
   Native: string;
   OS: string;
@@ -18,6 +23,8 @@ type Host = {
   UpdatedAt: string | null;
 };
 type Package = {
+  module?: string;
+  kernel_image?: boolean;
   name: string;
   version: string;
   arch: string;
@@ -83,6 +90,7 @@ async function load(n = 1) {
     q: h ? pkg.value : search.value,
     scope: scope.value,
   });
+  if (h?.Generation != null) params.set("generation", String(h.Generation));
   try {
     const res = await api<{ items: (Host | Package)[]; total: number }>(
       "security/hosts" +
@@ -98,7 +106,10 @@ async function load(n = 1) {
       hostPage.value = n;
     }
   } catch {
-    if (id === seq) error.value = "读取失败，请检查当前账号授权或重试。";
+    if (id === seq)
+      error.value = h
+        ? "清单不可用，请返回主机列表核对资产和权限。"
+        : "读取失败，请检查当前账号授权或重试。";
   } finally {
     if (id === seq) busy.value = false;
   }
@@ -111,12 +122,28 @@ function open(h?: Host) {
 onMounted(() => load());
 </script>
 <template>
-  <section class="panel pad">
+  <SecurityPlans
+    v-if="planning"
+    :me="me"
+    :account="account"
+    @close="
+      planning = false;
+      load(hostPage);
+    "
+  />
+  <section v-else class="panel pad">
     <div class="row">
       <button v-if="selected" @click="open()">← 返回主机</button>
       <h2>{{ selected ? selected.Name + " · 已安装软件包" : "主机巡检" }}</h2>
+      <button
+        v-if="canStart && !selected"
+        class="primary"
+        @click="planning = true"
+      >
+        按账号巡检与计划
+      </button>
       <button v-if="canStart && !selected" @click="$emit('start')">
-        前往批量执行
+        手选主机
       </button>
     </div>
     <p v-if="!selected">
@@ -136,7 +163,7 @@ onMounted(() => load());
         </option>
       </select>
       <input v-if="selected" v-model="pkg" placeholder="搜索软件包名称" />
-      <input v-else v-model="search" placeholder="搜索主机名或实例 ID" />
+      <input v-else v-model="search" placeholder="搜索主机名、实例 ID 或 IP" />
       <button>查询</button
       ><button type="button" @click="load(page)">刷新</button>
     </form>
@@ -160,8 +187,8 @@ onMounted(() => load());
           <tbody>
             <tr v-for="h in hosts" :key="h.ID">
               <td>
-                <b>{{ h.Name || h.Native }}</b
-                ><small>{{ h.Native }}</small
+                <b>{{ h.Name || h.Native }}</b><small
+                  >{{ h.Native }} {{ h.IP }}</small
                 ><small>{{ account(h.Scope) }}</small>
               </td>
               <td>
@@ -170,7 +197,8 @@ onMounted(() => load());
               </td>
               <td>
                 {{ states[h.State] || "未巡检"
-                }}<small v-if="h.State">{{ date(h.UpdatedAt) }}</small>
+                }}<small v-if="h.State">{{ date(h.UpdatedAt) }}</small
+                ><small v-if="h.Reason">{{ h.Reason }}</small>
               </td>
               <td>
                 {{ date(h.ReceivedAt)
@@ -212,12 +240,16 @@ onMounted(() => load());
               v-for="p in packages"
               :key="JSON.stringify([p.name, p.version, p.arch])"
             >
-              <td>{{ p.name }}</td>
+              <td>
+                {{ p.name
+                }}<small v-if="p.kernel_image">当前内核镜像所属包</small>
+              </td>
               <td>{{ p.version }}</td>
               <td>{{ p.arch }}</td>
               <td>
                 {{ p.source_rpm || p.source_name || "未知" }}
-                {{ p.source_version }}
+                {{ p.source_version
+                }}<small v-if="p.module">模块流 {{ p.module }}</small>
               </td>
             </tr>
           </tbody>

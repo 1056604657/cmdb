@@ -3,6 +3,7 @@
 import datetime
 import os
 import platform
+import re
 import subprocess
 
 from ansible.module_utils.basic import AnsibleModule
@@ -49,6 +50,38 @@ def metrics():
     }
 
 
+def kernel_owner(manager, kernel, packages):
+    """Only link a kernel image if local package ownership is unambiguous."""
+    if not re.fullmatch(r"[a-zA-Z0-9._+~-]+", kernel):
+        return None
+    image = "/boot/vmlinuz-" + kernel
+    if not os.path.isfile(image):
+        return None
+    if manager == "rpm":
+        command = ["/usr/bin/rpm", "-qf", image, "--qf",
+                   r"%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n"]
+    else:
+        command = ["/usr/bin/dpkg-query", "-S", image]
+    try:
+        result = subprocess.run(command, capture_output=True, check=True, timeout=10,
+                                encoding="utf-8", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+        line, = result.stdout.splitlines()
+        if manager == "rpm":
+            name, version, arch = line.split("\t")
+            matches = [p for p in packages if p["name"] == name and p["arch"] == arch
+                       and p["version"].split(":")[-1] == version]
+        else:
+            owner, path = line.split(": ", 1)
+            if path != image:
+                return None
+            matches = [p for p in packages if owner in (p["name"], p["name"] + ":" + p["arch"])]
+        if len(matches) == 1:
+            return {k: matches[0][k] for k in ("name", "version", "arch")}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def package_inventory():
     # Use the native database. Preserve the package epoch, release and architecture.
     if os.path.isfile("/usr/bin/dpkg-query") and os.path.isfile("/var/lib/dpkg/status"):
@@ -58,20 +91,22 @@ def package_inventory():
     elif os.path.isfile("/usr/bin/rpm"):
         manager = "rpm"
         command = ["/usr/bin/rpm", "-qa", "--qf",
-                   r"%{EPOCH}\t%{NAME}\t%{VERSION}\t%{ARCH}\t%{RELEASE}\t%{SOURCERPM}\n"]
+                   r"%{EPOCH}\t%{NAME}\t%{VERSION}\t%{ARCH}\t%{RELEASE}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"]
     else:
         return "unsupported", []
     result = subprocess.run(command, capture_output=True, check=True, timeout=30,
                             encoding="utf-8", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
     packages = []
     for line in result.stdout.splitlines():
-        status, name, version, arch, extra, source = line.split("\t")
+        status, name, version, arch, extra, source, *module = line.split("\t")
         if manager == "dpkg":
             if status[1:2] != "i":
                 continue
             fields = {"source_name": extra, "source_version": source}
         else:
             fields = {"epoch": status, "release": extra, "source_rpm": source}
+            if module and module[0] != "(none)":
+                fields["module"] = module[0]
             version += "-" + extra
             if status != "(none)":
                 version = status + ":" + version
@@ -125,6 +160,7 @@ def main():
     if state == "ok":
         report["schema"] = "cmdb.linux-inspection.v2"
         report["packages"] = packages
+        report["kernel_owner"] = kernel_owner(manager, data["kernel"], packages)
     module.exit_json(changed=False, report=report)
 
 

@@ -7,6 +7,141 @@ servers:
 security:
 - Bearer: []
 paths:
+  /security/plans/preview:
+    post:
+      summary: 预览一个账号地域内按标签匹配的主机和跳过原因
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SecurityFilter'}
+      responses:
+        '200':
+          description: 不创建任务。修改条件或目标发生变化后须重新预览
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preview: {type: string}
+                  commit: {type: string}
+                  hosts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        Name: {type: string}
+                        Native: {type: string}
+                        IP: {type: string}
+                        Blocked: {type: string}
+        '400': {description: 无效范围、标签或时间}
+        '403': {description: 缺少同一范围内的巡检或日程权限}
+        '409': {description: GitLab 或执行器版本未就绪}
+  /security/plans:
+    post:
+      summary: 创建动态日程或立即按预览名单分批巡检
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - {$ref: '#/components/schemas/SecurityFilter'}
+              - type: object
+                required: [Request, Preview]
+                properties:
+                  Request: {type: string, format: uuid}
+                  Preview: {type: string, description: 预览返回的摘要}
+                  IncludeFuture: {type: boolean, description: 每日计划必须主动确认为 true，立即执行只能为 false}
+      responses:
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: integer}
+        '400': {description: 参数错误或未确认动态范围}
+        '403': {description: 无权操作该范围}
+        '409': {description: 重复请求、预览过期、空名单或执行器不可用}
+    get:
+      summary: 本人的动态计划和最近 30 次按账号巡检，按当前授权过滤
+      responses:
+        '200':
+          description: 包含待执行、执行中、成功、失败与跳过数量
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      allOf:
+                      - {$ref: '#/components/schemas/SecurityFilter'}
+                      - type: object
+                        properties:
+                          ID: {type: integer}
+                          Next: {type: string, format: date-time}
+                          Note: {type: string}
+                          Stopped: {type: boolean}
+                  runs:
+                    type: array
+                    items:
+                      allOf:
+                      - {$ref: '#/components/schemas/SecurityFilter'}
+                      - type: object
+                        properties:
+                          ID: {type: integer}
+                          Slot: {type: string, format: date-time}
+                          Note: {type: string}
+                          Batches: {type: integer}
+                          Total: {type: integer}
+                          Pending: {type: integer}
+                          Running: {type: integer}
+                          Success: {type: integer}
+                          Failed: {type: integer}
+                          Skipped: {type: integer}
+        '403': {description: 无巡检权限}
+  /security/plans/{id}/stop:
+    post:
+      summary: 停止本人动态计划并取消排队任务
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '204': {description: 已停用，正在执行的主机不受影响}
+        '400': {description: 编号无效}
+        '403': {description: 缺少日程权限}
+        '404': {description: 计划不可用}
+  /security/runs/{id}:
+    get:
+      summary: 逐机结果，每页 25 台
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: integer}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
+      responses:
+        '200':
+          description: 仅展示本人的授权范围
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        Name: {type: string}
+                        Native: {type: string}
+                        IP: {type: string}
+                        State: {type: string}
+                        Message: {type: string}
+                        Batch: {type: string}
+        '400': {description: 编号或分页无效}
+        '403': {description: 缺少巡检权限}
   /security/hosts:
     get:
       summary: 查询云服务器最近任务和最后成功入库信息，需 security.read
@@ -34,6 +169,8 @@ paths:
                         Generation: {type: integer}
                         Name: {type: string}
                         Native: {type: string}
+                        IP: {type: string}
+                        Reason: {type: string}
                         OS: {type: string}
                         Version: {type: string}
                         Arch: {type: string}
@@ -50,6 +187,7 @@ paths:
       summary: 查询最新成功巡检的软件包，需 security.read 与 security.packages.read
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: generation, in: query, schema: {type: integer}, description: 清单列表返回的资产代次，变化时拒绝返回新实例的清单}
       - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
       - {name: q, in: query, schema: {type: string}}
       responses:
@@ -73,10 +211,13 @@ paths:
                         source_name: {type: string}
                         source_version: {type: string}
                         source_rpm: {type: string}
+                        module: {type: string}
+                        kernel_image: {type: boolean, description: 由本机包管理器唯一确认当前内核镜像所属包}
                         epoch: {type: string}
                         release: {type: string}
         '400': {description: 分页或范围无效}
         '403': {description: 无查看权限}
+        '404': {description: 目标代次或权限已变化}
   /security/scans:
     post:
       summary: 提交一次只读软件包巡检
@@ -1547,6 +1688,14 @@ components:
       type: http
       scheme: bearer
   schemas:
+    SecurityFilter:
+      type: object
+      required: [Scope]
+      properties:
+        Scope: {type: integer, minimum: 1, description: 账号地域 ID}
+        Daily: {type: string, description: 北京时间 HH:mm，留空表示立即执行}
+        TagKey: {type: string, maxLength: 256, description: 标签键和值均为空时选择该范围内所有云服务器}
+        TagValue: {type: string, maxLength: 512, description: 精确匹配标签值}
     AutomationTarget:
       type: object
       properties:

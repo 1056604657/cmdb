@@ -2,6 +2,7 @@
 # All inventory entries are temporary aliases of the local test machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 -B tests/test_packages.py
 umask 077
 test_dir="$(mktemp -d)"
 trap 'rm -rf -- "$test_dir"' EXIT

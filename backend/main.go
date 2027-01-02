@@ -38,6 +38,11 @@ func routes() *gin.Engine {
 	v.POST("/auth/login", new(loginLimiter).login)
 	v.Use(auth)
 	v.GET("/automation", autoView)
+	v.POST("/security/plans/preview", func(c *gin.Context) { planSecurity(c, true) })
+	v.POST("/security/plans", func(c *gin.Context) { planSecurity(c, false) })
+	v.GET("/security/plans", securityPlans)
+	v.POST("/security/plans/:id/stop", stopSecurityPlan)
+	v.GET("/security/runs/:id", securityRunItems)
 	v.POST("/security/scans", func(c *gin.Context) { submitAutomation(c, true, false) })
 	v.POST("/security/schedules", func(c *gin.Context) { submitAutomation(c, true, true) })
 	v.GET("/security/hosts", securityHosts)
@@ -345,13 +350,17 @@ func main() {
 			runAutomation()
 		case "managed-worker":
 			managedPoll()
-		case "history-maintenance":
+		case "history-maintenance", "security-maintenance":
 			if len(os.Args) < 3 || len(os.Args) > 4 || len(os.Args) == 4 && os.Args[3] != "--apply" {
-				log.Fatal("history-maintenance DAYS [--apply]")
+				log.Fatal(os.Args[1] + " DAYS [--apply]")
 			}
 			days, err := strconv.Atoi(os.Args[2])
 			must(err)
-			result, err := maintainHistory(db, days, len(os.Args) == 4)
+			maintain := maintainHistory
+			if os.Args[1] == "security-maintenance" {
+				maintain = maintainSecurity
+			}
+			result, err := maintain(db, days, len(os.Args) == 4)
 			must(err)
 			log.Print(encoded(result))
 		case "init":

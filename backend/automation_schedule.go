@@ -48,6 +48,13 @@ func saveSchedule(tx *gorm.DB, u principal, r AutoInput, s GitLabSource, tasks [
 
 var errScheduleConflict = errors.New("schedule conflict")
 
+func visibleSchedules(tx *gorm.DB, u principal) *gorm.DB {
+	return tx.Model(&AutoSchedule{}).Where(`uid=? AND (NOT stopped OR note<>'') AND NOT EXISTS (
+   SELECT 1 FROM jsonb_array_elements(targets) h
+   WHERE ((h->>'Scope')::bigint IN ?) IS NOT TRUE
+   OR (packages AND ((h->>'Scope')::bigint IN ?) IS NOT TRUE)
+ )`, u.ID, allowedScopes(u, "automation.schedule", "automation.playbook.run"), securityScopes(u, true))
+}
 func autoSchedules(c *gin.Context) {
 	u := who(c)
 	ids := allowedScopes(u, "automation.schedule", "automation.playbook.run")
@@ -56,14 +63,14 @@ func autoSchedules(c *gin.Context) {
 		return
 	}
 	var list []AutoSchedule
-	must(db.Where("uid=? AND (NOT stopped OR note<>'') AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(targets) h WHERE (h->>'Scope')::bigint NOT IN ?)", u.ID, ids).Order("id DESC").Find(&list).Error)
+	must(visibleSchedules(db, u).Order("id DESC").Find(&list).Error)
 	c.JSON(200, M{"items": list})
 }
 func stopSchedule(c *gin.Context) {
 	u := who(c)
 	id := c.Param("id")
 	err := db.Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&AutoSchedule{}).Where("id=? AND uid=? AND (NOT stopped OR note<>'')", id, u.ID).Updates(M{"stopped": true, "note": ""})
+		result := visibleSchedules(tx, u).Where("id=?", id).Updates(M{"stopped": true, "note": ""})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -134,7 +141,7 @@ func dispatchSchedule(now time.Time) error {
 }
 
 func alertsFor(u principal) *gorm.DB {
-	return db.Model(&AutoTask{}).Where("uid=? AND scope IN ? AND NOT seen AND (state IN ('failed','unknown','rejected') OR summary->>'health'='warning')", u.ID, autoScopes(u, false))
+	return visibleAutoTasks(u).Where("NOT seen AND (state IN ('failed','unknown','rejected') OR summary->>'health'='warning')")
 }
 func autoAlerts(c *gin.Context) {
 	u := who(c)

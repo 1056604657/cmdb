@@ -9,6 +9,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -100,6 +101,7 @@ func runAutomation() {
 		must(recoverAutoTasks(db))
 		if version != "" {
 			must(dispatchSchedule(time.Now()))
+			must(dispatchSecurity(time.Now()))
 		}
 		time.Sleep(5 * time.Second)
 	}
@@ -113,7 +115,7 @@ func recoverAutoTasks(tx *gorm.DB) error {
 	if err := tx.Model(&AutoTask{}).Where("state='running' AND updated_at < now()-interval '3 minutes'").Updates(M{"state": "unknown", "message": "执行中断，结果待核实，未自动重试"}).Error; err != nil {
 		return err
 	}
-	return tx.Model(&AutoTask{}).Where("state='queued' AND updated_at < now()-interval '30 minutes'").Updates(M{"state": "failed", "message": "排队超时，请重新确认目标"}).Error
+	return tx.Model(&AutoTask{}).Where("state='queued' AND updated_at < now()-interval '30 minutes' AND (coalesce(security_run_id,0)=0 OR NOT EXISTS (SELECT 1 FROM auto_tasks active WHERE active.security_run_id=auto_tasks.security_run_id AND active.state='running'))").Updates(M{"state": "failed", "message": "排队超时，请重新确认目标"}).Error
 }
 
 // One batch owns the SSH control sockets at a time. Ansible itself schedules
@@ -139,6 +141,25 @@ func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
 	t := tasks[0]
 	user := reloadUser(tx, t.UID)
 	scopes := operationScopes(user, t.Operation)
+	if t.SecurityRunID != 0 {
+		var p SecurityPlan
+		if t.Operation != securityInspect || t.ScheduleID != 0 || securityPlanQuery(tx, user).Where("id IN (?) AND (daily='' OR NOT stopped)", tx.Model(&SecurityRun{}).Select("plan_id").Where("id=?", t.SecurityRunID)).Take(&p).Error != nil {
+			return false
+		}
+		candidates, e := resolveSecurity(tx, p.SecurityFilter)
+		if e != nil {
+			return false
+		}
+		live := map[string]AutoTarget{}
+		for _, h := range candidates {
+			live[h.ResourceID] = h
+		}
+		for _, row := range tasks {
+			if row.SecurityRunID != t.SecurityRunID || row.Target.Blocked != "" || live[row.Target.ResourceID] != row.Target {
+				return false
+			}
+		}
+	}
 	if t.ScheduleID != 0 {
 		var n int64
 		if (t.Operation != "inspect" && t.Operation != securityInspect) || tx.Where("packages=?", t.Operation == securityInspect).Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&n).Error != nil || n != 1 {
@@ -167,6 +188,21 @@ func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
 	return (t.Operation == "inspect" || t.Operation == securityInspect) && approvedInspection(src) || t.Operation == "playbook" && gitCommit.MatchString(t.Commit)
 }
 
+// The play process is disposable. Verify its protocol and installed playbooks
+// before publishing a heartbeat or claiming a database batch.
+func compatiblePlay(conn net.Conn) bool {
+	if conn.SetDeadline(time.Now().Add(5*time.Second)) != nil {
+		return false
+	}
+	defer conn.SetDeadline(time.Time{})
+	if _, e := io.WriteString(conn, "CMDB-HELLO\n"); e != nil {
+		return false
+	}
+	expected := runnerVersion + " " + inspectionBundle + "\n"
+	response := make([]byte, len(expected))
+	_, err := io.ReadFull(conn, response)
+	return err == nil && string(response) == expected
+}
 func serveRunner() {
 	sock := filepath.Join(bridge, "dispatch")
 	for {
@@ -176,6 +212,11 @@ func serveRunner() {
 		conn, e := server.Accept()
 		must(e)
 		server.Close()
+		if !compatiblePlay(conn) {
+			conn.Close()
+			log.Print("automation play protocol or inspection bundle mismatch; update worker and play together")
+			continue
+		}
 		executorConnected.Store(true)
 		serveBatch(conn)
 		executorConnected.Store(false)
@@ -211,6 +252,11 @@ func serveBatch(conn net.Conn) {
 	}
 	log.Printf("automation batch=%s start hosts=%d forks=%d", head.Batch, len(rows), head.Forks)
 	state, message := runBatch(conn, rows)
+	// A large run can take longer than the queue timeout. Keep sibling batches
+	// eligible while the worker makes progress, without replaying running jobs.
+	if head.SecurityRunID != 0 {
+		must(db.Model(&AutoTask{}).Where("security_run_id=? AND state='queued'", head.SecurityRunID).UpdateColumn("updated_at", time.Now()).Error)
+	}
 	must(db.Model(&AutoTask{}).Where("batch=? AND state='running'", head.Batch).Updates(M{"state": state, "message": message}).Error)
 	must(db.Model(&AutoBatch{}).Where("batch=?", head.Batch).UpdateColumn("payload", nil).Error)
 	log.Printf("automation batch=%s ended", head.Batch)

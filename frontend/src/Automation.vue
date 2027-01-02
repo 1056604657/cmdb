@@ -8,7 +8,7 @@ import {
   watch,
   nextTick,
 } from "vue";
-import { api, type Me } from "./api";
+import { api, requestUUID, type Me } from "./api";
 import Icon from "./Icon.vue";
 const BashEditor = defineAsyncComponent(() => import("./BashEditor.vue"));
 type Template = {
@@ -376,14 +376,7 @@ onUnmounted(() => {
 function preview() {
   if (!valid.value) return;
   previewError.value = "";
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  request = Array.from(
-    bytes,
-    (n, i) =>
-      ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0"),
-  ).join("");
+  request = requestUUID();
   dialog.value?.showModal();
 }
 
