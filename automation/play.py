@@ -76,6 +76,8 @@ def run(work, job, emit):
     env = {
         "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(work), "LANG": "C.UTF-8",
         "ANSIBLE_HOME": str(work / "home"), "ANSIBLE_CONFIG": str(config),
+        # Managed login keys prohibit interactive terminals (OpenSSH restrict).
+        "ANSIBLE_SSH_USETTY": "false",
         "ANSIBLE_SSH_ARGS": "-F /dev/null -o BatchMode=yes -o ControlMaster=no "
                             "-o ControlPath=/opt/cmdb/jobs/%h -o StrictHostKeyChecking=yes",
         "ANSIBLE_CALLBACK_PLUGINS": "/opt/cmdb/callbacks",

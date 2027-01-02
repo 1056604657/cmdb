@@ -19,49 +19,28 @@ bash tests/smoke.sh
 
 ## 一次性准备目标机
 
-由管理员在受管主机的可信控制台完成，先选一台测试机。平台、GitLab 和日常 Worker 均不接触 root 凭据。若公司已经有统一的用户和 SSH 公钥管理，优先沿用。
+平台只用普通用户 `ansible` 连接目标机私网 TCP 22。root 仅在目标机可信控制台执行一次[初始化脚本](../automation/init-host.sh)，无需向平台提供 root 密码或私钥。适用于标准 OpenSSH、启用 PAM、Python 3.9+ 的 Rocky 和 Ubuntu 新主机。已有账号、统一身份管理或自定义 SSH 策略请按公司流程核对授权，脚本不会覆盖现有账号。
 
-1. 在执行区域的密钥管理系统中准备专用 SSH 密钥对。每个安全域单独使用密钥。只把公钥送到目标机，凭据与云 AK/SK、GitLab 只读凭据分别管理。
-2. root 先核验 `getent passwd ansible` 与 `id ansible`。若已有同名账号，先核实归属、用户组和 sudo 策略，禁止直接覆盖。以下命令只供**新账号**使用。
-
-```bash
-# 在目标机的 root 控制台执行，仅适用于本地用户管理的 Linux
-if ! getent passwd ansible >/dev/null; then
-  useradd --create-home --user-group --shell /bin/bash ansible &&
-    passwd --lock ansible
-fi
-id ansible
-```
-
-3. 由 root 在公司管理的公钥服务登记此公钥。若使用 OpenSSH 文件，可用下列配置示例。先在目标机核对公钥指纹和执行节点**实际来源地址**，将示例网段和公钥替换为已核准的值。根目录及文件均由 root 管理，避免普通脚本自行添加登录密钥。
-
-```text
-# /etc/ssh/authorized_keys/ansible，目录 root:root 0755，文件 root:root 0644
-restrict,from="192.0.2.8/32" ssh-ed25519 <专用公钥正文> cmdb-inspection
-```
-
-```text
-# 由管理员合入 sshd_config 的合适位置，仅作用于 ansible
-Match User ansible
-    AuthenticationMethods publickey
-    AuthorizedKeysFile /etc/ssh/authorized_keys/%u
-    DisableForwarding yes
-    PermitTTY no
-    PermitUserRC no
-Match all
-```
-
-4. 保留现有管理会话，运行 `sshd -t`，用 `sshd -T -C user=ansible,host=目标机名,addr=实际来源地址` 检查生效配置，确认后按公司流程重载。检查是否存在其他认证源、组授权或 SELinux 限制。部分发行版对锁定密码账号的公钥登录也有限制，按公司账号策略处理。禁止授予免密全量 sudo、Docker 组或其他等同 root 的权限。
-5. 从可信控制台取得目标机主机公钥及指纹，例如 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`。在执行端为该网络区域维护经核验的 known_hosts。主机重建时重新绑定，不能自动接受变化的密钥。
-6. 在执行端以普通账号试连并核对返回的用户名。示例 IP 仅用于文档。
+1. 在 automation-worker 所在机器准备专用 Ed25519 密钥。已有执行器沿用现有密钥，只导出公钥。新部署可在私有目录执行以下命令，已存在同名文件时不要覆盖。
 
 ```bash
-ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-  -o UserKnownHostsFile=/run/cmdb/known_hosts -i /run/cmdb/identity \
-  ansible@192.0.2.10 id -un
+umask 077
+ssh-keygen -t ed25519 -N '' -f ./cmdb-ansible
+ssh-keygen -lf ./cmdb-ansible.pub
+# 已部署时改用以下命令从现有私钥导出公钥
+# sudo ssh-keygen -y -f .local/automation/id > ./cmdb-ansible.pub
 ```
 
-确认返回 `ansible` 后再放开批量操作。注销时先禁用 CMDB 中的主机绑定，停止新任务并处理在途作业，再撤销对应公钥。密钥轮换可先登记新公钥，完成试连后撤销旧公钥。
+2. 在「自动化 → 批量执行 → 主机公钥」复制该机器完整别名。将脚本和 **.pub 公钥** 安全送到目标机的 /root，核实指纹后执行。将下例 IP 替换为目标机实际看到的 Worker 来源地址（经过 NAT 时填转换后的地址），别名替换为页面值。
+
+```bash
+ssh-keygen -lf /root/cmdb-ansible.pub
+bash /root/init-host.sh /root/cmdb-ansible.pub 10.0.0.8 host_12345678-1234-1234-1234-123456789012_g1
+```
+
+3. 脚本创建并锁定账号口令，限定登录公钥来源，禁止交互终端和转发。家目录及授权文件由 root 管理，仅开放 `~/.ansible` 给该用户写入。脚本不修改 sshd 配置、不添加 sudo 授权。若命令失败，先检查账号、组、目录和 SSH 策略，勿直接删除已有用户。
+4. 核对最后输出的 `host_…_g… ssh-ed25519 …` 行及目标机主机指纹，将这一行登记到执行器的 `.local/automation/known_hosts`。保留其他主机，每个别名仅一行。按[执行器部署](automation.md#部署独立执行器)安装私钥并启动。旧版执行器需重建和更新 automation 组件，以禁用交互终端请求。
+5. 在 CMDB 先执行「SSH 接入检查」，再选择已同步的 GitLab Playbook。目标组用 `cmdb_targets`。普通用户权限不足的任务须单独评审。公钥变更、主机重建或下线时，重新核实或撤销对应的两端授权。
 
 ## 独立执行一次
 
@@ -73,6 +52,7 @@ vi inventory.local.yml
 umask 077
 export CMDB_REPORT_DIR="$(mktemp -d)"
 export ANSIBLE_HOST_KEY_CHECKING=True
+export ANSIBLE_SSH_USETTY=false
 export ANSIBLE_SSH_COMMON_ARGS='-o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/run/cmdb/known_hosts'
 ansible-playbook -i inventory.local.yml playbooks/system-inspection.yml --list-hosts
 ansible-playbook -i inventory.local.yml playbooks/system-inspection.yml \

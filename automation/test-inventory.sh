@@ -37,6 +37,7 @@ def local_only(args, **kwargs):
     hosts["host_test_a"].update(ansible_connection="local", ansible_python_interpreter=sys.executable)
     config.write_text(json.dumps(inventory))
     env = kwargs["env"]
+    assert env["ANSIBLE_SSH_USETTY"] == "false"
     env.update(PATH=os.environ["PATH"], PYTHONPATH=os.environ.get("PYTHONPATH", ""),
                ANSIBLE_CALLBACK_PLUGINS=str(callbacks), ANSIBLE_REMOTE_TEMP=str(work / "remote"))
     return popen(args, **kwargs)
