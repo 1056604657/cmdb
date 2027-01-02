@@ -18,7 +18,7 @@
 
 ## 可选的修复试点
 
-先准备可恢复快照、维护窗口、可信的 HTTPS 登录入口及时间同步。仅对隔离测试机启用，普通巡检用户不增加 sudo 权限。预检、安装使用专用 SSH 通道，独立复检走原有 Ansible 巡检。
+先准备可恢复快照、维护窗口、可信的 HTTPS 登录入口及时间同步。仅对隔离测试机启用，内置巡检不提权。初始化脚本给 ansible 全量免密 sudo，能执行任意自动化脚本的用户可在安全中心审批流程之外修改系统包。预检、安装使用专用 SSH 通道，独立复检走原有 Ansible 巡检。
 
 1. 在 automation-worker 机器为试点生成独立 SSH 密钥对，私钥存放于 `.local/automation/fix_id`，权限及属主同 id，仅供该 Worker 读取。不要复用 ansible 登录密钥。沿用已登记的主机公钥及其完整 HostKeyAlias，机器重建后重新登记。
 2. 在试点主机准备独立且禁用口令登录、仅允许密钥登录的 cmdbpatch 用户，禁止其他登录方式与通用 sudo。将本提交 `automation/patch/cmdb_patch.py` 原样安装到 /usr/local/sbin/cmdb-patch，root 持有，权限 0755。创建 root 持有的 /var/lib/cmdb-patch 目录（0700）和其中的 transaction.lock 空文件（0600）。不要清空已有的防重放记录。需系统 Python 3.9+、python3-cryptography，以及 Ubuntu 的 python3-apt 或 Rocky 的 python3-dnf 与 hawkey。旧系统缺少匹配的原生绑定时仅做巡检。

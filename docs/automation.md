@@ -6,6 +6,8 @@
 
 ## 授权
 
+**初始化后的 ansible 账号可免密 sudo 至 root。** 将任意脚本、可修改的 Playbook 及对应 GitLab 仓库写入权限按目标机 root 权限管理。
+
 所有操作均需目标账号、地域的 `asset.read` 和 `automation.read`。管理员也要显式授权。
 
 | 功能 | 额外权限 |

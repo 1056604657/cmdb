@@ -19,7 +19,7 @@ bash tests/smoke.sh
 
 ## 一次性准备目标机
 
-平台只用普通用户 `ansible` 连接目标机私网 TCP 22。root 仅在目标机可信控制台执行一次[初始化脚本](../automation/init-host.sh)，无需向平台提供 root 密码或私钥。适用于标准 OpenSSH、启用 PAM、Python 3.9+ 的 Rocky 和 Ubuntu 新主机。已有账号、统一身份管理或自定义 SSH 策略请按公司流程核对授权，脚本不会覆盖现有账号。
+平台只用普通用户 `ansible` 连接目标机私网 TCP 22。root 仅在目标机可信控制台执行一次[初始化脚本](../automation/init-host.sh)，无需向平台提供 root 密码或私钥。适用于标准 OpenSSH、启用 PAM、已安装 sudo、Python 3.9+ 的 Rocky 和 Ubuntu 新主机。已有账号、统一身份管理或自定义 SSH 策略请按公司流程核对授权，脚本不会覆盖现有账号。
 
 1. 在 automation-worker 所在机器准备专用 Ed25519 密钥。已有执行器沿用现有密钥，只导出公钥。新部署可在私有目录执行以下命令，已存在同名文件时不要覆盖。
 
@@ -38,9 +38,9 @@ ssh-keygen -lf /root/cmdb-ansible.pub
 bash /root/init-host.sh /root/cmdb-ansible.pub 10.0.0.8 host_12345678-1234-1234-1234-123456789012_g1
 ```
 
-3. 脚本创建并锁定账号口令，限定登录公钥来源，禁止交互终端和转发。家目录及授权文件由 root 管理，仅开放 `~/.ansible` 给该用户写入。脚本不修改 sshd 配置、不添加 sudo 授权。若命令失败，先检查账号、组、目录和 SSH 策略，勿直接删除已有用户。
+3. 脚本创建并锁定账号口令，限定登录公钥来源，禁止交互终端和转发。家目录及授权文件由 root 管理，仅开放 `~/.ansible` 给该用户写入。脚本不修改 sshd 配置，默认在 `/etc/sudoers.d/90-cmdb-ansible` 授予全量免密 sudo。旧版脚本创建的账号可使用原公钥、来源和别名重新执行，账号或授权不符时会拒绝。若命令失败，先检查账号、组、目录和 SSH 策略，勿直接删除已有用户。
 4. 核对最后输出的 `host_…_g… ssh-ed25519 …` 行及目标机主机指纹，将这一行登记到执行器的 `.local/automation/known_hosts`。保留其他主机，每个别名仅一行。按[执行器部署](automation.md#部署独立执行器)安装私钥并启动。旧版执行器需重建和更新 automation 组件，以禁用交互终端请求。
-5. 在 CMDB 先执行「SSH 接入检查」，再选择已同步的 GitLab Playbook。目标组用 `cmdb_targets`。普通用户权限不足的任务须单独评审。公钥变更、主机重建或下线时，重新核实或撤销对应的两端授权。
+5. 在 CMDB 先执行「SSH 接入检查」，再选择已同步的 GitLab Playbook。目标组用 `cmdb_targets`。需要 root 的 Playbook 使用 `become: true`，Shell 使用 `sudo -n`。内置巡检仍以普通身份运行。公钥变更、主机重建或下线时，重新核实或撤销对应的两端授权。
 
 ## 独立执行一次
 
