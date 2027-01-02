@@ -91,4 +91,4 @@ printf '%s\n' "$CMDB_REPORT_DIR"
 - `package_status` 为 `skipped`、`ok` 或 `unknown`。仅在成功时返回 `packages`，每项含 `name`、`version`、`arch`。使用 dpkg-query 或 rpm 读取本地已安装包，不更新索引、不联网、不安装软件。查询超时、不支持或结果为空均为 unknown，不能据此清空上次清单或断言无漏洞。
 - 执行结束后将报告送入授权存储并按保留策略清除工作目录。平台接入时由 Worker 负责这一步，独立运行时由操作者负责。
 
-[安全中心接入和版本要求](security-center/09-company-test.md)包含动态巡检、权限和维护说明。变更巡检模块时须同步更新 CMDB、GitLab 项目及配套执行器。
+[安全中心接入和版本要求](security.md)包含动态巡检、权限和维护说明。变更巡检模块时须同步更新 CMDB、GitLab 项目及配套执行器。

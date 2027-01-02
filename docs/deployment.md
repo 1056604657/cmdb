@@ -109,4 +109,4 @@ curl -i http://127.0.0.1:9361/api/v1/automation
 3. 各机执行 `git fetch origin main` 和 `git checkout --detach <目标完整提交号>`。按所选部署方式构建，分发原密钥，运行对应的 `bash deploy/run.sh <组名> check`。仅在 API 机器执行一次 `bash deploy/init-db.sh upgrade`，成功后按原机器分工启动。
 4. 回滚时停掉新容器。若已执行数据库迁移，先将升级前快照恢复至独立库并更新各机 `.env.rds`，核对升级后新增数据和已执行任务，避免重复执行。恢复配套密钥、SSH 配置和原提交，用原镜像及原方式启动。核对未完成任务后再开 Worker 和计划。
 
-安全中心升级还需同步 GitLab 巡检仓库，参见[公司验收与试点](security-center/09-company-test.md)。默认不启用安装。
+安全中心升级还需同步 GitLab 巡检仓库，参见[安全中心接入与运维](security.md)。默认不启用安装。

@@ -1,9 +1,9 @@
-# 公司验收与试点
+# 安全中心接入与运维
 
 ## 首次部署只做巡检
 
-1. 先按[单机与多机部署手册](../deployment.md)备份外部 PostgreSQL、配置和密钥。已有库执行升级流程，禁止重新初始化。前端、API、managed-worker、automation-worker、play 使用同一 Git 提交。保留原有云账号与 SSH 登记。不设置 CMDB_PATCH_SEED，不分发 fix_id，系统无法签发安装授权。
-2. 同步本提交的 `automation/ansible/` **目录内容**到内部 GitLab 项目根目录，在自动化页面重新同步并核对提交。巡检文件摘要变化后，停用并重建旧巡检日程。按[Ansible 接入](../ansible.md)配置普通 ansible 用户和已核实的主机公钥。
+1. 先按[单机与多机部署手册](deployment.md)备份外部 PostgreSQL、配置和密钥。已有库执行升级流程，禁止重新初始化。前端、API、managed-worker、automation-worker、play 使用同一 Git 提交。保留原有云账号与 SSH 登记。不设置 CMDB_PATCH_SEED，不分发 fix_id，系统无法签发安装授权。
+2. 同步本提交的 `automation/ansible/` **目录内容**到内部 GitLab 项目根目录，在自动化页面重新同步并核对提交。巡检文件摘要变化后，停用并重建旧巡检日程。按[Ansible 接入](ansible.md)配置普通 ansible 用户和已核实的主机公钥。
 3. 在同一个云账号地域授予 asset.read、security.read、security.packages.read。手动采包另需 automation.read、automation.playbook.run、security.inspect.run，定时任务另需 automation.schedule。基线另需 security.baseline.read。管理公告同步需管理员及对应范围的 security.feed.manage。已有角色不会自动增权。
 4. 各选一台 Rocky 和 Ubuntu 测试机，先在自动化页面选择系统巡检，勾选采集软件包和基线，核对主机再运行。到「安全中心 → 主机巡检」检查最近执行状态、上次成功时间、发行版与包数量。抽查包名、架构、版本，分别与 rpm -q 和 dpkg-query 的结果核对。失败后上次成功记录仍保留。动态巡检先预览账号地域及标签范围，再决定是否每天包含新增机器。
 5. managed-worker 需要通过 HTTPS 直连 dl.rockylinux.org 和 security-metadata.canonical.com。它约每 30 秒检查一次需要同步的发行版，首次同步需等待下载和比对，每 24 小时更新，失败约 15 分钟后重试。仅下载公共公告，在本地比对，不上传公司主机名、IP 或软件清单。旧清单自动补齐公告源索引，基线需重新巡检。
@@ -55,6 +55,10 @@ PY
 8. 逐机串行处理，失败或不确定时停止。停止按钮不会强杀正在进行的包管理器事务。安装可能重启服务，系统不自动重启主机。等待重新巡检、版本与公告检查，再人工检查服务健康。状态未知时先查系统包管理器日志，禁止盲目重试。出现故障按试点机快照恢复，回滚 CMDB 不会撤销目标机上的更新。
 9. 结束试点后先停计划并确认无运行中事务，关闭 enable_apply、撤销专用公钥与授权、移除 API 签名种子并重建 API。轮换时更新全部试点机公钥并重新预检。
 
-## 测试边界
+## 巡检记录维护
 
-仓库包含 PostgreSQL 升级与权限测试、浏览器交互测试、真实本地 Ansible 采包、官方文件解析测试和模拟安装执行器。运行 `python3 -B automation/patch/test_patch.py` 可离线检查签名、过期、目标、清单变化和防重放。未对公司机器执行安装，跨主机 SSH、两套真实包管理器安装和服务恢复需要隔离试点验收。
+系统默认保留巡检历史。在 API 容器内运行 `cmdb security-maintenance 90` 预估清理范围。确认保留期限符合公司要求、已备份且没有进行中的修复或复检后，才运行 `cmdb security-maintenance 90 --apply`。该操作保留当前清单和每台主机最近一次巡检任务。
+
+## 上线前核对
+
+隔离容器已通过 SSH 巡检、单包安装和复检，使用了预下载的官方软件包。扩大修复范围前，在隔离环境验证公司 GitLab、在线下载、完整容器部署、定时任务连续运行、多机遇错停止和 Worker 中断恢复。并发验收按 50 人同时访问测试。
