@@ -20,7 +20,7 @@ def metrics():
         with open("/etc/os-release", encoding="utf-8") as stream:
             for line in stream:
                 key, _, value = line.strip().partition("=")
-                if key in ("ID", "VERSION_ID"):
+                if key in ("ID", "VERSION_ID", "VERSION_CODENAME"):
                     release[key] = value.strip('"')
     memory = {}
     with open("/proc/meminfo", encoding="ascii") as stream:
@@ -34,6 +34,7 @@ def metrics():
     return {
         "os_id": release.get("ID", "unknown"),
         "os_version": release.get("VERSION_ID", "unknown"),
+        "codename": release.get("VERSION_CODENAME", ""),
         "kernel": platform.release(),
         "architecture": platform.machine(),
         "logical_cpus": os.cpu_count(),
@@ -53,24 +54,28 @@ def package_inventory():
     if os.path.isfile("/usr/bin/dpkg-query") and os.path.isfile("/var/lib/dpkg/status"):
         manager = "dpkg"
         command = ["/usr/bin/dpkg-query", "-W",
-                   r"-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\n"]
+                   r"-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n"]
     elif os.path.isfile("/usr/bin/rpm"):
         manager = "rpm"
         command = ["/usr/bin/rpm", "-qa", "--qf",
-                   r"%{EPOCH}\t%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n"]
+                   r"%{EPOCH}\t%{NAME}\t%{VERSION}\t%{ARCH}\t%{RELEASE}\t%{SOURCERPM}\n"]
     else:
         return "unsupported", []
     result = subprocess.run(command, capture_output=True, check=True, timeout=30,
                             encoding="utf-8", env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
     packages = []
     for line in result.stdout.splitlines():
-        status, name, version, arch = line.split("\t")
+        status, name, version, arch, extra, source = line.split("\t")
         if manager == "dpkg":
             if status[1:2] != "i":
                 continue
-        elif status not in ("(none)", "0"):
-            version = status + ":" + version
-        packages.append({"name": name, "version": version, "arch": arch})
+            fields = {"source_name": extra, "source_version": source}
+        else:
+            fields = {"epoch": status, "release": extra, "source_rpm": source}
+            version += "-" + extra
+            if status != "(none)":
+                version = status + ":" + version
+        packages.append(dict(fields, name=name, version=version, arch=arch))
     return manager, sorted(packages, key=lambda p: (p["name"], p["arch"], p["version"]))
 
 
@@ -118,6 +123,7 @@ def main():
         "summary": data,
     }
     if state == "ok":
+        report["schema"] = "cmdb.linux-inspection.v2"
         report["packages"] = packages
     module.exit_json(changed=False, report=report)
 

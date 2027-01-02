@@ -2,7 +2,21 @@
 
 [返回目录](README.md) · [API 合同](06-api.md) · [验收编号](08-acceptance.md)
 
-**初始状态**　所有 D 任务均待开发。版本号为建议里程碑，实际版本以合入时主仓库为准。当前唯一交付物是开发计划。已有 Ansible 巡检能力不能作为安全中心已经完成的证明。
+**v0.28 开发中，D01–D04 部分实现。** D05 及后续任务待开发，未提供升级、重启、基线或 CVE 判定入口。
+
+### 当前可验证路径
+
+1. 使用相同提交更新后端、前端、automation-worker 和 play，由现有初始化过程迁移 PostgreSQL。将本仓库 `automation/ansible/` 内容同步到内部 GitLab 的巡检仓库根目录，重新同步 GitLab。内置模块摘要已变化，旧版无法通过新校验。核对提交后重建绑定旧提交的定时巡检。沿用现有 SSH 主机公钥登记和 ansible 普通用户。DEMO 不开放此入口。
+2. 同一账号地域授予 asset.read、security.read。包明细另需 security.packages.read。执行另需 automation.read、automation.playbook.run、security.inspect.run，定时另需 automation.schedule。未给已有角色自动加权。
+3. 在「自动化 → 批量执行」选 Linux 系统巡检，勾选采集软件包，确认固定名单和时间。每批 1–50 台。任务和停用计划沿用本人自动化记录。在「安全中心 → 主机巡检」按账号地域、名称或实例 ID 查询，再点数量查看明细。最近任务和上次成功时间分开显示。
+4. 现有实现复用 AutoSchedule.Packages 表示固定日程。任务操作为 security_inspect。普通巡检仍返回 v1。成功采包返回 v2，系统信息暂在 summary。按主机串行发送带总长、偏移和摘要的块，以 Result 结束。每台最多 16 MiB、50000 条，单块最多 96 KiB。事务内按资源、范围和代次校验，当前清单由 security_inventories 指向 installed_packages。相同内容复用，内容改变后只保留当前版本，失败不清空旧数据。
+5. 剩余工作包括独立动态日程、超过 50 台自动分批、历史清理策略、来源与运行内核证据、Rocky 和 Ubuntu 远程真机验收、前端浏览器交互与规模测试。没有在公司部署或使用公司凭据。
+
+### 本地验证
+
+- 在 backend 设置指向隔离 PostgreSQL 的 TEST_DATABASE_URL，执行 `go test -tags=nomsgpack -count=1 ./...`。覆盖 3500 包分块、重复清单、摘要错误、权限撤销、日程停止、查询和模拟 RPM。
+- 安装现有 Ansible 依赖后在仓库根运行 `bash automation/ansible/tests/smoke.sh` 和 `bash automation/test-inventory.sh`。本地 dpkg 主机实采 1441 个包，通过 Python 到 Go 的协议测试。测试使用 local 连接，不验证远程 SSH。
+- 在 frontend 执行 `npm run build`，类型检查和生产构建通过。
 
 ## 接手流程
 

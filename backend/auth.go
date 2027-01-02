@@ -54,7 +54,7 @@ type Policy struct {
 
 var baseActions = []string{"asset.read", "relation.read", "asset.history.read", "asset.evidence.read", "coverage.read", "cloud.sync.run", "cloud.sync.schedule", "asset.owner.write", "cost.read", "cost.detail", "cost.export", "cost.sync", "cost.optimize", "cost.budget"}
 
-var actions = append(baseActions, "automation.read", "automation.playbook.run", "automation.shell.run", "automation.custom.run", "automation.output.read", "automation.schedule")
+var actions = append(baseActions, "security.read", "security.packages.read", "security.inspect.run", "automation.read", "automation.playbook.run", "automation.shell.run", "automation.custom.run", "automation.output.read", "automation.schedule")
 
 const rules = `[request_definition]
 r = sub, dom, act

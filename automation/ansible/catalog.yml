@@ -6,6 +6,7 @@ playbooks:
     path: playbooks/system-inspection.yml
     group: cmdb_targets
     result_schema: cmdb.linux-inspection.v1
+    package_result_schema: cmdb.linux-inspection.v2
     inputs:
       disk_warn_pct:
         title: 根分区使用率告警阈值（%）

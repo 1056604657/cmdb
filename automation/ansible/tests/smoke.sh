@@ -57,7 +57,8 @@ assert s["thresholds"]["root_pct"] == 1
 assert ("root_usage" in s["alerts"]) == (s["root_used_pct"] >= 1)
 if s["package_status"] == "ok":
     assert s["package_count"] == len(data["packages"]) > 0
-    assert all(set(p) == {"name", "version", "arch"} for p in data["packages"])
+    assert data["schema"] == "cmdb.linux-inspection.v2"
+    assert all(set(p) >= {"name", "version", "arch"} for p in data["packages"])
 else:
     assert s["package_status"] == "unknown" and s["package_count"] is None
     assert "packages" not in data

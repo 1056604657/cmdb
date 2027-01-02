@@ -115,7 +115,10 @@ func txt(v any) string {
 	return fmt.Sprint(v)
 }
 func bootstrap(db *gorm.DB) error {
-	if err := db.AutoMigrate(&AutoBatch{}, &AutoProject{}, &AutoSchedule{}, &AutoTask{}, &AutoRunner{}, &GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+	if err := db.AutoMigrate(&SecurityInventory{}, &InstalledPackage{}, &AutoBatch{}, &AutoProject{}, &AutoSchedule{}, &AutoTask{}, &AutoRunner{}, &GitLabSource{}, &InventoryState{}, &VerifiedSaving{}, &SavingDecision{}, &MonthBudget{}, &IdleWatch{}, &MonitorPlan{}, &MonitorSample{}, &CostJob{}, &CostLine{}, &CostTotal{}, &CloudCredential{}, &DNSHome{}, &Edition{}, &Release{}, &PathPage{}, &AccountBinding{}, &Assignment{}, &User{}, &Session{}, &Policy{}, &Scope{}, &Resource{}, &observedEdge{}, &Run{}, &Plan{}, &Change{}, &Audit{}); err != nil {
+		return err
+	}
+	if err := db.Exec("CREATE INDEX IF NOT EXISTS security_attempt ON auto_tasks(resource_id,scope,generation,id DESC) WHERE operation='security_inspect'").Error; err != nil {
 		return err
 	}
 	for _, table := range []string{"cost_lines", "cost_totals"} {

@@ -141,10 +141,13 @@ func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
 	scopes := operationScopes(user, t.Operation)
 	if t.ScheduleID != 0 {
 		var n int64
-		if t.Operation != "inspect" || tx.Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&n).Error != nil || n != 1 {
+		if (t.Operation != "inspect" && t.Operation != securityInspect) || tx.Where("packages=?", t.Operation == securityInspect).Model(&AutoSchedule{}).Where("id=? AND uid=? AND NOT stopped", t.ScheduleID, t.UID).Count(&n).Error != nil || n != 1 {
 			return false
 		}
 		scopes = allowedScopes(user, "automation.playbook.run", "automation.schedule")
+		if t.Operation == securityInspect {
+			scopes = securityScopes(user, true)
+		}
 	}
 	for _, row := range tasks {
 		if row.UID != t.UID || row.Batch != t.Batch || row.Operation != t.Operation || row.Commit != t.Commit || row.Revision != t.Revision {
@@ -161,7 +164,7 @@ func allowedBatch(tx *gorm.DB, tasks []AutoTask) bool {
 	if tx.Where("id=1 AND revision=? AND commit=?", t.Revision, t.Commit).Take(&src).Error != nil {
 		return false
 	}
-	return t.Operation == "inspect" && approvedInspection(src) || t.Operation == "playbook" && gitCommit.MatchString(t.Commit)
+	return (t.Operation == "inspect" || t.Operation == securityInspect) && approvedInspection(src) || t.Operation == "playbook" && gitCommit.MatchString(t.Commit)
 }
 
 func serveRunner() {
@@ -228,7 +231,7 @@ func prepareBatch(rows []AutoTask) (playRequest, error) {
 	if r.Forks < 1 || r.Forks > 20 || !allowedBatch(db, rows) {
 		return r, errors.New("stale batch")
 	}
-	if t.Operation == "ping" || t.Operation == "inspect" {
+	if t.Operation == "ping" || t.Operation == "inspect" || t.Operation == securityInspect {
 		return r, nil
 	}
 	var b AutoBatch

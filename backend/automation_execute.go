@@ -72,15 +72,23 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 	defer s.append("", true)
 	scanner := bufio.NewScanner(conn)
 	scanner.Buffer(make([]byte, 4096), 256*1024)
+	var stream inventoryStream
 	for scanner.Scan() {
 		var ev struct {
 			Line, Host string
+			Inventory  *inventoryChunk
 			Result     *taskReport
 			Done       bool
 			Error      string
 		}
 		if json.Unmarshal(scanner.Bytes(), &ev) != nil {
 			break
+		}
+		if ev.Inventory != nil {
+			if ready[ev.Host].Operation != securityInspect || !stream.add(ev.Host, *ev.Inventory) {
+				return "failed", "软件包分块校验失败"
+			}
+			continue
 		}
 		if ev.Line != "" {
 			for alias, t := range ready {
@@ -107,7 +115,20 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 				r.Message = "未生成巡检报告"
 			}
 			s.append("", true)
-			finishTask(t, r.State, redactOutput(r.Message), r.Output, r.Summary)
+			var report *inventoryReport
+			if t.Operation == securityInspect {
+				if r.State == "success" {
+					report = stream.report(ev.Host)
+					if report == nil {
+						r.State = "failed"
+						r.Message = "软件包报告无效或不完整"
+					} else {
+						r.Message = fmt.Sprintf("已采集 %d 个软件包", len(report.Packages))
+					}
+				}
+				stream = inventoryStream{}
+			}
+			finishTask(t, r.State, redactOutput(r.Message), r.Output, r.Summary, report)
 			delete(ready, ev.Host)
 		}
 		if ev.Done {
@@ -116,7 +137,7 @@ func collectEvents(conn net.Conn, ready map[string]AutoTask, s *liveStream) (str
 	}
 	return "unknown", "未收到完整结果，请核实远程执行状态"
 }
-func finishTask(t AutoTask, state, msg, output string, summary M) {
+func finishTask(t AutoTask, state, msg, output string, summary M, reports ...*inventoryReport) {
 	t.State = state
 	t.Message = msg
 	t.Summary = summary
@@ -128,11 +149,21 @@ func finishTask(t AutoTask, state, msg, output string, summary M) {
 		t.Output = key.Seal(nil, nil, []byte(redactOutput(output)), []byte(outputAAD(t)))
 		t.HasOutput = true
 	}
-	must(db.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&t).Where("state='running'").Select("State", "Message", "Summary", "Output", "HasOutput").Updates(t)
 		if result.Error != nil || result.RowsAffected == 0 {
 			return result.Error
 		}
+		if len(reports) > 0 && reports[0] != nil {
+			if err := publishInventory(tx, t, reports[0]); err != nil {
+				return err
+			}
+		}
 		return tx.Create(&Audit{Actor: "automation-worker", Action: fmt.Sprintf("automation.result batch=%s task=%d status=%s", t.Batch, t.ID, state)}).Error
-	}))
+	})
+	if err != nil && len(reports) > 0 && reports[0] != nil {
+		finishTask(t, "failed", "资产已变化、报告过期或入库失败", "", nil)
+		return
+	}
+	must(err)
 }

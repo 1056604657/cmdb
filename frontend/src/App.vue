@@ -36,6 +36,7 @@ import Admin from "./Admin.vue";
 import Costs from "./Costs.vue";
 const costState = ref({}),
   costVersion = ref(0);
+import Security from "./Security.vue";
 import Automation from "./Automation.vue";
 import GitLabSettings from "./GitLabSettings.vue";
 import CloudAccounts from "./CloudAccounts.vue";
@@ -54,6 +55,7 @@ const nav: Record<string, string[]> = {
   graph: ["关系拓扑", "graph"],
   runs: ["采集管理", "time"],
   cost: ["成本中心", "graph"],
+  security: ["主机巡检", "shield"],
   automation: ["批量执行", "branch"],
   access: ["我的权限", "shield"],
   accounts: ["云账号管理", "cloud"],
@@ -574,6 +576,12 @@ if (mock) go("list");
         >
           自动化
         </div>
+        <div
+          v-if="k === 'security' && !mock && any('security.read')"
+          class="label"
+        >
+          安全中心
+        </div>
         <div v-if="k === 'access'" class="label">系统管理</div>
         <button
           v-if="
@@ -581,17 +589,19 @@ if (mock) go("list");
               ? false
               : k === 'admin' || k === 'accounts' || k === 'gitlab'
                 ? me.admin
-                : k === 'automation'
-                  ? !mock && any('automation.read')
-                  : k === 'cost'
-                    ? !mock && any('cost.read')
-                    : k === 'timeline'
-                      ? !mock && any('asset.history.read')
-                      : k === 'runs'
-                        ? any('coverage.read')
-                        : k === 'atlas'
-                          ? any('relation.read')
-                          : true
+                : k === 'security'
+                  ? !mock && any('security.read')
+                  : k === 'automation'
+                    ? !mock && any('automation.read')
+                    : k === 'cost'
+                      ? !mock && any('cost.read')
+                      : k === 'timeline'
+                        ? !mock && any('asset.history.read')
+                        : k === 'runs'
+                          ? any('coverage.read')
+                          : k === 'atlas'
+                            ? any('relation.read')
+                            : true
           "
           class="nav"
           :class="{ active: (asset ? 'list' : view) === k }"
@@ -624,11 +634,13 @@ if (mock) go("list");
           view === "gitlab" ||
           view === "access"
             ? "系统管理"
-            : view === "automation"
-              ? "自动化"
-              : view === "cost"
-                ? "费用管理"
-                : "云资源管理"
+            : view === "security"
+              ? "安全中心"
+              : view === "automation"
+                ? "自动化"
+                : view === "cost"
+                  ? "费用管理"
+                  : "云资源管理"
         }}
         <Icon name="right" /><b>{{ nav[view][0] }}</b>
       </div>
@@ -681,7 +693,7 @@ if (mock) go("list");
             <Icon name="time" />采集管理
           </button>
           <button
-            v-if="!['admin', 'gitlab', 'automation'].includes(view)"
+            v-if="!['admin', 'gitlab', 'automation', 'security'].includes(view)"
             class="primary"
             :disabled="busy || !!pending"
             @click="go(view, asset?.id, true)"
@@ -798,7 +810,10 @@ if (mock) go("list");
             @expand="moreEdges"
             @preview="explorer?.preview(asset.id, 'links')"
             @tag="byTag"
-            @graph="category = '网络架构'; go('graph', asset.id)"
+            @graph="
+              category = '网络架构';
+              go('graph', asset.id);
+            "
           >
             <div v-if="detailLoading" class="pad" role="status">
               {{ relationState }}
@@ -809,7 +824,9 @@ if (mock) go("list");
           </div>
           <details class="pad" v-if="asset.unresolved?.length" :key="asset.id">
             <summary>关联待核实（{{ asset.unresolved.length }} 条）</summary>
-            <p>云接口可能只返回资源标识，或本批次没有取得独立记录。以下引用不能证明资源不存在。</p>
+            <p>
+              云接口可能只返回资源标识，或本批次没有取得独立记录。以下引用不能证明资源不存在。
+            </p>
             <div v-for="u in asset.unresolved">
               {{ u.relation }} · {{ targetLabel(u.target) }} ·
               {{ u.reason || "仅有引用，暂无独立记录" }}
@@ -817,6 +834,11 @@ if (mock) go("list");
           </details>
         </section></template
       >
+      <Security
+        v-else-if="view === 'security'"
+        :me="me"
+        @start="go('automation')"
+      />
       <Automation v-else-if="view === 'automation'" :me="me" />
       <Costs
         v-else-if="view === 'cost'"

@@ -1,5 +1,6 @@
 """Single-use Ansible process. This container has no network or credentials."""
 import base64
+import hashlib
 import io
 import json
 import os
@@ -41,8 +42,9 @@ def materialize(work, job):
         if not play.is_relative_to(project) or not play.is_file():
             raise ValueError("entry outside repository")
         return project, play, content["Params"] or {}
-    if job["Operation"] == "inspect":
+    if job["Operation"] in ("inspect", "security_inspect"):
         return project, Path("/opt/cmdb/playbooks/system-inspection.yml"), {
+            "collect_packages": job["Operation"] == "security_inspect",
             "memory_warn_pct": job["Memory"], "disk_warn_pct": job["Disk"]
         }
     if job["Operation"] == "shell":
@@ -105,8 +107,30 @@ def run(work, job, emit):
                 if detail.get("schema") == "cmdb.linux-inspection.v1":
                     s = item["Summary"] = detail["summary"]
                     item["Message"] = f"根分区 {s['root_used_pct']}% · 内存 {s['memory_used_pct']}%"
+        if job["Operation"] == "security_inspect" and item["State"] == "success":
+            try:
+                emit_inventory(work, alias, emit)
+            except (OSError, ValueError):
+                item = {"State": "failed", "Message": "巡检报告缺失或超过 16 MiB"}
         emit(Host=alias, Result=item)
     emit(Done=True)
+
+
+def emit_inventory(work, alias, emit):
+    path = work / (alias + ".json")
+    if path.parent != work or path.is_symlink() or not path.is_file():
+        raise ValueError("invalid report")
+    with path.open("rb") as stream:
+        raw = stream.read((16 << 20) + 1)
+    if not raw or len(raw) > 16 << 20:
+        raise ValueError("invalid size")
+    digest = hashlib.sha256(raw).hexdigest()
+    size = 96 * 1024
+    for offset in range(0, len(raw), size):
+        emit(Host=alias, Inventory={
+            "Offset": offset, "Size": len(raw), "Digest": digest,
+            "Data": base64.b64encode(raw[offset:offset+size]).decode("ascii"),
+        })
 
 
 def watch_worker(sock):

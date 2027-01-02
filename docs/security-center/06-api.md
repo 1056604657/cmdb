@@ -2,7 +2,7 @@
 
 [返回目录](README.md) · [目标和数据](02-inventory.md) · [确认流程](05-remediation.md)
 
-这是开发输入。当前 [OpenAPI](../../contracts/openapi.yaml) 尚未实现下列路径。D01 应先把结构、枚举、请求和错误样例写进现有 OpenAPI 3.0.3 文件，经合同测试再开发。所有路径相对 `/api/v1/security`，沿用 Bearer 会话。浏览器只访问 API，不直接读库、连接 GitLab、调用 SSH 或访问漏洞数据源。
+当前 [OpenAPI](../../contracts/openapi.yaml) 已登记主机、软件包查询与手动、固定日程巡检四个接口。使用现有 Bearer 会话和自动化目标快照。下文其他接口均为规划，尚未开放。
 
 ## 授权矩阵
 

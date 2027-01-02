@@ -18,7 +18,7 @@ const (
 	inspectionPath = "playbooks/system-inspection.yml"
 	modulePath     = "playbooks/library/cmdb_system_inspection.py"
 	inspectionHash = "191bdcf005ba2d045ed76c2583bfac2aab21de1660d24a24fcfd5250ad315a6d"
-	moduleHash     = "780a4e7d45424f709cbe6a9f395fda1da218388e7a6304f493ae91d26706e2bd"
+	moduleHash     = "6b45d5cd212055d1948484326e0280a8d34c7d05851caf6a0507b1f6c9c1d0cc"
 )
 
 // One execution zone per deployment. Publish only verified public-key fingerprints.
@@ -187,6 +187,8 @@ func operationScopes(u principal, op string) []uint {
 		return allowedScopes(u, "automation.shell.run", "automation.output.read")
 	case "playbook", "custom":
 		return allowedScopes(u, "automation.custom.run", "automation.output.read")
+	case securityInspect:
+		return securityScopes(u, false)
 	case "ping", "inspect":
 		return autoScopes(u, true)
 	}
@@ -217,7 +219,8 @@ func autoLog(c *gin.Context) {
 	}
 	c.JSON(200, M{"log": string(data)})
 }
-func autoSubmit(c *gin.Context) {
+func autoSubmit(c *gin.Context) { submitAutomation(c, false, false) }
+func submitAutomation(c *gin.Context, security, scheduled bool) {
 	var r AutoInput
 	if c.ShouldBindJSON(&r) != nil || uuid.Validate(r.Request) != nil || len(r.Request) != 36 || strings.ToLower(r.Request) != r.Request || len(r.Hosts) == 0 || len(r.Hosts) > 50 || r.Forks < 0 || r.Forks > 20 {
 		fail(c, 400)
@@ -234,6 +237,15 @@ func autoSubmit(c *gin.Context) {
 			return
 		}
 		scopes = allowedScopes(u, "automation.schedule", "automation.playbook.run")
+	}
+	operation := r.Operation
+	if security {
+		if operation != "inspect" || scheduled != (r.Daily != "") {
+			fail(c, 400)
+			return
+		}
+		operation = securityInspect
+		scopes = securityScopes(u, scheduled)
 	}
 	var content batchInput
 	if r.Operation != "playbook" && (len(r.Params) > 0 || r.Template != "") || r.Operation != "shell" && r.Script != "" {
@@ -311,7 +323,7 @@ func autoSubmit(c *gin.Context) {
 		}
 		tasks := make([]AutoTask, 0, len(r.Hosts))
 		for _, h := range r.Hosts {
-			tasks = append(tasks, AutoTask{UID: u.ID, Batch: batch, Request: r.Request, Target: h, Operation: r.Operation, Title: title, Disk: r.Disk, Memory: r.Memory, Forks: r.Forks, Revision: s.Revision, Commit: s.Commit, State: "queued"})
+			tasks = append(tasks, AutoTask{UID: u.ID, Batch: batch, Request: r.Request, Target: h, Operation: operation, Title: title, Disk: r.Disk, Memory: r.Memory, Forks: r.Forks, Revision: s.Revision, Commit: s.Commit, State: "queued"})
 		}
 		if r.Daily != "" {
 			return saveSchedule(tx, u, r, s, tasks)
@@ -324,7 +336,7 @@ func autoSubmit(c *gin.Context) {
 		if e := tx.Create(&tasks).Error; e != nil {
 			return e
 		}
-		return tx.Create(&Audit{Actor: u.Name, Action: fmt.Sprintf("automation.%s batch=%s hosts=%d forks=%d commit=%s path=%s sha256=%s", r.Operation, batch, len(tasks), r.Forks, s.Commit, content.Path, digest(string(payload)))}).Error
+		return tx.Create(&Audit{Actor: u.Name, Action: fmt.Sprintf("automation.%s batch=%s hosts=%d forks=%d commit=%s path=%s sha256=%s", operation, batch, len(tasks), r.Forks, s.Commit, content.Path, digest(string(payload)))}).Error
 	})
 	if errors.Is(err, conflict) || errors.Is(err, errScheduleConflict) || errors.Is(err, gorm.ErrRecordNotFound) {
 		fail(c, 409)

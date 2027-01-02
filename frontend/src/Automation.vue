@@ -18,6 +18,7 @@ type Template = {
 };
 type Schedule = {
   ID: number;
+  Packages: boolean;
   Daily: string;
   Commit: string;
   Targets: Host[];
@@ -117,6 +118,14 @@ const anyRole = (...roles: string[]) =>
   scopes.value.some((s) => roles.every((r) => can(s.id, r)));
 
 const change = computed(() => ["playbook", "shell"].includes(op.value));
+const collectPackages = ref(false);
+const authorized = (scope: number) =>
+  ["security.read", "security.inspect.run"].every((a) =>
+    props.me.permissions[scope]?.includes(a),
+  );
+const inventory = computed(
+  () => op.value === "inspect" && collectPackages.value,
+);
 const recurring = computed(() => op.value === "inspect" && daily.value);
 const selected = computed(() =>
   view.value?.templates?.find((t) => t.id === template.value),
@@ -134,6 +143,7 @@ const nameOf = (type: string) =>
     playbook: "GitLab Playbook",
     custom: "历史命令",
     ping: "SSH 接入检查",
+    security_inspect: "软件包巡检",
     inspect: "Linux 系统巡检",
   })[type] || type;
 const vars = computed(() => {
@@ -164,17 +174,19 @@ const account = (id: number) => {
     : "—";
 };
 const reason = (h: Host) =>
-  (!view.value?.online && h.Blocked === "待登记主机公钥"
-    ? "执行器离线"
-    : h.Blocked) ||
-  (change.value
-    ? !can(h.Scope, access(op.value)) || !can(h.Scope, "output.read")
-      ? "缺少提交或输出权限"
-      : ""
-    : !can(h.Scope, "playbook.run") ||
-        (recurring.value && !can(h.Scope, "schedule"))
-      ? "无执行权限"
-      : "");
+  inventory.value && !authorized(h.Scope)
+    ? "缺少安全巡检权限"
+    : (!view.value?.online && h.Blocked === "待登记主机公钥"
+        ? "执行器离线"
+        : h.Blocked) ||
+      (change.value
+        ? !can(h.Scope, access(op.value)) || !can(h.Scope, "output.read")
+          ? "缺少提交或输出权限"
+          : ""
+        : !can(h.Scope, "playbook.run") ||
+            (recurring.value && !can(h.Scope, "schedule"))
+          ? "无执行权限"
+          : "");
 const visible = computed(
   () =>
     view.value?.hosts.filter(
@@ -380,7 +392,11 @@ async function submit() {
   busy.value = true;
   try {
     const data = await api<{ scheduled?: boolean; batch: string }>(
-      "automation/jobs",
+      inventory.value
+        ? recurring.value
+          ? "security/schedules"
+          : "security/scans"
+        : "automation/jobs",
       "POST",
       {
         Request: request,
@@ -503,7 +519,11 @@ function markRead() {
       </p>
       <div v-for="s in schedules" :key="s.ID" class="item bar">
         <div>
-          <b>每天 {{ s.Daily }} · 北京时间</b> · {{ s.Targets.length }} 台
+          <b
+            >{{ s.Packages ? "软件包巡检 · " : "" }}每天 {{ s.Daily }} ·
+            北京时间</b
+          >
+          · {{ s.Targets.length }} 台
           <small
             >根分区 ≥ {{ s.Disk }}% · 内存 ≥ {{ s.Memory }}% · Git
             {{ s.Commit.slice(0, 12) }}</small
@@ -813,6 +833,10 @@ function markRead() {
           >
         </template>
         <template v-else-if="op === 'inspect'">
+          <label v-if="scopes.some((s) => authorized(s.id))"
+            ><input type="checkbox" v-model="collectPackages" />
+            采集已安装软件包到安全中心</label
+          >
           <small>GitLab 已核对 · {{ view.commit.slice(0, 12) }}</small>
           <label
             >根分区告警阈值 %<input
@@ -887,6 +911,9 @@ function markRead() {
       <p>
         ansible 用户 · 并发 {{ forks }} ·
         {{ recurring ? "每天 " + hour + "（北京时间）" : "确认后立即排队" }}
+      </p>
+      <p v-if="inventory">
+        读取这些主机的已安装软件包和版本，保存到安全中心。不会升级软件或重启。
       </p>
       <p v-if="op === 'inspect'">根分区 ≥ {{ disk }}% · 内存 ≥ {{ memory }}%</p>
       <p v-if="op === 'playbook'">

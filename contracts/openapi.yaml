@@ -7,6 +7,145 @@ servers:
 security:
 - Bearer: []
 paths:
+  /security/hosts:
+    get:
+      summary: 查询云服务器最近任务和最后成功入库信息，需 security.read
+      parameters:
+      - {name: scope, in: query, schema: {type: integer}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
+      - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 每页 25 条，按授权范围过滤
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  items:
+                    type: array
+                    nullable: true
+                    items:
+                      type: object
+                      properties:
+                        ID: {type: string}
+                        Scope: {type: integer}
+                        Generation: {type: integer}
+                        Name: {type: string}
+                        Native: {type: string}
+                        OS: {type: string}
+                        Version: {type: string}
+                        Arch: {type: string}
+                        Kernel: {type: string}
+                        Manager: {type: string}
+                        State: {type: string}
+                        Total: {type: integer}
+                        UpdatedAt: {type: string, format: date-time, nullable: true}
+                        ReceivedAt: {type: string, format: date-time, nullable: true}
+        '400': {description: 分页或范围无效}
+        '403': {description: 无查看权限}
+  /security/hosts/{id}/packages:
+    get:
+      summary: 查询最新成功巡检的软件包，需 security.read 与 security.packages.read
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 1000000, default: 1}}
+      - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 每页 25 条，按授权范围过滤
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  items:
+                    type: array
+                    nullable: true
+                    items:
+                      type: object
+                      properties:
+                        name: {type: string}
+                        version: {type: string}
+                        arch: {type: string}
+                        source_name: {type: string}
+                        source_version: {type: string}
+                        source_rpm: {type: string}
+                        epoch: {type: string}
+                        release: {type: string}
+        '400': {description: 分页或范围无效}
+        '403': {description: 无查看权限}
+  /security/scans:
+    post:
+      summary: 提交一次只读软件包巡检
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Request, Operation, Hosts, Revision, Disk, Memory]
+              properties:
+                Request: {type: string, format: uuid}
+                Operation: {type: string, enum: [inspect]}
+                Revision: {type: string}
+                Disk: {type: integer, minimum: 1, maximum: 100}
+                Memory: {type: integer, minimum: 1, maximum: 100}
+                Forks: {type: integer, minimum: 1, maximum: 20, default: 5}
+                Hosts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: {$ref: '#/components/schemas/AutomationTarget'}
+      responses:
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch: {type: string, format: uuid}
+        '400': {description: 非巡检操作或参数错误}
+        '403': {description: 缺少执行授权或服务未配置}
+        '409': {description: 主机或版本已变化，或重复提交}
+  /security/schedules:
+    post:
+      summary: 创建固定主机每日只读软件包巡检，Daily 使用北京时间
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Request, Operation, Hosts, Revision, Disk, Memory, Daily]
+              properties:
+                Request: {type: string, format: uuid}
+                Operation: {type: string, enum: [inspect]}
+                Revision: {type: string}
+                Disk: {type: integer, minimum: 1, maximum: 100}
+                Memory: {type: integer, minimum: 1, maximum: 100}
+                Forks: {type: integer, minimum: 1, maximum: 20, default: 5}
+                Hosts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: {$ref: '#/components/schemas/AutomationTarget'}
+                Daily: {type: string, example: '02:00'}
+      responses:
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scheduled: {type: boolean}
+        '400': {description: 非巡检操作或参数错误}
+        '403': {description: 缺少执行授权或服务未配置}
+        '409': {description: 主机或版本已变化，或重复提交}
   /automation:
     get:
       summary: 当前用户可见的云主机、执行器状态和已核对的巡检版本
